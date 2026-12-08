@@ -26,11 +26,13 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code?: string;
   readonly retryable?: boolean;
-  constructor(status: number, message: string, details?: { code?: string; retryable?: boolean }) {
+  readonly itemId?: string;
+  constructor(status: number, message: string, details?: { code?: string; retryable?: boolean; itemId?: string }) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = details?.code; this.retryable = details?.retryable;
+    this.itemId = details?.itemId;
   }
 }
 

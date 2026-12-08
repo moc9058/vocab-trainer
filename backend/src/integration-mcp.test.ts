@@ -17,7 +17,7 @@ test('MCP negotiates schemas, enforces authorization per call and hides internal
   await client.connect(b);
   try {
     const list = await client.listTools();
-    assert.equal(list.tools.length, 17);
+    assert.equal(list.tools.length, 23);
     assert.equal(list.tools.find(tool => tool.name === 'delete_word')?.annotations?.destructiveHint, true);
     assert.equal((await client.callTool({ name: 'get_word', arguments: { itemId: 'zh-001' } })).isError, true);
     assert.equal(calls, 0);

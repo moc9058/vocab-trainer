@@ -11,7 +11,7 @@ export interface IntegrationOperation {
   attempt: number; generation: number; leaseUntil: number; coreCommitted: boolean;
   createdAt: number; updatedAt: number; expiresAt: number;
   checkpoint?: unknown;
-  result?: Record<string, unknown>; error?: { code: string; retryable: boolean };
+  result?: Record<string, unknown>; error?: { code: string; retryable: boolean; itemId?: string };
 }
 export class OperationConflict extends Error {
   constructor(readonly code: string) { super(code); }
@@ -32,16 +32,20 @@ export class IntegrationOperationStore {
     const timestamp = this.now();
     const candidate: IntegrationOperation = {
       schemaVersion: 1, principalId: principal.id, connectionId: principal.connectionId, operationId,
-      action, requestHash: hash, input, allocatedItemId: `${action.includes('grammar') ? 'grammar-chinese' : 'zh-integration'}-${randomUUID()}`,
+      action, requestHash: hash, input, allocatedItemId: `${action.includes('_english_') ? 'en-vocab' : action.includes('grammar') ? 'grammar-chinese' : 'zh-integration'}-${randomUUID()}`,
       status: 'queued', stage: 'validating', attempt: 0, generation: 0, leaseUntil: 0, coreCommitted: false,
       createdAt: timestamp, updatedAt: timestamp, expiresAt: timestamp + 30 * 86400000,
     };
     return this.db.runTransaction(async tx => {
       const old = (await tx.get(ref)).data() as IntegrationOperation | undefined;
       if (old) {
+        if (action.includes('_english_') && old.connectionId !== principal.connectionId) throw new OperationConflict('FORBIDDEN');
         if (old.requestHash !== hash || old.action !== action) throw new OperationConflict('IDEMPOTENCY_CONFLICT');
         if (old.expiresAt <= timestamp) throw new OperationConflict('OPERATION_EXPIRED');
         return old;
+      }
+      if (action.includes('_english_') && (await tx.get(this.db.doc('config/english_vocabulary'))).data()?.ready !== true) {
+        throw new OperationConflict('ENGLISH_UNAVAILABLE');
       }
       // Retain accounting across rolling revisions; it no longer gates acceptance.
       const countRef = this.db.collection('integration_active_counts').doc(identity(principal.id, 'active'));
@@ -105,7 +109,7 @@ export class IntegrationOperationStore {
       tx.update(ref, { checkpoint, stage: 'committing', updatedAt: this.now() });
     });
   }
-  async fail(principal: IntegrationPrincipal, operationId: string, generation: number, code: string, retryable: boolean) {
+  async fail(principal: IntegrationPrincipal, operationId: string, generation: number, code: string, retryable: boolean, itemId?: string) {
     const ref = this.ref(principal, operationId);
     await this.db.runTransaction(async tx => {
       const value = (await tx.get(ref)).data() as IntegrationOperation | undefined;
@@ -113,7 +117,7 @@ export class IntegrationOperationStore {
       const countRef = this.db.collection('integration_active_counts').doc(identity(principal.id, 'active'));
       const count = (await tx.get(countRef)).data()?.count ?? 1;
       tx.set(countRef, { count: Math.max(0,count-1) });
-      tx.update(ref, { status: 'failed', error: { code, retryable }, leaseUntil: 0, updatedAt: this.now() });
+      tx.update(ref, { status: 'failed', error: { code, retryable, ...(itemId ? { itemId } : {}) }, leaseUntil: 0, updatedAt: this.now() });
       tx.delete(this.db.collection('integration_dispatch_outbox').doc(ref.id));
     });
   }

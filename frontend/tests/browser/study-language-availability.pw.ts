@@ -6,12 +6,13 @@ const languages = [
 ];
 const pauseTitle = 'The English version is temporarily unavailable';
 
-async function mockApp(page: Page) {
+async function mockApp(page: Page, ready = false) {
   const requests: string[] = [];
   await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const path = new URL(route.request().url()).pathname;
     requests.push(path);
     if (path === '/api/auth/me') await route.fulfill({ json: { authEnabled: false, authenticated: true, user: null } });
+    else if (path === '/api/english/vocabulary/availability') await route.fulfill({ json: { ready } });
     else if (path === '/api/languages/') await route.fulfill({ json: languages });
     else if (path === '/api/translation/history') await route.fulfill({ json: { entries: [], total: 0 } });
     else await route.fulfill({ status: 404, json: { error: 'Not found' } });
@@ -54,7 +55,7 @@ test('all English child routes stop before session recovery or learning reads', 
   }
   await page.reload();
   await expect(page.getByRole('heading', { name: pauseTitle })).toBeVisible();
-  expect(requests.every(path => path === '/api/auth/me')).toBe(true);
+  expect(requests.every(path => ['/api/auth/me', '/api/english/vocabulary/availability'].includes(path))).toBe(true);
   await page.getByRole('link', { name: /Languages/ }).click();
   await expect(page.getByRole('button', { name: /English/ })).toBeDisabled();
   await page.goBack();
@@ -125,5 +126,71 @@ for (const [lang, title] of [['ja', '英語版は機能改修のため一時停�
     await page.addInitScript(lang => localStorage.setItem('uiLanguage', lang), lang);
     await page.goto('/english');
     await expect(page.getByRole('heading', { name: title })).toBeVisible();
+  });
+}
+
+for (const width of [390, 1200]) {
+  test(`English vocabulary CRUD through selectors and bookmarks at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const requests = await mockApp(page, true);
+    const root = '/api/english/vocabulary';
+    let record: any;
+    let attempts = 0;
+    const operationIds: string[] = [];
+    const meanings = { en: 'Defer consideration.', ko: '심의를 연기하다.', ja: '審議を延期する。' };
+    await page.route(url => url.pathname === root || url.pathname === `${root}/fixture`, async route => {
+      const { method, postDataJSON } = { method: route.request().method(), postDataJSON: () => route.request().postDataJSON() };
+      const collection = new URL(route.request().url()).pathname === root;
+      if (method === 'GET' && collection) return route.fulfill({ json: { items: record ? [record] : [], total: record ? 1 : 0, after: null } });
+      if (method === 'GET') return record ? route.fulfill({ json: record }) : route.fulfill({ status: 404, json: { code: 'NOT_FOUND' } });
+      const body = postDataJSON();
+      if (method === 'POST') {
+        attempts++;
+        operationIds.push(body.operationId);
+        if (attempts === 1) return route.fulfill({ status: 503, json: { code: 'ENGLISH_GENERATION_FAILED', retryable: true } });
+        expect(body.entry).toEqual({ word: 'table', definition: '', exampleSentences: [''], groups: ['english-a'] });
+        record = { id: 'fixture', version: 'version-1', entry: { ...body.entry, definition: meanings, exampleSentences: ['They tabled it.'] } };
+        return route.fulfill({ status: 201, json: record });
+      }
+      expect(body.expectedVersion).toBe(record.version);
+      if (method === 'PATCH') {
+        expect(body.patch).toEqual({ definition: { ...meanings, ko: '안건을 보류하다.' } });
+        record = { ...record, version: 'version-2', entry: { ...record.entry, ...body.patch } };
+        return route.fulfill({ json: record });
+      }
+      record = undefined;
+      return route.fulfill({ status: 204 });
+    });
+    await page.route('**/api/vocab/english/groups', route =>
+      route.fulfill({ json: [{ id: 'english-a', name: 'Main', category: 'A' }] }));
+    await page.goto('/');
+    await page.getByRole('button', { name: /English/ }).click();
+    await expect(page).toHaveURL(/\/english\/vocabulary$/);
+    await page.goto('/en/browse');
+    await expect(page).toHaveURL(/\/english\/vocabulary$/);
+    await page.getByRole('link', { name: 'Add word' }).click();
+    await page.getByRole('textbox', { name: /Word or phrase/ }).fill('table');
+    await page.getByRole('checkbox', { name: 'A · Main' }).check();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('Generation failed');
+    await expect(page.getByRole('textbox', { name: /Word or phrase/ })).toHaveValue('table');
+    await expect(page.getByRole('checkbox', { name: 'A · Main' })).toBeChecked();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    expect(operationIds[0]).toBe(operationIds[1]);
+    await expect(page.getByRole('heading', { name: 'table', exact: true })).toBeVisible();
+    for (const value of Object.values(meanings)) await expect(page.getByText(value, { exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'Edit word' }).click();
+    await page.getByRole('textbox', { name: 'Korean', exact: true }).fill('안건을 보류하다.');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('안건을 보류하다.', { exact: true })).toBeVisible();
+    await expect(page.getByText('They tabled it.', { exact: true })).toBeVisible();
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'Delete word' }).click();
+    await expect(page.getByText(/library is empty/)).toBeVisible();
+    await page.goto('/english/vocabulary/fixture');
+    await expect(page.getByRole('alert')).toContainText('has been deleted');
+    await page.goto('/english/quiz');
+    await expect(page.getByRole('heading', { name: pauseTitle })).toBeVisible();
+    expect(requests.some(path => path.includes('/quiz/'))).toBe(false);
   });
 }

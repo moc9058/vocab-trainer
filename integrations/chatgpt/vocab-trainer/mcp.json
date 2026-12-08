@@ -9,7 +9,7 @@
           "auth": {
             "type": "oauth",
             "client": { "mode": "dcr" },
-            "defaultScopes": ["vocab.read", "vocab.write", "vocab.delete", "grammar.read", "grammar.write", "grammar.delete", "groups.read", "groups.write"]
+            "defaultScopes": ["vocab.read", "vocab.write", "vocab.delete", "grammar.read", "grammar.write", "grammar.delete", "groups.read", "groups.write", "english.read", "english.write", "english.delete"]
           }
         }
       }

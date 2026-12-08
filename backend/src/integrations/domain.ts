@@ -1,3 +1,5 @@
+import { commitEnglishMutation, prepareEnglishCreate } from '../services/english-vocabulary.js';
+import type { EnglishEntry } from '../services/english-vocabulary-contract.js';
 import { createHash } from 'node:crypto';
 import { FieldValue, type Firestore, type Transaction, type DocumentSnapshot, type DocumentReference } from '@google-cloud/firestore';
 import type { FastifyBaseLogger } from 'fastify';
@@ -14,11 +16,13 @@ export const versionOf = (doc: DocumentSnapshot) => doc.updateTime ? `${doc.upda
 export const hashText = (text: string) => createHash('sha256').update(text).digest('hex');
 const clean = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 type RecordData = Record<string, any>;
-export interface PreparedMutation { data?: RecordData; examples?: RecordData[]; expectedVersion?: string }
+export interface PreparedMutation { englishEntry?: EnglishEntry; data?: RecordData; examples?: RecordData[]; expectedVersion?: string }
 
 /** LLM work is checkpointed before entry into any Firestore transaction. */
 export async function prepareMutation(op: IntegrationOperation, db: Firestore, log: FastifyBaseLogger): Promise<PreparedMutation> {
   const input = op.input as RecordData;
+  if (op.action === 'create_english_word') return { englishEntry: await prepareEnglishCreate(db, input.entry) };
+  if (op.action === 'update_english_word' || op.action === 'delete_english_word') return {};
   if (op.action === 'create_word') {
     // Existing terms only need a membership move, with no enrichment or content edit.
     const existing = await db.collection('words').where('language','==','chinese').where('term','==',input.word.term).limit(1).get();
@@ -115,6 +119,16 @@ function requireChinese(doc: DocumentSnapshot) {
 
 export async function commitMutation(db: Firestore, tx: Transaction, op: IntegrationOperation, prepared: PreparedMutation): Promise<Record<string, unknown>> {
   const input = op.input as RecordData;
+  if (op.action === 'create_english_word') {
+    if (!prepared.englishEntry) throw new DomainError('TEMPORARILY_UNAVAILABLE', true);
+    return { ...await commitEnglishMutation(db, tx, { kind: 'create', id: op.allocatedItemId, entry: prepared.englishEntry }) };
+  }
+  if (op.action === 'update_english_word') return { ...await commitEnglishMutation(db, tx, {
+    kind: 'update', id: input.itemId, expectedVersion: input.expectedVersion, patch: input.patch,
+  }) };
+  if (op.action === 'delete_english_word') return { ...await commitEnglishMutation(db, tx, {
+    kind: 'delete', id: input.itemId, expectedVersion: input.expectedVersion,
+  }) };
   const word = op.action.includes('word') || input.kind === 'word';
   const collection = db.collection(word ? 'words' : 'grammar_items');
   const groups = db.collection(word ? 'word_groups' : 'grammar_groups');

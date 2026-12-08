@@ -359,6 +359,7 @@ const grammarQuizRoutes: FastifyPluginAsync = async (fastify) => {
     },
     async (request) => {
       const { language, words } = request.body;
+      if (language === "english") throw Object.assign(new Error("Use the English vocabulary screen"), { statusCode: 409, code: "ENGLISH_CLIENT_UPGRADE" });
       if (words.length === 0) return { added: [] };
 
       const systemPrompt = `You are a Chinese vocabulary expert. Generate vocabulary entries for Chinese words.

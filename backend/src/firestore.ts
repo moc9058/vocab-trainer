@@ -684,7 +684,9 @@ function docToWord(doc: FirebaseFirestore.DocumentSnapshot): WordRaw {
     id: doc.id,
     term: d.term,
     transliteration: d.transliteration,
-    definitions: normalizeWordDefinitions(d),
+    definitions: d.language === "english" && d.englishDefinition !== undefined
+      ? [{ text: typeof d.englishDefinition === "string" ? { en: d.englishDefinition } : d.englishDefinition }]
+      : normalizeWordDefinitions(d),
     // Old format: parse embedded examples; New format: empty (filled by hydration)
     examples: isNewFormat ? [] : (d.examples ?? []).map(parseExample),
     topics: d.topics ?? [],
@@ -1378,7 +1380,11 @@ function wordEntryIsLive(
   entry: WordIndexEntry,
   wordDoc: FirebaseFirestore.DocumentSnapshot,
 ): boolean {
-  return wordDoc.exists && wordDoc.data()!.term === entry.term;
+  if (!wordDoc.exists) return false;
+  const data = wordDoc.data()!;
+  return data.language === "english" && data.englishRevision
+    ? data.term.trim() === entry.term
+    : data.term === entry.term;
 }
 
 export async function lookupWordByTerm(language: string, term: string): Promise<WordIndexEntry | null> {
@@ -1475,6 +1481,7 @@ export async function updateWordProgress(
   wordId: string,
   wp: WordProgress
 ): Promise<void> {
+  if (language === "english") return;
   const docId = `${language}_${wordId}`;
   await progress.doc(docId).set({
     language,
@@ -2179,6 +2186,7 @@ export async function updateGrammarComponentProgress(
   componentId: string,
   gp: GrammarProgress
 ): Promise<void> {
+  if (language === "english") return;
   const docId = `${language}_${componentId}`;
   await grammarProgress.doc(docId).set({ language, componentId, ...gp });
 }
@@ -2987,7 +2995,15 @@ export async function createWordGroup(
       : {}),
     ...(category === "B" ? { category: "B" as const } : {}),
   };
-  await wordGroups.doc(id).set(group);
+  if (language === "english") {
+    await db.runTransaction(async tx => {
+      const gate = await tx.get(db.collection("config").doc("english_vocabulary"));
+      if (gate.data()?.ready !== true) throw Object.assign(new Error("English vocabulary is unavailable"), { statusCode: 503 });
+      tx.create(wordGroups.doc(id), group);
+    });
+  } else {
+    await wordGroups.doc(id).set(group);
+  }
   return group;
 }
 
@@ -3522,6 +3538,7 @@ export async function commitMixedQuizOperation(
       if (prior.data()!.signature !== signature) throw new MixedOperationError(409, "Operation ID reused for a different answer");
       return session;
     }
+    if (session.language === "english") throw new MixedOperationError(409, "English quiz items are unavailable");
     if (session.reviewState?.status === "active") throw new MixedOperationError(409, "Finish the active review first");
     if (session.status === "completed") throw new MixedOperationError(409, "Session already completed");
     if (!session.questions.some(q => q.userCorrect === undefined && q.kind === input.kind &&

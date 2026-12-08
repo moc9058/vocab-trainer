@@ -211,7 +211,30 @@ test('OAuth PKCE and full word/grammar CRUD preserve membership, translations an
       const initialize = await fetch(`${address}/api/integrations/mcp`,{ method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream',Authorization:`Bearer ${token.access_token}`},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'test',version:'1'}}}) });
       assert.equal(initialize.status,200,await initialize.clone().text());
       const list = await fetch(`${address}/api/integrations/mcp`,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream',Authorization:`Bearer ${token.access_token}`,'MCP-Protocol-Version':'2025-03-26'},body:JSON.stringify({jsonrpc:'2.0',id:2,method:'tools/list'})});
-      assert.equal(list.status,200); assert.equal((await list.json() as any).result.tools.length,17);
+      assert.equal(list.status,200);
+      const published = (await list.json() as any).result.tools;
+      assert.equal(published.length,23);
+      assert.ok(published.some((tool: { name: string }) => tool.name === 'create_english_word'));
+      const invoke = async (name: string, args: Record<string,unknown>) => {
+        const response = await fetch(`${address}/api/integrations/mcp`,{ method:'POST',
+          headers:{ 'Content-Type':'application/json', Accept:'application/json, text/event-stream',
+            Authorization:`Bearer ${token.access_token}`, 'MCP-Protocol-Version':'2025-03-26' },
+          body:JSON.stringify({ jsonrpc:'2.0',id:100,method:'tools/call',params:{ name,arguments:args } }) });
+        assert.equal(response.status,200);
+        return (await response.json() as any).result;
+      };
+      await db.doc('config/english_vocabulary').set({ ready:true });
+      await db.doc('languages/english').set({ wordCount:0 });
+      await db.doc('word_groups/english-home').set({ language:'english',name:'English home',wordIds:[],createdAt:'2026-01-01' });
+      const englishOperation = randomUUID();
+      const englishEntry = { word:'table',definition:'Defer consideration.',exampleSentences:['They tabled it.'],groups:['english-home'] };
+      const queuedEnglish = await invoke('create_english_word',{ operationId:englishOperation,entry:englishEntry });
+      assert.equal(queuedEnglish.structuredContent.status,'queued',JSON.stringify(queuedEnglish));
+      const englishReceipt = (await db.collection('integration_operations').where('operationId','==',englishOperation).get()).docs[0];
+      await runIntegrationOperation(db,oauth,englishReceipt.id,logger);
+      const doneEnglish = (await invoke('get_operation',{ operationId:englishOperation })).structuredContent;
+      assert.equal(doneEnglish.status,'succeeded',JSON.stringify(doneEnglish.error));
+      assert.deepEqual((await invoke('get_english_word',{ itemId:doneEnglish.result.id })).structuredContent.entry,englishEntry);
       // Exhausted legacy MCP transport counters must not block requests.
       await db.doc(`integration_limits/${digest(`mcp-ip:127.0.0.1:${Math.floor(Date.now()/60000)}`)}`).set({count:10000});
       await db.doc(`integration_limits/${digest(`ip:127.0.0.1:${Math.floor(Date.now()/60000)}`)}`).set({count:10000});

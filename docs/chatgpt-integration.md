@@ -1,6 +1,6 @@
 # ChatGPT ↔ Vocab Trainer
 
-The backend exposes authenticated Chinese vocabulary and grammar CRUD through
+The backend exposes authenticated English vocabulary and Chinese vocabulary and grammar CRUD through
 Streamable HTTP MCP. It uses the existing Google login to approve a connection;
 no Auth0 account, Google client secret pasted into ChatGPT, or shared API key is
 needed. The library remains the existing shared library for allowed accounts.
@@ -62,7 +62,7 @@ If that menu is unavailable, inspect the portal as a fallback. Follow the portal
    The frontend already proxies `/.well-known/` to the backend; it does not serve
    a challenge token yet. Do not substitute a placeholder or another app's token.
 6. Complete Google login and consent as described below, then inspect the tool
-   scan. Expect 17 tools covering library profile, word/grammar CRUD, groups and
+   scan. Expect 23 tools covering library profile, English vocabulary CRUD, Chinese vocabulary/grammar CRUD, groups and
    durable operation status/list/retry. Resolve actual reported errors before
    altering the OAuth redirect-origin allowlist or tool schemas.
 7. Use an owner-private installation/test path if the portal offers one. Record
@@ -111,7 +111,30 @@ record credentials or tokens.
 Do not mark platform support complete when only metadata, emulator tests, portal
 registration, a tool scan or Cloud Run deployment has succeeded.
 
-## Behavior
+## English vocabulary
+
+Reconnect the existing Vocab Trainer Cloud connection and approve English
+access when the release is open. The existing Chinese grants keep their
+permissions. English uses `english.read`, `english.write`, and
+`english.delete`, with the applicable group scopes for memberships.
+
+Use `list_english_word_groups` to resolve the user's chosen English group.
+`search_english_words` accepts an empty query for browse and a continuation
+cursor. `get_english_word` reads a specific ID and returns `{id, version, entry}`.
+The mutation tools `create_english_word`, `update_english_word`, and
+`delete_english_word` use the same durable queue as the Chinese tools. The
+create envelope is `{operationId, entry}`; update takes
+`{operationId, itemId, expectedVersion, patch}`; delete takes the same IDs and
+version.
+
+For example, ask to add “table” to a named group with the definition “To postpone
+consideration of a proposal.” Leave the examples blank, wait for the operation
+to succeed, and read the saved examples. Then edit the definition only using the
+current version. A word with an explicit group and no supplied definition
+generates meanings in English, Korean and Japanese. See
+[English vocabulary and cutover](english-vocabulary.md) for the full schema.
+
+## Chinese library behavior
 
 - Tools cover word/grammar create, search, get, partial update and delete; group
   listing/creation and membership changes; and operation status/retry.

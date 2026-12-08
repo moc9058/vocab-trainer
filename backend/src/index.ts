@@ -1,3 +1,4 @@
+import englishVocabularyRoutes from "./routes/english-vocabulary.js";
 import { integrationRoutes, integrationPublicPath } from "./routes/integrations.js";
 import extensionAuthRoutes from './routes/extension-auth.js';
 import { extensionToken } from './extension-auth.js';
@@ -73,7 +74,7 @@ await fastify.register(cors, {
   // server-to-server) — those are gated by the auth hook, not by CORS.
   origin: (origin, cb) => cb(null, !origin || allowedOrigins.has(origin)),
   credentials: true,
-  methods: ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"],
+  methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization"],
 });
 // Registered before the auth hook so request.cookies is populated by the time it runs.
@@ -115,6 +116,7 @@ await fastify.register(extensionAuthRoutes, { prefix: "/api/auth/extension" });
 await fastify.register(mobileAuthRoutes, { prefix: "/api/auth/mobile" });
 await fastify.register(languagesRoutes, { prefix: "/api/languages" });
 await fastify.register(vocabRoutes, { prefix: "/api/vocab" });
+await fastify.register(englishVocabularyRoutes, { prefix: "/api/english/vocabulary" });
 await fastify.register(quizRoutes, { prefix: "/api/quiz" });
 await fastify.register(progressRoutes, { prefix: "/api/progress" });
 await fastify.register(grammarRoutes, { prefix: "/api/grammar" });

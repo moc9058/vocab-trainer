@@ -396,7 +396,13 @@ All language codes use ISO 639-1: `ja`, `en`, `ko`, `zh`. The export script norm
 
 ### Frontend (`frontend/src/`)
 - **iOS local signing**: `npm run ios:install --prefix frontend -- --device UDID` rebuilds with automatic signing, validates the signed bundle/profile/certificate/device before installation, then checks launch separately; see the [recovery guide](ios-personal-app.md#署名エラーの復旧と検査付き更新). `frontend/ios/debug.xcconfig` and `release.xcconfig` optionally include the ignored `Personal.xcconfig`; both App and AppUITests inherit its `DEVELOPMENT_TEAM`. Keep personal Team IDs out of `project.pbxproj`. Native Intent strings in `Localizable.xcstrings` are explicitly maintained (`extractionState: manual`), including titles/parameters that Xcode can otherwise mark stale. Completed iOS/meaning-unit plans and remaining acceptance work are recorded in [the implementation audit](ios-meaning-units-implementation-audit.md).
-- **Study-language availability**: `utils/studyLanguageAvailability.ts` holds the temporary UI entry policy (English paused). Both language selectors disable the English option; `components/StudyLanguageRoute.tsx` guards every English child route, including `en` and case variants, before mounting Dashboard or running session recovery. Reopen English by removing the policy entry. English UI/definitions/translation settings are independent and stay available in Chinese study. English data, APIs, background jobs and the serial answer outbox are preserved; no migration or config upload is needed. The pause notice exposes Web sync status/retry/failure acknowledgment; the existing app-level native sync component retains its subscription and unload warning on every platform. Older clients/open tabs remain usable until they load the new frontend; native clients need an updated bundled build.
+- **English study-language availability**: both selectors read
+  `GET /api/english/vocabulary/availability`. `StudyLanguageRoute.tsx`
+  canonicalizes English aliases and browse bookmarks before mounting the
+  English vocabulary screen. The English landing never mounts Dashboard or
+  quiz recovery. The outbox and sync notices remain available across navigation.
+  See [English vocabulary and cutover](english-vocabulary.md) for data and API
+  details.
 - **Settings**: `settings/context.tsx` — persisted to `localStorage("appSettings")`.
   - `defaultAddWordLanguage` — backend full-name format (`"english"`, `"chinese"`) — **different from** `defaultDefinitionLanguage` (ISO code)
   - `showKoreanHanja` — only shown in Settings when active language is Chinese

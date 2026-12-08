@@ -6,7 +6,7 @@ import { useAuth } from "../auth/context";
 import { fetchJson } from "../api/client";
 import MetricsView from "./MetricsView";
 import LLMModelsView from "./LLMModelsView";
-import { isStudyLanguagePaused } from "../utils/studyLanguageAvailability";
+import { isEnglishStudyLanguage, useEnglishVocabularyAvailability } from "../utils/studyLanguageAvailability";
 
 interface LanguageInfo {
   filename: string;
@@ -16,6 +16,8 @@ interface LanguageInfo {
 
 export default function LanguageSelectPage() {
   const { t } = useI18n();
+  const englishReady = useEnglishVocabularyAvailability();
+  const isStudyLanguagePaused = (language: string) => isEnglishStudyLanguage(language) && !englishReady;
   const { sortByLanguageOrder } = useSettings();
   const { user, authEnabled, logout } = useAuth();
   const navigate = useNavigate();

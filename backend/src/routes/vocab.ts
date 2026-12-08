@@ -1,3 +1,4 @@
+import { protectEnglishLegacyRoutes } from "../services/english-legacy-guard.js";
 import { prepareWordRegistration, PreparationError } from "../services/word-registration.js";
 import { resolveWordRegistrationGroups, WordRegistrationGroupError } from "../word-registration-groups.js";
 import { normalizeWordDefinitions, normalizeWordRecord } from "../word-format.js";
@@ -93,6 +94,7 @@ async function linkSegmentTerms(
 const ALLOWED_LANGUAGES = new Set(Object.keys(LANGUAGE_TO_ISO));
 
 const vocabRoutes: FastifyPluginAsync = async (fastify) => {
+  protectEnglishLegacyRoutes(fastify, "word");
   // Load vocabulary config from Firestore once during plugin registration
   const vocabConfig = await getVocabularyConfig();
   let segmentConfig: { prompt: string; schema: Record<string, unknown> } | undefined;

@@ -1,3 +1,4 @@
+import { getEnglishWord, listEnglishGroups, listEnglishWords } from '../services/english-vocabulary.js';
 import type { Firestore } from '@google-cloud/firestore';
 import { createHmac } from 'node:crypto';
 import { getWords, getGrammarItems } from '../firestore.js';
@@ -9,6 +10,7 @@ import type { LibraryOAuth } from './oauth.js';
 type Data = Record<string, any>;
 export function operationScopes(action: ToolName, input: Data): string[] {
   const scopes = requiredScopes(action);
+  if (action === 'update_english_word' && input.patch?.groups !== undefined) scopes.push('groups.read', 'groups.write');
   if (action === 'create_group' || action === 'change_item_groups') scopes.push(`${input.kind === 'word' ? 'vocab' : 'grammar'}.read`, `${input.kind === 'word' ? 'vocab' : 'grammar'}.write`);
   return scopes;
 }
@@ -35,7 +37,7 @@ export class LibraryIntegrationService implements IntegrationDispatcher {
     if (!/^[0-9]{1,6}$/.test(offset) || signature !== this.sign(Number(offset),context)) throw new DomainError('INVALID_CURSOR');
     return Number(offset);
   }
-  private sign(offset: number, context: unknown) { return createHmac('sha256',this.cursorSecret).update(JSON.stringify([offset,context])).digest('base64url'); }
+  private sign(offset: number | string, context: unknown) { return createHmac('sha256',this.cursorSecret).update(JSON.stringify([offset,context])).digest('base64url'); }
   private page<T>(items: T[], offset: number, limit: number, context: unknown, more = offset+limit<items.length) {
     return { items: items.slice(offset,offset+limit), hasMore: more, nextCursor: more ? `${offset+limit}.${this.sign(offset+limit,context)}` : null };
   }
@@ -43,17 +45,37 @@ export class LibraryIntegrationService implements IntegrationDispatcher {
     const input = parseToolInput(name,raw) as Data;
     if (!await this.authorize(principal,operationScopes(name,input))) throw new DomainError('FORBIDDEN');
     let result: Record<string,unknown>;
-    if (name === 'get_connection_profile') result = { library: 'Vocab Trainer shared library', language: 'chinese', connectionId: principal.connectionId };
-    else if (name === 'get_operation' || name === 'retry_operation') {
+    if (name === 'get_connection_profile') result = { library: 'Vocab Trainer shared library', language: 'chinese', connectionId: principal.connectionId, libraries: [
+      { language: 'chinese', kinds: ['word', 'grammar'] }, { language: 'english', kinds: ['word'] },
+    ] };
+    else if (name === 'get_english_word') result = { ...await getEnglishWord(this.db, input.itemId) };
+    else if (name === 'list_english_word_groups') {
+      const context = [principal.id, principal.connectionId, name, input.category ?? null, input.limit];
+      const items = (await listEnglishGroups(this.db)).filter(g => !input.category || g.category === input.category);
+      result = this.page(items, this.cursor(input.cursor, context), input.limit, context);
+    } else if (name === 'search_english_words') {
+      const context = [principal.id, principal.connectionId, name, input.query, input.limit];
+      let after: string | undefined;
+      if (input.cursor) {
+        const [id, signature, extra] = input.cursor.split('.');
+        if (extra !== undefined || !/^[A-Za-z0-9_-]{1,200}$/.test(id) || signature !== this.sign(id, context)) {
+          throw new DomainError('INVALID_CURSOR');
+        }
+        after = id;
+      }
+      const page = await listEnglishWords(this.db, { query: input.query, limit: input.limit, after });
+      result = { items: page.items, total: page.total, hasMore: !!page.after,
+        nextCursor: page.after ? `${page.after}.${this.sign(page.after, context)}` : null };
+    } else if (name === 'get_operation' || name === 'retry_operation') {
       const op = await this.operations.get(principal,input.operationId);
-      if (!op) throw new DomainError('NOT_FOUND');
+      if (!op || (op.action.includes('_english_') && op.connectionId !== principal.connectionId)) throw new DomainError('NOT_FOUND');
       if (!await this.authorize(principal,operationScopes(op.action,op.input as Data))) throw new DomainError('FORBIDDEN');
       if (name === 'retry_operation') { await this.operations.retry(principal,input.operationId); await this.dispatchAccepted(); }
       result = operationResult((await this.operations.get(principal,input.operationId))!);
     } else if (name === 'list_operations') {
       const context = [principal.id,name,input.status ?? null]; const offset = this.cursor(input.cursor,context);
       const docs = await this.db.collection('integration_operations').where('principalId','==',principal.id).get();
-      const ops = docs.docs.map(d => d.data() as IntegrationOperation).filter(op => op.expiresAt > Date.now() && (!input.status || op.status === input.status))
+      const ops = docs.docs.map(d => d.data() as IntegrationOperation).filter(op => op.expiresAt > Date.now() && (!op.action.includes('_english_') || op.connectionId === principal.connectionId) && (!input.status || op.status === input.status))
         .sort((a,b) => b.createdAt-a.createdAt || a.operationId.localeCompare(b.operationId));
       const visible: ReturnType<typeof operationResult>[] = [];
       for (const op of ops) if (await this.authorize(principal,operationScopes(op.action,op.input as Data))) visible.push(operationResult(op));

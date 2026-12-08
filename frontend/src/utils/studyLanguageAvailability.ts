@@ -1,8 +1,18 @@
-/** UI entry policy only. Keep APIs and saved learning data available for sync.
- * Remove the English entry when the revised English version is ready. */
-const pausedStudyLanguages = new Set(["english"]);
+import { useEffect, useState } from "react";
+import { englishAvailability } from "../api/english-vocabulary";
 
-export function isStudyLanguagePaused(language: string): boolean {
-  const key = language.toLowerCase().replace(/\.json$/, "");
-  return pausedStudyLanguages.has(key === "en" ? "english" : key);
+export function isEnglishStudyLanguage(language: string): boolean {
+  return ["en", "english"].includes(language.toLowerCase().replace(/\.json$/, ""));
+}
+
+export function useEnglishVocabularyAvailability() {
+  const [ready, setReady] = useState<boolean>();
+  useEffect(() => {
+    const controller = new AbortController();
+    englishAvailability(controller.signal).then(result => setReady(result.ready)).catch(() => {
+      if (!controller.signal.aborted) setReady(false);
+    });
+    return () => controller.abort();
+  }, []);
+  return ready;
 }

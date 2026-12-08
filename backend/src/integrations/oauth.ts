@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Firestore } from '@google-cloud/firestore';
 import type { IntegrationPrincipal } from './mcp.js';
 import { DomainError } from './domain.js';
-export const oauthScopes = ['vocab.read','vocab.write','vocab.delete','grammar.read','grammar.write','grammar.delete','groups.read','groups.write'];
+export const oauthScopes = ['vocab.read','vocab.write','vocab.delete','grammar.read','grammar.write','grammar.delete','groups.read','groups.write','english.read','english.write','english.delete'];
 export const digest = (value: string) => createHash('sha256').update(value).digest('base64url');
 export const secret = () => randomBytes(32).toString('base64url');
 const equal = (left: string, right: string) => { const a = Buffer.from(left), b = Buffer.from(right); return a.length === b.length && timingSafeEqual(a,b); };

@@ -6,7 +6,7 @@ import { LibraryOAuth } from './oauth.js';
 import { IntegrationOperationStore, type IntegrationOperation } from './operations.js';
 import { commitMutation, prepareMutation, DomainError, type PreparedMutation } from './domain.js';
 import { operationScopes } from './service.js';
-import { refreshWordLibraryMetadata } from '../firestore.js';
+import { invalidateWordFiltersCache, refreshWordLibraryMetadata } from '../firestore.js';
 import { withLLMBudget } from '../llm-budget.js';
 const verifier = new OAuth2Client();
 let tasks: CloudTasksClient | undefined;
@@ -45,13 +45,14 @@ export async function runIntegrationOperation(db: Firestore, oauth: LibraryOAuth
         return commitMutation(db,tx,op,prepared);
       });
     }
-    if (op.action.endsWith('word') || (op.input as Record<string,unknown>).kind === 'word') await refreshWordLibraryMetadata('chinese');
+    if (op.action.includes('_english_')) invalidateWordFiltersCache('english');
+    else if (op.action.endsWith('word') || (op.input as Record<string,unknown>).kind === 'word') await refreshWordLibraryMetadata('chinese');
     await store.complete(identity,op.operationId,op.generation);
   } catch (error) {
-    const value = error as { code?: string | number; statusCode?: number; retryable?: boolean };
+    const value = error as { code?: string | number; statusCode?: number; retryable?: boolean; itemId?: string };
     const code = typeof value.code === 'string' && /^[A-Z_]+$/.test(value.code) ? value.code : value.statusCode === 409 ? 'DUPLICATE_ITEM' : value.statusCode === 400 ? 'VALIDATION_ERROR' : 'TEMPORARILY_UNAVAILABLE';
     const retryable = value.retryable ?? (value.statusCode === 502 || value.statusCode === 500 || typeof value.code === 'number' && [4,8,10,13,14].includes(value.code) || code === 'TEMPORARILY_UNAVAILABLE');
-    await store.fail(identity,op.operationId,op.generation,code,retryable);
+    await store.fail(identity,op.operationId,op.generation,code,retryable,value.itemId);
     log.warn({ operationId: op.operationId, code },'Integration operation failed');
   }
 }

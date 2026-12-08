@@ -1,6 +1,7 @@
 /** Shared integration.v1 boundary. Never expose Partial<Word> to an external agent. */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { englishCreate, englishPatch, englishVersion } from '../services/english-vocabulary-contract.js';
 import { TOPICS } from '../types.js';
 
 const text = (max = 8000) => z.string().max(max).refine(value => value.trim().length > 0, 'Must not be blank');
@@ -61,7 +62,14 @@ const search = z.strictObject({ query: text(500).optional(), match: z.enum(['exa
   searchIn: z.enum(['term', 'meaning', 'both']).default('term'), groupId: itemId.optional(), ...page });
 const get = z.strictObject({ itemId, cursor: text(2000).optional() });
 const kind = z.enum(['word', 'grammar']);
+const englishMutation = { ...mutation, expectedVersion: englishVersion };
 export const toolSchemas = {
+  list_english_word_groups: z.strictObject({ ...page, category: z.enum(['A', 'B']).optional() }),
+  search_english_words: z.strictObject({ ...page, query: z.string().max(500).default('') }),
+  get_english_word: z.strictObject({ itemId }),
+  create_english_word: z.strictObject({ operationId, entry: englishCreate }),
+  update_english_word: z.strictObject({ ...englishMutation, patch: englishPatch }),
+  delete_english_word: z.strictObject(englishMutation),
   get_connection_profile: z.strictObject({}), search_words: search, get_word: get,
   create_word: z.strictObject({ operationId, word: wordData, targets: targets(true).optional() }),
   update_word: z.strictObject({ ...mutation, patch: wordPatch }), delete_word: z.strictObject(mutation),

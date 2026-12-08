@@ -1,0 +1,167 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mock, test } from "node:test";
+import Fastify from "fastify";
+
+if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error("An explicit emulator is required");
+process.env.FIRESTORE_PROJECT = `demo-english-crud-${Date.now()}`;
+process.env.FIRESTORE_DATABASE_ID = "(default)";
+const original = await import("../../../src/llm.js");
+const definition = { en: "Defer consideration.", ko: "심의를 연기하다.", ja: "審議を延期する。" };
+const generated = ["They decided to table the proposal."];
+const calls: { keys: string[]; input: Record<string, unknown> }[] = [];
+let badDefinition: Record<string, string> | undefined;
+let duringGeneration: (() => Promise<void>) | undefined;
+mock.module("../../../src/llm.js", { namedExports: {
+  ...original, callLLM: async (options: { route: string; user: string; schema: { strict: boolean; schema: { properties: Record<string, unknown> } } }) => {
+    assert.equal(options.route, "vocab/english-create");
+    assert.equal(options.schema.strict, true);
+    const keys = Object.keys(options.schema.schema.properties).sort();
+    calls.push({ keys, input: JSON.parse(options.user) });
+    await duringGeneration?.();
+    return JSON.stringify(Object.fromEntries(keys.map(key => [key, key === "definition" ? badDefinition ?? definition : generated])));
+  },
+} });
+const { db, getWord } = await import("../../../src/firestore.js");
+const { default: routes } = await import("../../../src/routes/english-vocabulary.js");
+const { LibraryIntegrationService } = await import("../../../src/integrations/service.js");
+const { LibraryOAuth, oauthScopes, secret } = await import("../../../src/integrations/oauth.js");
+const { runIntegrationOperation } = await import("../../../src/integrations/tasks.js");
+const { wordIndexDocId } = await import("../../../src/word-index-id.js");
+const app = Fastify();
+const base = "/api/english/vocabulary";
+await app.register(routes, { prefix: base });
+const oauth = new LibraryOAuth(db, "https://library.test", email => email === "owner@test");
+const principal = { connectionId: secret(), id: "owner", scopes: oauthScopes };
+const service = new LibraryIntegrationService(db, oauth, "test-cursor", async () => {});
+const owns = async () => (await db.collection("words").where("language", "==", "english").get()).size;
+
+async function operation(action: "create_english_word" | "update_english_word" | "delete_english_word", input: Record<string, unknown>) {
+  const operationId = (input.operationId ?? randomUUID()) as string;
+  const accepted = await service.execute(action, { ...input, operationId }, principal);
+  if (accepted.status === "queued") {
+    const receipt = (await db.collection("integration_operations").where("operationId", "==", operationId).get()).docs[0];
+    await runIntegrationOperation(db, oauth, receipt.id, app.log);
+  }
+  return service.execute("get_operation", { operationId }, principal);
+}
+const byId = async (id: string) => {
+  const response = await app.inject({ url: `${base}/${id}` });
+  assert.equal(response.statusCode, 200, response.body);
+  return response.json();
+};
+
+test("REST and MCP worker share English validation, generation, persistence and concurrency", async () => {
+  try {
+    assert.equal((await app.inject({ url: base })).statusCode, 503);
+    await db.doc("config/english_vocabulary").set({ ready: true });
+    await db.doc("languages/english").set({ wordCount: 0, topics: [], levels: [] });
+    for (const [id, language, category] of [["home", "english", undefined], ["article", "english", "B"], ["foreign", "chinese", undefined]]) {
+      await db.doc(`word_groups/${id}`).set({ language, ...(category ? { category } : {}), name: id, createdAt: "2026-01-01", wordIds: [] });
+    }
+    await db.doc("grammar_groups/grammar").set({ language: "english", name: "grammar", grammarIds: [] });
+    await db.doc(`integration_connections/${principal.connectionId}`).set({
+      principalId: principal.id, email: "owner@test", scopes: oauthScopes, enabled: true, expiresAt: Date.now() + 60000,
+    });
+    await assert.rejects(service.execute("search_english_words", {}, { ...principal, scopes: ["vocab.read"] }), { code: "FORBIDDEN" });
+    assert.deepEqual((await app.inject({ url: base })).json().items, []);
+    const examples = ["  We tabled it. ", "", "  We tabled it. ", "They tabled the agenda."];
+    for (const transport of ["REST", "MCP"]) {
+      for (const [index, [supplied, sentences]] of [
+        ["  안건을 미루다. ", examples], ["  審議を延期する。 ", []], [" \n", examples], [undefined, undefined],
+      ].entries()) {
+        const previous = calls.length;
+        const word = `  ${transport} ${index}/100%  `;
+        const entry = { word, definition: supplied, exampleSentences: sentences, groups: ["article"] };
+        const operationId = randomUUID();
+        const create = async () => {
+          if (transport === "MCP") {
+            const receipt = await operation("create_english_word", { operationId, entry });
+            assert.equal(receipt.status, "succeeded", JSON.stringify(receipt.error));
+            return receipt.result as any;
+          }
+          const response = await app.inject({ method: "POST", url: base, payload: { entry, operationId } });
+          assert.equal(response.statusCode, 201, response.body);
+          return response.json();
+        };
+        const saved = await create();
+        assert.deepEqual(await create(), saved);
+        const expected = {
+          word, definition: supplied?.trim() ? supplied : definition,
+          exampleSentences: sentences?.length ? sentences.filter(Boolean) : generated, groups: ["article", "home"],
+        };
+        assert.deepEqual(saved.entry, expected);
+        assert.deepEqual(await byId(saved.id), saved);
+        assert.deepEqual(await service.execute("get_english_word", { itemId: saved.id }, principal), saved);
+        const requested = [...(!supplied?.trim() ? ["definition"] : []), ...(!sentences?.length ? ["exampleSentences"] : [])];
+        assert.deepEqual(calls.slice(previous).map(call => call.keys), requested.length ? [requested] : []);
+        if (requested.length) assert.equal(calls.at(-1)?.input.word, word);
+        const edit = await operation("update_english_word", {
+          itemId: saved.id, expectedVersion: saved.version,
+          patch: { definition: typeof saved.entry.definition === "string" ? "" : { ...definition, ko: "보류하다." } },
+        });
+        assert.equal(edit.status, "succeeded", JSON.stringify(edit.error));
+        const updated = await byId(saved.id);
+        assert.deepEqual(updated.entry, { ...expected, definition: typeof saved.entry.definition === "string" ? "" : { ...definition, ko: "보류하다." } });
+        const stale = await app.inject({ method: "DELETE", url: `${base}/${saved.id}`, payload: { operationId: randomUUID(), expectedVersion: saved.version } });
+        assert.equal(stale.statusCode, 409);
+        assert.equal((await getWord(saved.id))?.term, word);
+      }
+    }
+
+    const page = await service.execute("search_english_words", { limit: 3 }, principal);
+    assert.equal((page.items as unknown[]).length, 3);
+    await assert.rejects(service.execute("search_english_words", { query: "different", limit: 3, cursor: page.nextCursor }, principal), { code: "INVALID_CURSOR" });
+    const next = await service.execute("search_english_words", { limit: 3, cursor: page.nextCursor }, principal);
+    assert.notEqual((page.items as any[]).at(-1)?.id, (next.items as any[])[0]?.id);
+
+    const before = await owns();
+    for (const language of ["en", "ko", "ja"]) {
+      for (const value of [undefined, "  "]) {
+        badDefinition = { ...definition, [language]: value } as Record<string, string>;
+        const failure = await app.inject({ method: "POST", url: base, payload: { operationId: randomUUID(), entry: { word: "invalid generation", groups: ["home"] } } });
+        assert.equal(failure.statusCode, 503, failure.body);
+        assert.equal(failure.json().code, "ENGLISH_GENERATION_FAILED");
+      }
+    }
+    badDefinition = { ...definition, fr: "unexpected" };
+    assert.equal((await operation("create_english_word", { entry: { word: "extra key", groups: ["home"] } })).status, "failed");
+    badDefinition = undefined;
+    const invalidBefore = calls.length;
+    for (const groups of [[], ["missing"], ["foreign"], ["grammar"], undefined]) {
+      assert.equal((await app.inject({ method: "POST", url: base, payload: { operationId: randomUUID(), entry: { word: "invalid group", groups } } })).statusCode, 400);
+    }
+    assert.equal(calls.length, invalidBefore);
+    await db.doc("word_groups/temporary").set({ language: "english", name: "temporary", createdAt: "2026-02-01", wordIds: [] });
+    duringGeneration = () => db.doc("word_groups/temporary").delete().then(() => {});
+    assert.equal((await app.inject({ method: "POST", url: base, payload: { operationId: randomUUID(), entry: { word: "vanishing group", groups: ["temporary"] } } })).statusCode, 400);
+    duringGeneration = undefined;
+    assert.equal(await owns(), before);
+
+    const entry = { word: "  24/7%  ", definition: "all the time", exampleSentences: ["It works 24/7."], groups: ["home"] };
+    const idx = db.doc(`word_index/${wordIndexDocId("english", "24/7%")}`);
+    await idx.set({ id: "dangling" });
+    await db.doc("words/control").set({ language: "chinese", term: "24/7%" });
+    const competing = await Promise.all([0, 1].map(() => app.inject({ method: "POST", url: base, payload: { operationId: randomUUID(), entry } })));
+    assert.deepEqual(competing.map(response => response.statusCode).sort(), [201, 409]);
+    const winner = competing.find(response => response.statusCode === 201)!.json();
+    assert.equal(competing.find(response => response.statusCode === 409)!.json().itemId, winner.id);
+    assert.equal((await idx.get()).data()?.id, winner.id);
+    assert.equal((await app.inject({ url: `${base}/control` })).statusCode, 404);
+    const owned = (await db.doc(`words/${winner.id}`).get()).data()!.exampleIds[0];
+    await db.doc("grammar_items/shared").set({ language: "english", exampleIds: [owned] });
+    const clear = await app.inject({ method: "PATCH", url: `${base}/${winner.id}`, payload: {
+      operationId: randomUUID(), expectedVersion: winner.version, patch: { exampleSentences: [] },
+    } });
+    assert.equal(clear.statusCode, 200, clear.body);
+    assert.deepEqual(clear.json().entry.exampleSentences, []);
+    assert.equal((await db.doc(`example_sentences/${owned}`).get()).exists, true);
+    const removed = await operation("delete_english_word", { itemId: winner.id, expectedVersion: clear.json().version });
+    assert.equal(removed.status, "succeeded");
+    assert.equal((await idx.get()).exists, false);
+    assert.equal((await db.doc("languages/english").get()).data()?.wordCount, before);
+  } finally {
+    await app.close();
+    await db.terminate();
+  }
+});

@@ -54,5 +54,5 @@ export function createIntegrationAuthenticator(config: IntegrationAuthConfig, st
 }
 export function protectedResourceMetadata(config: IntegrationAuthConfig) {
   return { resource: config.resource, authorization_servers: [config.issuer],
-    scopes_supported: ['vocab.read', 'vocab.write', 'vocab.delete', 'grammar.read', 'grammar.write', 'grammar.delete', 'groups.read', 'groups.write'] };
+    scopes_supported: ['vocab.read', 'vocab.write', 'vocab.delete', 'grammar.read', 'grammar.write', 'grammar.delete', 'groups.read', 'groups.write', 'english.read', 'english.write', 'english.delete'] };
 }

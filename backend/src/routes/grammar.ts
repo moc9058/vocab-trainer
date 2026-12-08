@@ -1,3 +1,4 @@
+import { protectEnglishLegacyRoutes } from "../services/english-legacy-guard.js";
 import { completeGrammarDescriptions } from "../services/grammar-registration.js";
 import { GRAMMAR_DEFINITION_LANGUAGES, mergeGrammarDescriptions, IncompleteGrammarDescriptionsError } from "../grammar-descriptions.js";
 import type { FastifyPluginAsync } from "fastify";
@@ -165,6 +166,7 @@ async function resolveExamplesToIds(
 }
 
 const grammarRoutes: FastifyPluginAsync = async (fastify) => {
+  protectEnglishLegacyRoutes(fastify, "grammar");
   const grammarConfig = await getGrammarConfig();
 
   /**
