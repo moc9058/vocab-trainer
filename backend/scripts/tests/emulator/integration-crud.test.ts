@@ -213,12 +213,12 @@ test('OAuth PKCE and full word/grammar CRUD preserve membership, translations an
       const list = await fetch(`${address}/api/integrations/mcp`,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream',Authorization:`Bearer ${token.access_token}`,'MCP-Protocol-Version':'2025-03-26'},body:JSON.stringify({jsonrpc:'2.0',id:2,method:'tools/list'})});
       assert.equal(list.status,200);
       const published = (await list.json() as any).result.tools;
-      assert.equal(published.length,23);
+      assert.equal(published.length,28);
       assert.ok(published.some((tool: { name: string }) => tool.name === 'create_english_word'));
-      const invoke = async (name: string, args: Record<string,unknown>) => {
+      const invoke = async (name: string, args: Record<string,unknown>, accessToken = token.access_token) => {
         const response = await fetch(`${address}/api/integrations/mcp`,{ method:'POST',
           headers:{ 'Content-Type':'application/json', Accept:'application/json, text/event-stream',
-            Authorization:`Bearer ${token.access_token}`, 'MCP-Protocol-Version':'2025-03-26' },
+            Authorization:`Bearer ${accessToken}`, 'MCP-Protocol-Version':'2025-03-26' },
           body:JSON.stringify({ jsonrpc:'2.0',id:100,method:'tools/call',params:{ name,arguments:args } }) });
         assert.equal(response.status,200);
         return (await response.json() as any).result;
@@ -230,11 +230,116 @@ test('OAuth PKCE and full word/grammar CRUD preserve membership, translations an
       const englishEntry = { word:'table',definition:'Defer consideration.',exampleSentences:['They tabled it.'],groups:['english-home'] };
       const queuedEnglish = await invoke('create_english_word',{ operationId:englishOperation,entry:englishEntry });
       assert.equal(queuedEnglish.structuredContent.status,'queued',JSON.stringify(queuedEnglish));
+      const historical = await service.operations.claim(principal, englishOperation);
+      assert.ok(historical);
+      await service.operations.fail(principal, englishOperation, historical.generation, 'TEMPORARILY_UNAVAILABLE', true);
+      const poll = async (operationId: string) => (await invoke('get_operation', { operationId })).structuredContent;
+      assert.equal((await poll(englishOperation)).status,'failed');
+      const replayEnglish = await invoke('create_vocabulary', { language:'en', operationId:englishOperation, entry:englishEntry });
+      assert.deepEqual(replayEnglish.structuredContent, await poll(englishOperation));
+      const connection = db.doc(`integration_connections/${principal.connectionId}`);
+      await connection.update({ scopes:['vocab.read'] });
+      const deniedId = randomUUID();
+      for (const [name, args] of [
+        ['create_vocabulary', { language:'en', operationId:deniedId, entry:englishEntry }],
+        ['get_operation', { operationId:englishOperation }],
+        ['retry_operation', { operationId:englishOperation }],
+      ] as const) assert.equal((await invoke(name, args)).structuredContent.error.code,'FORBIDDEN');
+      assert.equal(await service.operations.get(principal, deniedId), null);
+      await connection.update({ scopes:oauthScopes });
+      assert.equal((await invoke('retry_operation', { operationId:englishOperation })).structuredContent.status,'queued');
       const englishReceipt = (await db.collection('integration_operations').where('operationId','==',englishOperation).get()).docs[0];
       await runIntegrationOperation(db,oauth,englishReceipt.id,logger);
       const doneEnglish = (await invoke('get_operation',{ operationId:englishOperation })).structuredContent;
       assert.equal(doneEnglish.status,'succeeded',JSON.stringify(doneEnglish.error));
       assert.deepEqual((await invoke('get_english_word',{ itemId:doneEnglish.result.id })).structuredContent.entry,englishEntry);
+
+      const run = async (operationId: string) => {
+        const receipts = await db.collection('integration_operations').where('operationId','==',operationId).get();
+        assert.equal(receipts.size,1);
+        await runIntegrationOperation(db,oauth,receipts.docs[0].id,logger);
+        return poll(operationId);
+      };
+      const mutate = async (name: string, args: Record<string, unknown>) => {
+        const operationId = randomUUID();
+        const queued = (await invoke(name, { ...args, operationId })).structuredContent;
+        assert.equal(queued.status,'queued',JSON.stringify(queued));
+        assert.equal(queued.pollAfterMs,3000);
+        return run(operationId);
+      };
+      const chineseOperation = randomUUID();
+      const chineseEntry = { term:'测试词条', definitions:[{ text:{ ko:'테스트 단어' } }],
+        examples:[{ sentence:'这是测试词条。', translation:{ ko:'이것은 테스트 단어입니다.' } }] };
+      const targets = { groupAIds:[a], groupBIds:[b] };
+      const chinese = { language:'zh', operationId:chineseOperation, entry:chineseEntry, targets };
+      const sharedQueued = (await invoke('create_vocabulary', chinese)).structuredContent;
+      const replays = await Promise.all([
+        invoke('create_word', { operationId:chineseOperation, word:chineseEntry, targets }),
+        invoke('create_vocabulary', chinese),
+      ]);
+      for (const replay of replays) assert.deepEqual(replay.structuredContent, sharedQueued);
+      const conflict = async (args: Record<string, unknown>) =>
+        assert.equal((await invoke('create_vocabulary', args)).structuredContent.error.code,'IDEMPOTENCY_CONFLICT');
+      await conflict({ ...chinese, entry:{ ...chineseEntry, term:'其他词条' } });
+      await conflict({ language:'en', operationId:chineseOperation, entry:englishEntry });
+      assert.equal(sharedQueued.kind,'create_word');
+      const doneChinese = await run(chineseOperation);
+      assert.equal(doneChinese.status,'succeeded',JSON.stringify(doneChinese.error));
+      assert.equal((await db.collection('words').where('term','==',chineseEntry.term).get()).size,1);
+
+      const englishFixture = { ...englishEntry, word:'table a motion' };
+      const createdEnglish = await mutate('create_vocabulary', { language:'en', entry:englishFixture });
+      assert.equal(createdEnglish.status,'succeeded');
+      const fixtures = [
+        { language:'en', itemId:createdEnglish.result.id, query:'table', legacyGet:'get_english_word', legacySearch:'search_english_words',
+          patch:{ definition:'Defer a motion.' }, entry:englishFixture, home:'english-home' },
+        { language:'zh', itemId:doneChinese.result.itemId, query:chineseEntry.term, legacyGet:'get_word', legacySearch:'search_words',
+          patch:{ definitionTextUpdates:[{ index:0, language:'ko', text:'수정한 뜻' }] }, entry:chineseEntry, home:destination },
+      ];
+      for (const { language, itemId, query, legacyGet, legacySearch, patch, entry, home } of fixtures) {
+        const read = async () => (await invoke('get_vocabulary', { language, itemId })).structuredContent;
+        const search = async (filters: Record<string,unknown>) => (await invoke('search_vocabulary', { language, ...filters })).structuredContent;
+        const legacyRead = (await invoke(legacyGet, { itemId })).structuredContent;
+        const filters = language === 'zh' ? { query, match:'exact' } : { query };
+        const results = await search(filters);
+        const legacyResults = (await invoke(legacySearch, filters)).structuredContent;
+        assert.deepEqual(results, { ...legacyResults, language, items:legacyResults.items.map((item: { id: string }) => ({ ...item, itemId:item.id, language })) });
+        assert.ok(results.items.some((item: { itemId: string }) => item.itemId === itemId));
+        assert.deepEqual(await read(), { ...legacyRead, itemId, language });
+        if (language === 'zh') {
+          assert.equal(legacyRead.examples[0].ownership,'owned');
+          assert.deepEqual(new Set(legacyRead.groups.map((group: { id: string }) => group.id)), new Set([a,b]));
+          const duplicate = await mutate('create_vocabulary', { language, entry, targets:{ groupAIds:[home], groupBIds:[secondB] } });
+          assert.equal(duplicate.result.itemId,itemId);
+          assert.equal(duplicate.result.reusedExisting,true);
+          assert.deepEqual(new Set((await read()).groups.map((group: { id: string }) => group.id)), new Set([home,b,secondB]));
+        } else {
+          const duplicate = await mutate('create_vocabulary', { language, entry:{ ...entry, definition:'Ignored duplicate.' } });
+          assert.equal(duplicate.error.code,'DUPLICATE_ITEM');
+          assert.equal((await read()).entry.definition,englishFixture.definition);
+        }
+        const page = await search({ limit:1 });
+        assert.equal(page.hasMore,true);
+        const continuation = (await invoke(legacySearch, { limit:1, cursor:page.nextCursor })).structuredContent;
+        assert.ok(continuation.items.length > 0);
+        assert.notEqual(continuation.items[0].id,page.items[0].id);
+        assert.equal((await search({ query, limit:1, cursor:page.nextCursor })).error.code,'INVALID_CURSOR');
+        const before = await read();
+        const updated = await mutate('update_vocabulary', { language, itemId, expectedVersion:before.version, patch });
+        assert.equal(updated.status,'succeeded',JSON.stringify(updated.error));
+        const after = await read();
+        assert.notEqual(after.version,before.version);
+        if (language === 'zh') {
+          assert.equal(after.data.definitions[0].text.ko,'수정한 뜻');
+          assert.equal(after.data.definitions[0].text.ja,'後悔する');
+        } else assert.equal(after.entry.definition,'Defer a motion.');
+        const stale = await mutate('delete_vocabulary', { language, itemId, expectedVersion:before.version });
+        assert.deepEqual(stale.error,{ code:'VERSION_CONFLICT', retryable:false });
+        assert.equal((await mutate('delete_vocabulary', { language, itemId, expectedVersion:after.version })).status,'succeeded');
+        assert.ok(!(await search(filters)).items.some((item: { itemId: string }) => item.itemId === itemId));
+        assert.ok(!(await db.doc(`word_groups/${home}`).get()).data()!.wordIds.includes(itemId));
+      }
+
       const claudeCallbacks = ['https://claude.ai/api/mcp/auth_callback', 'http://localhost:57324/callback'];
       for (const unapproved of [
         'https://claude.ai/api/mcp/auth_callback?extra=1', 'https://claude.ai/elsewhere',
@@ -302,6 +407,11 @@ test('OAuth PKCE and full word/grammar CRUD preserve membership, translations an
         const freshToken = await refreshedResponse.json() as typeof token;
         assert.deepEqual((await oauth.authenticate(`Bearer ${freshToken.access_token}`)).scopes,
           index === 0 ? ['vocab.read'] : claudePrincipal.scopes);
+        assert.equal((await invoke('search_vocabulary',{language:'zh'},freshToken.access_token)).structuredContent.language,'zh');
+        const englishRead = await invoke('get_vocabulary',{language:'en',itemId:doneEnglish.result.id},freshToken.access_token);
+        assert.equal(index === 0 ? englishRead.structuredContent.error.code : englishRead.structuredContent.language,
+          index === 0 ? 'FORBIDDEN' : 'en');
+        assert.equal((await invoke('list_groups',{kind:'grammar'},freshToken.access_token)).structuredContent.error.code,'FORBIDDEN');
         assert.equal((await post('revoke',{token:freshToken.refresh_token})).status,200);
         await assert.rejects(oauth.authenticate(`Bearer ${freshToken.access_token}`),{code:'FORBIDDEN'});
         assert.equal((await post('token',{...refreshForm,refresh_token:freshToken.refresh_token})).status,400);

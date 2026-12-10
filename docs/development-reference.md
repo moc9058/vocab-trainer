@@ -820,6 +820,12 @@ URI. Claude connections exclude Chinese grammar scopes and tools. See the
 [setup and verification guide](claude-vocabulary.md) for the approved callbacks,
 refresh behavior and client acceptance procedure.
 
+Both clients discover five shared vocabulary tools with explicit `en` or
+`zh` selection. The adapter resolves each invocation to the existing validated
+action before checking the selected scopes and dispatching. Operation hashes,
+persisted names and cursor contexts use that canonical action. See the
+[shared contract and catalog](chatgpt-integration.md#shared-vocabulary-tools).
+
 ## ChatGPT MCP integration (2026-11-02)
 
 Bulk-request fix (2026-11-03): membership-only transactions bypass content/example

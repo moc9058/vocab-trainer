@@ -8,7 +8,7 @@ vocabulary and group permissions.
 ## Claude chat
 
 Open **Plugins → Connectors → Add → Add custom connector** in Claude Desktop,
-or open the Connectors page in Claude chat. Name it **Vocab Trainer** and paste
+or open the Connectors page in Claude chat. Name it **vocab-trainer** and paste
 this endpoint:
 
 ```text
@@ -18,6 +18,10 @@ https://vocab-trainer-frontend-olncevthqa-an.a.run.app/api/integrations/mcp
 Choose automatic OAuth client registration if prompted. Leave client credentials
 blank. Connect, sign in to Vocab Trainer with the existing Google account, and
 approve the displayed scopes. Enable the connector in the conversation.
+The connector label is set in Claude chat independently of the Claude Code
+package name. Claude documents that editing a custom connector requires removal
+and re-adding and that it can reject a second registration for the same URL.
+Keep the working connector if a parallel registration cannot be validated.
 The connector uses the tool descriptions served by Vocab Trainer.
 [Claude custom connector setup](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
 
@@ -30,7 +34,7 @@ claude plugin validate ./integrations/claude/vocab-trainer
 claude --plugin-dir ./integrations/claude/vocab-trainer
 ```
 
-Run `/mcp`, choose the Vocab Trainer server provided by the plugin, and
+Run `/mcp`, choose the `vocab-trainer` server provided by the plugin, and
 authenticate in the browser. Sign in to Vocab Trainer, return to the approval
 page and review the grant. Claude Code stores its OAuth credentials and loads
 the plugin's vocabulary skill. [Claude Code MCP authentication](https://code.claude.com/docs/en/mcp#authenticate-with-remote-mcp-servers)
@@ -43,6 +47,12 @@ the plugin's vocabulary skill. [Claude Code MCP authentication](https://code.cla
 Writes run as durable operations. Claude should use the returned operation ID
 to check completion. Use that same ID and payload if a response is lost.
 For updates and deletes, Claude reads the entry's current version first.
+Both surfaces discover 23 tools, including `search_vocabulary`,
+`get_vocabulary`, `create_vocabulary`, `update_vocabulary` and
+`delete_vocabulary`. Each shared call selects English with `language: "en"`
+or Chinese with `language: "zh"`. Vocabulary, group and operation tools from
+the previous release remain available. See the
+[shared contract and examples](chatgpt-integration.md#shared-vocabulary-tools).
 
 ## OAuth and release checks
 
@@ -58,7 +68,7 @@ from Claude grants. Access tokens last one hour and refresh tokens rotate.
 The hosted connector can omit the resource parameter because the issuer binds
 its grant to the single canonical resource.
 
-| Surface | Verification on 2026-12-10 |
+| Surface | Verification before the shared tool release on 2026-12-10 |
 | --- | --- |
 | Claude chat in Claude Desktop 18.57950.2 | Automatic registration used the hosted callback. Authorization requested every advertised scope, including `offline_access`, plus the canonical `resource`. The live grant contained the nine scopes shown above. Claude discovered 18 tools and completed Chinese create, search, read, update and delete. The former group and global search no longer contained the fixture. A read-only call succeeded after forced access-token expiry, and Firestore showed refresh rotation. The test connection was revoked. |
 | Claude Code 2.1.221 | A disposable local OAuth connection requested the complete advertised scope list, including `offline_access`. The initial exchange and refresh each supplied `resource` and omitted `scope`. The exchange supplied the registered localhost URI and PKCE verifier. |

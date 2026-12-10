@@ -3,17 +3,11 @@ import type { Firestore } from '@google-cloud/firestore';
 import { createHmac } from 'node:crypto';
 import { getWords, getGrammarItems } from '../firestore.js';
 import { IntegrationOperationStore, type IntegrationOperation } from './operations.js';
-import { requiredScopes, type IntegrationDispatcher, type IntegrationPrincipal } from './mcp.js';
-import { parseToolInput, type ToolName } from './contracts.js';
+import { operationScopes, type IntegrationDispatcher, type IntegrationPrincipal } from './mcp.js';
+import { parseToolInput, type ActionName } from './contracts.js';
 import { DomainError, versionOf } from './domain.js';
 import type { LibraryOAuth } from './oauth.js';
 type Data = Record<string, any>;
-export function operationScopes(action: ToolName, input: Data): string[] {
-  const scopes = requiredScopes(action);
-  if (action === 'update_english_word' && input.patch?.groups !== undefined) scopes.push('groups.read', 'groups.write');
-  if (action === 'create_group' || action === 'change_item_groups') scopes.push(`${input.kind === 'word' ? 'vocab' : 'grammar'}.read`, `${input.kind === 'word' ? 'vocab' : 'grammar'}.write`);
-  return scopes;
-}
 export function operationResult(op: IntegrationOperation) {
   return { operationId: op.operationId, kind: op.action, status: op.status, stage: op.stage, result: op.result ?? null,
     error: op.error ?? null, expiresAt: op.expiresAt, ...(op.status === 'queued' || op.status === 'running' ? { pollAfterMs: 3000 } : {}) };
@@ -24,7 +18,8 @@ export class LibraryIntegrationService implements IntegrationDispatcher {
     private readonly dispatch: () => Promise<unknown>) { this.operations = new IntegrationOperationStore(db); }
   async authorize(principal: IntegrationPrincipal, scopes: readonly string[]) {
     const live = await this.oauth.principal(principal.connectionId);
-    return !!live && live.id === principal.id && scopes.every(s => principal.scopes.includes(s) && live.scopes.includes(s));
+    return !!live && live.id === principal.id && scopes.every(s => principal.scopes.includes(s) && live.scopes.includes(s)
+      && (!(principal.vocabularyOnly || live.vocabularyOnly) || !s.startsWith('grammar.')));
   }
   private async dispatchAccepted() {
     // Acceptance already committed an outbox entry. Dispatch failure must not
@@ -41,7 +36,7 @@ export class LibraryIntegrationService implements IntegrationDispatcher {
   private page<T>(items: T[], offset: number, limit: number, context: unknown, more = offset+limit<items.length) {
     return { items: items.slice(offset,offset+limit), hasMore: more, nextCursor: more ? `${offset+limit}.${this.sign(offset+limit,context)}` : null };
   }
-  async execute(name: ToolName, raw: unknown, principal: IntegrationPrincipal): Promise<Record<string,unknown>> {
+  async execute(name: ActionName, raw: unknown, principal: IntegrationPrincipal): Promise<Record<string,unknown>> {
     const input = parseToolInput(name,raw) as Data;
     if (principal.vocabularyOnly && name === 'list_groups' && input.kind === 'grammar') throw new DomainError('FORBIDDEN');
     if (!await this.authorize(principal,operationScopes(name,input))) throw new DomainError('FORBIDDEN');

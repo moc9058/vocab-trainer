@@ -63,7 +63,7 @@ const search = z.strictObject({ query: text(500).optional(), match: z.enum(['exa
 const get = z.strictObject({ itemId, cursor: text(2000).optional() });
 const kind = z.enum(['word', 'grammar']);
 const englishMutation = { ...mutation, expectedVersion: englishVersion };
-export const toolSchemas = {
+const actionSchemas = {
   list_english_word_groups: z.strictObject({ ...page, category: z.enum(['A', 'B']).optional() }),
   search_english_words: z.strictObject({ ...page, query: z.string().max(500).default('') }),
   get_english_word: z.strictObject({ itemId }),
@@ -90,8 +90,58 @@ export const toolSchemas = {
   list_operations: z.strictObject({ status: z.enum(['queued', 'running', 'succeeded', 'failed']).optional(), ...page }),
   retry_operation: z.strictObject({ operationId }),
 } as const;
+
+const language = z.enum(['en', 'zh']).describe('Study language. Translation languages inside entries and patches are independent.');
+export type VocabularyLanguage = z.output<typeof language>;
+const sharedVocabularySchemas = {
+  search_vocabulary: z.strictObject({
+    language, ...actionSchemas.search_english_words.shape, query: z.string().max(500).optional(),
+    match: search.shape.match.removeDefault().optional().describe('Chinese only. Defaults to contains.'),
+    searchIn: search.shape.searchIn.removeDefault().optional().describe('Chinese only. Defaults to term.'),
+    groupId: search.shape.groupId.describe('Chinese only. Use a word group ID.'),
+  }),
+  get_vocabulary: z.strictObject({
+    language, ...get.shape, cursor: get.shape.cursor.describe('Chinese only. Continue the examples page.'),
+  }),
+  create_vocabulary: z.strictObject({
+    language, operationId, entry: z.union([englishCreate, wordData]).describe('English entry for en, Chinese word data for zh.'),
+    targets: actionSchemas.create_word.shape.targets.describe('Chinese only. English group IDs go in entry.groups.'),
+  }),
+  update_vocabulary: z.strictObject({
+    language, ...mutation, patch: z.union([englishPatch, wordPatch]).describe('Use the patch for the selected study language.'),
+  }),
+  delete_vocabulary: z.strictObject({ language, ...mutation }),
+} as const;
+
+export const toolSchemas = { ...actionSchemas, ...sharedVocabularySchemas };
+export type ActionName = keyof typeof actionSchemas;
+export type SharedVocabularyName = keyof typeof sharedVocabularySchemas;
 export type ToolName = keyof typeof toolSchemas;
 export type ToolInput<T extends ToolName> = z.output<(typeof toolSchemas)[T]>;
+export const sharedVocabularyActions = {
+  search_vocabulary: { en: 'search_english_words', zh: 'search_words' },
+  get_vocabulary: { en: 'get_english_word', zh: 'get_word' },
+  create_vocabulary: { en: 'create_english_word', zh: 'create_word' },
+  update_vocabulary: { en: 'update_english_word', zh: 'update_word' },
+  delete_vocabulary: { en: 'delete_english_word', zh: 'delete_word' },
+} as const satisfies Record<SharedVocabularyName, Record<VocabularyLanguage, ActionName>>;
+
+export function isSharedVocabularyTool(name: ToolName): name is SharedVocabularyName {
+  return Object.hasOwn(sharedVocabularyActions, name);
+}
+
+/** The object-root discovery schema describes both languages. Validate the selected action strictly. */
+export function resolveVocabularyCall(name: SharedVocabularyName, raw: unknown) {
+  const { language, ...fields } = parseToolInput(name, raw);
+  const action = sharedVocabularyActions[name][language];
+  let canonical: unknown = fields;
+  if (action === 'create_word' && 'entry' in fields) {
+    const { entry, ...rest } = fields;
+    canonical = { ...rest, word: entry };
+  }
+  return { action, input: parseToolInput(action, canonical), language };
+}
+
 export class IntegrationValidationError extends Error { readonly code = 'VALIDATION_ERROR'; }
 export function parseToolInput<T extends ToolName>(name: T, input: unknown): ToolInput<T> {
   let encoded: string | undefined;
@@ -102,7 +152,7 @@ export function parseToolInput<T extends ToolName>(name: T, input: unknown): Too
   return result.data as ToolInput<T>;
 }
 /** Hash only validated JSON. Defaults/transforms must run before this function. */
-export function requestHash(name: ToolName, input: unknown): string {
+export function requestHash(name: ActionName, input: unknown): string {
   const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical)
     : value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([key, child]) => [key, canonical(child)])) : value;
   return createHash('sha256').update(JSON.stringify({ version: 1, action: name, input: canonical(parseToolInput(name, input)) })).digest('hex');

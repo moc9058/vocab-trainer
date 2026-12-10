@@ -5,7 +5,7 @@ import type { Firestore } from '@google-cloud/firestore';
 import { LibraryOAuth } from './oauth.js';
 import { IntegrationOperationStore, type IntegrationOperation } from './operations.js';
 import { commitMutation, prepareMutation, DomainError, type PreparedMutation } from './domain.js';
-import { operationScopes } from './service.js';
+import { operationScopes } from './mcp.js';
 import { invalidateWordFiltersCache, refreshWordLibraryMetadata } from '../firestore.js';
 import { withLLMBudget } from '../llm-budget.js';
 const verifier = new OAuth2Client();

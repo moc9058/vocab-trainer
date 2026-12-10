@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseToolInput, requestHash, inputJsonSchema, toolSchemas } from './integrations/contracts.js';
+import { parseToolInput, requestHash, inputJsonSchema, resolveVocabularyCall, toolSchemas } from './integrations/contracts.js';
 const operationId = 'f6c2e6bc-3189-42e1-93e9-93aefda6c915';
 const base = { operationId, word: { term: '后悔' } };
 test('strict registration rejects retired/server fields rather than stripping them', () => {
@@ -34,4 +34,27 @@ test('request hashes normalize object order but distinguish action, meanings and
 });
 test('all published tool inputs export JSON schemas', () => {
   for (const name of Object.keys(toolSchemas) as (keyof typeof toolSchemas)[]) assert.equal(inputJsonSchema(name).type, 'object');
+});
+
+test('shared vocabulary resolves to canonical inputs and rejects mismatched language fields', () => {
+  const chinese = resolveVocabularyCall('create_vocabulary', { language: 'zh', operationId, entry: { term: ' 后悔 ' } });
+  assert.equal(chinese.action, 'create_word');
+  assert.equal(requestHash(chinese.action, chinese.input), requestHash('create_word', base));
+  const english = { operationId, entry: { word: 'table', groups: ['a'], exampleSentences: [' ', 'An example.'] } };
+  const create = resolveVocabularyCall('create_vocabulary', { language: 'en', ...english });
+  assert.equal(create.action, 'create_english_word');
+  assert.equal(requestHash(create.action, create.input), requestHash('create_english_word', english));
+  assert.notEqual(requestHash(chinese.action, chinese.input), requestHash(create.action, create.input));
+  assert.deepEqual(resolveVocabularyCall('search_vocabulary', { language: 'zh' }).input, parseToolInput('search_words', {}));
+  assert.deepEqual(resolveVocabularyCall('search_vocabulary', { language: 'en' }).input, parseToolInput('search_english_words', {}));
+  for (const args of [{}, { language: 'ja' }, { language: 'en', match: 'contains' }, { language: 'zh', query: '' }]) {
+    assert.throws(() => resolveVocabularyCall('search_vocabulary', args), { code: 'VALIDATION_ERROR' });
+  }
+  assert.throws(() => resolveVocabularyCall('get_vocabulary', { language: 'en', itemId: 'word', cursor: 'cursor' }));
+  assert.throws(() => resolveVocabularyCall('create_vocabulary', { language: 'en', ...english, targets: {} }));
+  assert.throws(() => resolveVocabularyCall('create_vocabulary', { language: 'zh', ...english }));
+  assert.throws(() => resolveVocabularyCall('update_vocabulary', {
+    language: 'zh', operationId, itemId: 'word', expectedVersion: 'v1', patch: { groups: ['a'] },
+  }));
+  assert.throws(() => resolveVocabularyCall('delete_vocabulary', { language: 'en', operationId, itemId: 'word', expectedVersion: 'v1' }));
 });

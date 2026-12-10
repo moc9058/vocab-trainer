@@ -38,9 +38,14 @@ The issuer retains support for both `https://chatgpt.com` and
 
 ### Register the existing remote server
 
-For personal use, open ChatGPT Plugins → Add → Add custom MCP server, name it
-Vocab Trainer Cloud, enter the canonical URL below and select OAuth. Leave
-client credentials empty for dynamic registration, then complete consent.
+The desktop package uses the manifest display name `vocab-trainer`. The
+web/mobile registration has its own visible label. For new personal connections,
+open ChatGPT Plugins → Add → Add custom MCP server, enter `vocab-trainer` and
+the canonical URL below, and select OAuth. Leave client credentials empty for
+dynamic registration, then complete consent. For the existing **Vocab Trainer
+Cloud** registration, use an in-place label edit and tool refresh if available.
+Preserve the working registration until a separately named connection has
+passed acceptance if the host requires a replacement.
 Preserve the original Desktop Only package while verifying the new connection.
 See the [official quickstart](https://developers.openai.com/plugins/quickstart).
 
@@ -63,8 +68,9 @@ If that menu is unavailable, inspect the portal as a fallback. Follow the portal
    The frontend already proxies `/.well-known/` to the backend; it does not serve
    a challenge token yet. Do not substitute a placeholder or another app's token.
 6. Complete Google login and consent as described below, then inspect the tool
-   scan. Expect 23 tools covering library profile, English vocabulary CRUD, Chinese vocabulary/grammar CRUD, groups and
-   durable operation status/list/retry. Resolve actual reported errors before
+   scan. Expect 28 tools, including the five shared vocabulary tools, all previous
+   vocabulary and grammar tools, groups, profile and durable operation
+   status/list/retry. Resolve actual reported errors before
    altering the OAuth redirect-origin allowlist or tool schemas.
 7. Use an owner-private installation/test path if the portal offers one. Record
    the returned app ID, plugin ID and installation link exactly. Do not invent an
@@ -100,8 +106,10 @@ Record dates, client versions, registered IDs, operation IDs and outcomes; never
 record credentials or tokens.
 
 - Install/activate without Desktop Only; complete Google consent and discover tools.
-- Create, read, update and delete one Chinese word and one grammar element on each
-  platform. Poll each mutation to terminal success and verify the saved values.
+- Confirm the visible label `vocab-trainer` and all five shared vocabulary tools.
+  Create, read, update and delete one English entry and one Chinese word on each
+  platform using explicitly selected groups. Exercise the legacy word catalog
+  and Chinese grammar too. Poll each mutation to terminal success and verify the saved values.
 - Read an item created on web from mobile using the same ID, then update it on
   mobile and confirm the change on web and in the existing library UI.
 - Verify A/B membership changes preserve the main item and the established A-home
@@ -114,19 +122,14 @@ registration, a tool scan or Cloud Run deployment has succeeded.
 
 ## English vocabulary
 
-Reconnect the existing Vocab Trainer Cloud connection and approve English
+Reconnect the existing cloud connection and approve English
 access when the release is open. The existing Chinese grants keep their
 permissions. English uses `english.read`, `english.write`, and
 `english.delete`, with the applicable group scopes for memberships.
 
-Use `list_english_word_groups` to resolve the user's chosen English group.
-`search_english_words` accepts an empty query for browse and a continuation
-cursor. `get_english_word` reads a specific ID and returns `{id, version, entry}`.
-The mutation tools `create_english_word`, `update_english_word`, and
-`delete_english_word` use the same durable queue as the Chinese tools. The
-create envelope is `{operationId, entry}`; update takes
-`{operationId, itemId, expectedVersion, patch}`; delete takes the same IDs and
-version.
+Use `list_english_word_groups` to resolve the user's chosen English group and
+use `language: "en"` on the [shared vocabulary tools](#shared-vocabulary-tools).
+An empty English query browses the library.
 
 For example, ask to add “table” to a named group with the definition “To postpone
 consideration of a proposal.” Leave the examples blank, wait for the operation
@@ -134,6 +137,93 @@ to succeed, and read the saved examples. Then edit the definition only using the
 current version. A word with an explicit group and no supplied definition
 generates meanings in English, Korean and Japanese. See
 [English vocabulary and cutover](english-vocabulary.md) for the full schema.
+
+## Shared vocabulary tools
+
+Each call needs the study language `en` or `zh`. Translation keys inside
+entries and patches are independent of that selector.
+
+| Tool | Arguments in addition to `language` | Result |
+| --- | --- | --- |
+| `search_vocabulary` | Optional `query`, `limit`, `cursor`. Chinese also accepts `match`, `searchIn` and `groupId`. | `language`, `items`, `hasMore`, `nextCursor` and English `total` |
+| `get_vocabulary` | `itemId`. Chinese also accepts an example `cursor`. | `language`, `itemId`, `version` and the original language-specific fields |
+| `create_vocabulary` | `operationId` and `entry`. English uses explicit `entry.groups`. Chinese accepts sibling `targets`. | Durable operation receipt |
+| `update_vocabulary` | `operationId`, `itemId`, `expectedVersion`, and the language-specific `patch` | Durable operation receipt |
+| `delete_vocabulary` | `operationId`, `itemId` and `expectedVersion` | Durable operation receipt |
+
+Search items contain `itemId`, `language` and the original `id` and entry
+fields. English search results include a version. Read the entry immediately
+before writing to get its current version. Pass cursors back unchanged, with
+the original language and filters. Legacy vocabulary names still accept and
+return their original payloads.
+
+The MCP tool descriptors list the grants for each language. OAuth is required
+for either language. The selected action checks its existing scopes against
+both the token and live grant. English group patches also require
+`groups.read` and `groups.write`. A connection with only one language's
+scopes can invoke that language when the tool is available in its client.
+
+For English, `get_vocabulary` with `{"language":"en","itemId":"fixture-en"}`
+can return the following fixture shape. IDs and versions are illustrative.
+
+```json
+{
+  "language": "en",
+  "itemId": "fixture-en",
+  "id": "fixture-en",
+  "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "entry": {
+    "word": "table",
+    "definition": "Defer consideration.",
+    "exampleSentences": ["They tabled it."],
+    "groups": ["english-home"]
+  }
+}
+```
+
+A Chinese exact search for `测试词条` returns the same identifier fields and
+Chinese summary fields. A Chinese get also returns `data`, `groups`, and
+`examples` with ownership where recorded.
+
+```json
+{
+  "language": "zh",
+  "items": [{
+    "language": "zh",
+    "itemId": "fixture-zh",
+    "id": "fixture-zh",
+    "term": "测试词条",
+    "meanings": [{"ko": "테스트 단어", "ja": "後悔する", "en": "regret"}],
+    "transliteration": "hòuhuǐ"
+  }],
+  "hasMore": false,
+  "nextCursor": null
+}
+```
+
+A Chinese create using a fresh UUID can return this queued receipt. The
+`kind` is the canonical action. Poll with `get_operation` using the same ID.
+
+```json
+{
+  "operationId": "f6c2e6bc-3189-42e1-93e9-93aefda6c915",
+  "kind": "create_word",
+  "status": "queued",
+  "stage": "validating",
+  "result": null,
+  "error": null,
+  "expiresAt": 1799539200000,
+  "pollAfterMs": 3000
+}
+```
+
+When an edit or delete uses a stale version, its terminal receipt has
+`"status": "failed"` and `"error": {"code":"VERSION_CONFLICT","retryable":false}`.
+Read the current item and reconcile the intended change before submitting a
+new mutation. If a tool response is lost, check the original operation first.
+An equivalent legacy or shared retry with the same UUID and connection finds
+the same receipt. A changed effective payload or language with that UUID yields
+`IDEMPOTENCY_CONFLICT`.
 
 ## Chinese library behavior
 

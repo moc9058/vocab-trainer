@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue, type Firestore, type Transaction } from '@google-cloud/firestore';
-import { parseToolInput, requestHash, type ToolName } from './contracts.js';
+import { parseToolInput, requestHash, type ActionName } from './contracts.js';
 import type { IntegrationPrincipal } from './mcp.js';
 
 export type OperationStatus = 'queued' | 'running' | 'succeeded' | 'failed';
 export interface IntegrationOperation {
   schemaVersion: 1; principalId: string; connectionId: string; operationId: string;
-  action: ToolName; requestHash: string; input: unknown; allocatedItemId: string;
+  action: ActionName; requestHash: string; input: unknown; allocatedItemId: string;
   status: OperationStatus; stage: 'validating' | 'enriching' | 'committing' | 'reconciling';
   attempt: number; generation: number; leaseUntil: number; coreCommitted: boolean;
   createdAt: number; updatedAt: number; expiresAt: number;
@@ -23,7 +23,7 @@ export class IntegrationOperationStore {
   private ref(principal: IntegrationPrincipal, operationId: string) {
     return this.db.collection('integration_operations').doc(identity(principal.id, operationId));
   }
-  async accept(principal: IntegrationPrincipal, action: ToolName, raw: unknown): Promise<IntegrationOperation> {
+  async accept(principal: IntegrationPrincipal, action: ActionName, raw: unknown): Promise<IntegrationOperation> {
     const input = parseToolInput(action, raw) as { operationId?: string };
     if (!input.operationId || !/^(create_|update_|delete_|change_)/.test(action)) throw new OperationConflict('INVALID_MUTATION');
     const operationId = input.operationId;

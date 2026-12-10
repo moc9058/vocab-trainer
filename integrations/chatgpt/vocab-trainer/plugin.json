@@ -1,13 +1,13 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "vocab-trainer",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Manage English vocabulary and Chinese vocabulary and grammar in Vocab Trainer with authenticated CRUD tools.",
   "author": { "name": "Vocab Trainer" },
   "extensions": {
     "com.openai": {
       "interface": {
-        "displayName": "Vocab Trainer",
+        "displayName": "vocab-trainer",
         "shortDescription": "English and Chinese library",
         "longDescription": "Register, find, edit and delete English vocabulary and Chinese vocabulary and grammar in Vocab Trainer. Google login approves a scoped connection. Track durable operations and manage Group A/B memberships.",
         "developerName": "Vocab Trainer",

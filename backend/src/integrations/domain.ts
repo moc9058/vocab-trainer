@@ -9,7 +9,6 @@ import { fillSegmentPinyin, stripMarkdownFences, callLLM } from '../llm.js';
 import { wordIndexDocId } from '../word-index-id.js';
 import { normalizeWordDefinitions, normalizeWordRecord } from '../word-format.js';
 import type { IntegrationOperation } from './operations.js';
-import type { ToolName } from './contracts.js';
 
 export class DomainError extends Error { constructor(readonly code: string, readonly retryable = false) { super(code); } }
 export const versionOf = (doc: DocumentSnapshot) => doc.updateTime ? `${doc.updateTime.seconds}:${doc.updateTime.nanoseconds}` : '';
