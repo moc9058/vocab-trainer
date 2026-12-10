@@ -289,7 +289,8 @@ function Editor({ record, initialGroups, back }: { record?: EnglishRecord; initi
       exampleSentences,
     }));
     const requiresDefinition = editing || senses.length > 1;
-    if (!entry.word.trim() || !entry.groups.length || (requiresDefinition && senses.some(({ definition }) =>
+    const needsGroup = !editing || changed.has("groups");
+    if (!entry.word.trim() || (needsGroup && !entry.groups.length) || (requiresDefinition && senses.some(({ definition }) =>
       typeof definition === "string" ? !definition.trim() : !Object.keys(definition).length))) {
       setError(new ApiError(400, "", { code: "VALIDATION_ERROR" }));
       return;
@@ -374,7 +375,7 @@ function Editor({ record, initialGroups, back }: { record?: EnglishRecord; initi
           </div>)}
         </fieldset>}
         <fieldset className="space-y-2">
-          <legend className="font-semibold">{t("englishGroupsRequired")}</legend>
+          <legend className="font-semibold">{t(editing ? "groups" : "englishGroupsRequired")}</legend>
           {groups.every(group => group.category === "B") && <div className="space-y-2">
             <label className="block space-y-2"><span>{t("englishNeedsA")}</span>
               <input className={control} maxLength={200} value={groupName} onChange={event => setGroupName(event.target.value)} />

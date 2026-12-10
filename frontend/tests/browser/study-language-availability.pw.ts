@@ -204,6 +204,31 @@ for (const width of [390, 1200]) {
   });
 }
 
+test('an existing English entry without a group can pair its legacy examples', async ({ page }) => {
+  await mockApp(page, true);
+  const record = { id: 'legacy', version: 'legacy-version', entry: {
+    word: 'table', groups: [], unassignedExampleSentences: ['She tabled an amendment.'],
+    senses: [{ definition: 'Postpone.', exampleSentences: [] }, { definition: 'Present.', exampleSentences: [] }],
+  } };
+  await page.route('**/api/vocab/english/groups', route => route.fulfill({ json: [] }));
+  await page.route('**/api/english/vocabulary/legacy', async route => {
+    if (route.request().method() !== 'PATCH') return route.fulfill({ json: record });
+    const { expectedVersion, patch } = route.request().postDataJSON();
+    expect(expectedVersion).toBe('legacy-version');
+    expect(patch).toEqual({
+      senses: [{ definition: 'Postpone.', exampleSentences: [] },
+        { definition: 'Present.', exampleSentences: ['She tabled an amendment.'] }],
+      unassignedExampleSentences: [],
+    });
+    Object.assign(record.entry, patch);
+    return route.fulfill({ json: { ...record, version: 'updated-version' } });
+  });
+  await page.goto('/english/vocabulary/legacy/edit');
+  await page.getByRole('combobox', { name:'Assign to a definition' }).selectOption('1');
+  await page.getByRole('button', { name:'Save', exact:true }).click();
+  await expect(page.getByRole('heading', { name:'Definition 2' }).locator('..')).toContainText('She tabled an amendment.');
+});
+
 test('English vocabulary quiz starts from the library and persists progress across a reload', async ({ page }) => {
   await mockApp(page, true);
   const questions = [{ wordId: 'one', term: 'table' }, { wordId: 'two', term: 'adjourn' }];
