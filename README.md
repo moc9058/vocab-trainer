@@ -9,7 +9,6 @@ A vocabulary testing tool that helps users memorize vocabularies and view exampl
 - [Chinese registration API](docs/api/chinese-registration.md): request fields and JSON Schemas for AI/external word and grammar registration.
 - [ChatGPT integration](docs/chatgpt-integration.md): MCP connection using existing Google login, Chinese CRUD, durable jobs and verification.
 - [ChatGPT integration progress](docs/chatgpt-integration-progress.md): implementation history, tested behavior and account-level verification boundary.
-- [ChatGPT CRUD implementation plan](docs/chatgpt-vocab-crud-plan.md): original MCP/OAuth design, CRUD contracts and acceptance checks.
 - [Development reference](docs/development-reference.md): detailed architecture and operations.
 - [Mathematics category](docs/math-category.md): textbook publishing and mathematics tests.
 - [Mathematics assessment proposal](docs/math-assessment-design.md): historical difficulty proposal and anchors.

@@ -273,9 +273,6 @@ separate account-level checks.
 The implementation follows [OpenAI MCP connection guidance](https://developers.openai.com/api/docs/guides/custom-mcp-server),
 [MCP authentication guidance](https://developers.openai.com/plugins/build/auth),
 and [MCP server guidance](https://developers.openai.com/plugins/build/mcp-server).
-The original [implementation plan](chatgpt-vocab-crud-plan.md) records the intended
-scope; this guide documents the implemented choices and limits.
-
 
 ### Required Korean meanings (2026-11-13)
 
