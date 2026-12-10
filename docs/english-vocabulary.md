@@ -41,13 +41,26 @@ Item changes, index updates, example ownership, memberships, word counts and
 mutation receipts commit together. MCP receipt and worker semantics are described
 in [the integration guide](chatgpt-integration.md#english-vocabulary).
 
-## Cutover and rollback
+## Vocabulary quiz
+
+Open **English → Vocabulary quiz** to practice the saved English words and
+phrases. Reveal each answer to see its definitions and examples, then mark it
+Correct or Wrong. The quiz uses the shared word-quiz session and review flow.
+Reopening `/english/quiz` resumes an unfinished quiz or review.
+
+The app and quiz use `config/english_vocabulary.ready` as their availability
+gate. English activation can preserve the existing collection. The library
+displays legacy translations as plain text, and the quiz reads the original
+multilingual definitions. Saving an unrelated field preserves those definitions
+until the definition is explicitly edited.
+
+## Optional legacy-data reset and rollback
 
 Deploy the compatible backend and worker, then check that old revisions no
 longer serve traffic or process queued work. The English screen and new word
 writes default to closed until `config/english_vocabulary.ready` becomes true.
-Install the updated frontend and native build while the server gate is closed.
-The ordinary deploy script does not run the reset.
+The procedure below applies when explicitly clearing legacy English data.
+The ordinary deploy script does not run it.
 
 Use Node 24 and set a private snapshot path outside the repository. The script
 defaults to a read-only inventory. Production requires the exact target below

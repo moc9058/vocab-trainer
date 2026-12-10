@@ -1,4 +1,5 @@
 import EnglishVocabulary from "./EnglishVocabulary";
+import EnglishVocabularyQuiz from "./EnglishVocabularyQuiz";
 import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import Dashboard from "./Dashboard";
 import { useI18n } from "../i18n/context";
@@ -45,8 +46,10 @@ function EnglishStudyRoute() {
   const canonical = !suffix || suffix === "browse" ? "/english/vocabulary" : `/english/${suffix}`;
   if (ready === undefined) return <p role="status" className="p-6 text-gray-200">{t("englishLoading")}</p>;
   if (!ready) return <PausedLanguagePage />;
-  if (!/^\/english\/vocabulary(?:\/new|\/[A-Za-z0-9_-]+(?:\/edit)?)?$/.test(canonical)) return <PausedLanguagePage />;
+  const quiz = canonical === "/english/quiz";
+  if (!quiz && !/^\/english\/vocabulary(?:\/new|\/[A-Za-z0-9_-]+(?:\/edit)?)?$/.test(canonical)) return <PausedLanguagePage />;
   if (pathname !== canonical) return <Navigate replace to={canonical + search} />;
+  if (quiz) return <EnglishVocabularyQuiz warning={<EnglishSyncWarning />} />;
   return <EnglishVocabulary warning={<EnglishSyncWarning />} />;
 }
 

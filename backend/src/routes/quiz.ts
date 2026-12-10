@@ -2,6 +2,7 @@ import { registerQuizReviewRoutes, assertLegacyReviewAllowed } from "../quiz-rev
 import { finishQuizSitting } from "../quiz-sitting.js";
 import type { FastifyPluginAsync } from "fastify";
 import {
+  db,
   languageExists,
   getFilteredWords,
   getWordProgress,
@@ -9,12 +10,12 @@ import {
   getProgressForLanguage,
   createQuizSession,
   mutateQuizSession,
-  getWordsByIds,
   getWordsForQuizHydration,
   getWordGroup,
 } from "../firestore.js";
 import type { QuizSession, QuizQuestion, Word, WordProgress } from "../types.js";
 import { shuffle, weightedInterleave, isMastered } from "../quiz-utils.js";
+import { englishRelease } from "../services/english-vocabulary.js";
 
 const quizRoutes: FastifyPluginAsync = async (fastify) => {
   registerQuizReviewRoutes(fastify, (language, fn) => mutateQuizSession(language, fn));
@@ -54,6 +55,9 @@ const quizRoutes: FastifyPluginAsync = async (fastify) => {
     },
     async (request, reply) => {
       const { language, questionCount, topics, levels, groupIds, groupWeights, correctWeight, questionType } = request.body;
+      if (language === "english" && (await englishRelease(db).get()).data()?.ready !== true) {
+        return reply.code(503).send({ code: "ENGLISH_UNAVAILABLE" });
+      }
       const [exists, pool] = await Promise.all([
         languageExists(language),
         getFilteredWords(language, { topics, levels, groupIds }),
@@ -64,6 +68,7 @@ const quizRoutes: FastifyPluginAsync = async (fastify) => {
       }
 
       if (pool.length === 0) {
+        if (language === "english") return reply.code(400).send({ code: "NO_WORDS" });
         return reply.badRequest("No words match the given filters");
       }
       const count = questionCount ? Math.min(questionCount, pool.length) : pool.length;
@@ -217,7 +222,10 @@ const quizRoutes: FastifyPluginAsync = async (fastify) => {
         },
       },
     },
-    async (request) => {
+    async (request, reply) => {
+      if (request.params.language === "english" && (await englishRelease(db).get()).data()?.ready !== true) {
+        return reply.code(503).send({ code: "ENGLISH_UNAVAILABLE" });
+      }
       const wordsData = await getWordsForQuizHydration(request.params.language, request.body.wordIds);
       const wordMap = new Map(wordsData.map((entry) => [entry.word.id, entry]));
 
@@ -227,11 +235,12 @@ const quizRoutes: FastifyPluginAsync = async (fastify) => {
       for (const wordId of new Set(request.body.wordIds)) {
         const entry = wordMap.get(wordId);
         if (!entry) continue;
-        const { word, groupAddedAt } = entry;
+        const { word, groupAddedAt, plainDefinition } = entry;
         questions.push({
           wordId,
           term: word.term,
-          definitions: word.definitions ?? [],
+          definitions: plainDefinition === undefined ? word.definitions ?? [] : [],
+          ...(plainDefinition !== undefined ? { plainDefinition } : {}),
           transliteration: word.transliteration,
           examples: word.examples ?? [],
           ...(word.hanjaReadings ? { hanjaReadings: word.hanjaReadings } : {}),

@@ -76,6 +76,7 @@ const wordGroups = db.collection("word_groups");
 interface WordRaw extends Word {
   exampleIds?: string[];
   appearsInIds?: string[];
+  plainDefinition?: string;
   /** Internal storage metadata; stripped from ordinary Word API responses. */
   addedToGroupAAt?: string;
   addedToGroupBAt?: string;
@@ -387,7 +388,7 @@ export async function getWordsByIds(wordIds: string[]): Promise<Word[]> {
   return hydrateWords(await getRawWordsByIds(wordIds));
 }
 
-async function getRawWordsByIds(wordIds: string[]): Promise<WordRaw[]> {
+async function getRawWordsByIds(wordIds: string[], language?: string): Promise<WordRaw[]> {
   const unique = [...new Set(wordIds)];
   if (unique.length === 0) return [];
   const CHUNK = 100;
@@ -396,7 +397,7 @@ async function getRawWordsByIds(wordIds: string[]): Promise<WordRaw[]> {
   const batches = await Promise.all(
     chunks.map((chunk) => db.getAll(...chunk.map((id) => words.doc(id))))
   );
-  return batches.flat().filter((d) => d.exists).map(docToWord);
+  return batches.flat().filter((d) => d.exists && (!language || d.data()?.language === language)).map(docToWord);
 }
 
 /**
@@ -408,8 +409,8 @@ async function getRawWordsByIds(wordIds: string[]): Promise<WordRaw[]> {
 export async function getWordsForQuizHydration(
   language: string,
   wordIds: string[]
-): Promise<Array<{ word: Word; groupAddedAt?: Partial<Record<GroupCategory, string>> }>> {
-  const rawWords = await getRawWordsByIds(wordIds);
+): Promise<Array<{ word: Word; plainDefinition?: string; groupAddedAt?: Partial<Record<GroupCategory, string>> }>> {
+  const rawWords = await getRawWordsByIds(wordIds, language === "english" ? language : undefined);
   const [hydrated, groups] = await Promise.all([
     hydrateWords(rawWords),
     getWordGroups(language),
@@ -426,6 +427,7 @@ export async function getWordsForQuizHydration(
     });
     return {
       word,
+      ...(raw?.plainDefinition !== undefined ? { plainDefinition: raw.plainDefinition } : {}),
       ...(groupAddedAt ? { groupAddedAt } : {}),
     };
   });
@@ -687,6 +689,7 @@ function docToWord(doc: FirebaseFirestore.DocumentSnapshot): WordRaw {
     definitions: d.language === "english" && d.englishDefinition !== undefined
       ? [{ text: typeof d.englishDefinition === "string" ? { en: d.englishDefinition } : d.englishDefinition }]
       : normalizeWordDefinitions(d),
+    ...(d.language === "english" && typeof d.englishDefinition === "string" ? { plainDefinition: d.englishDefinition } : {}),
     // Old format: parse embedded examples; New format: empty (filled by hydration)
     examples: isNewFormat ? [] : (d.examples ?? []).map(parseExample),
     topics: d.topics ?? [],
@@ -1343,13 +1346,13 @@ async function hydrateWords(rawWords: WordRaw[]): Promise<Word[]> {
 
   if (allIds.size === 0) {
     // All words are either old-format (already have examples) or have no examples
-    return rawWords.map(({ exampleIds, appearsInIds, addedToGroupAAt, addedToGroupBAt, ...word }) => word);
+    return rawWords.map(({ exampleIds, appearsInIds, addedToGroupAAt, addedToGroupBAt, plainDefinition, ...word }) => word);
   }
 
   const exSentences = await getExampleSentencesByIds([...allIds]);
   const exMap = new Map(exSentences.map((es) => [es.id, es]));
 
-  return rawWords.map(({ exampleIds, appearsInIds, addedToGroupAAt, addedToGroupBAt, ...word }) => {
+  return rawWords.map(({ exampleIds, appearsInIds, addedToGroupAAt, addedToGroupBAt, plainDefinition, ...word }) => {
     if (!exampleIds) return word; // Old format — examples already populated
 
     const ownExamples: Example[] = [];

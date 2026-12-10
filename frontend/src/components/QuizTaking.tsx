@@ -366,6 +366,9 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
         )}
 
         <div className="text-center space-y-2">
+          {reviewQuestion.plainDefinition && (
+            <p className="whitespace-pre-wrap break-words text-xl text-green-400">{reviewQuestion.plainDefinition}</p>
+          )}
           {reviewDefinitions.map((m, mi) => (
             <div key={mi}>
               {(() => {
@@ -640,6 +643,9 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
             </div>
           )}
           <div className="text-center space-y-2">
+            {question!.plainDefinition && (
+              <p className="whitespace-pre-wrap break-words text-xl text-green-400">{question!.plainDefinition}</p>
+            )}
             {visibleDefinitions.map((m, mi) => (
               <div key={mi}>
                 {(() => {

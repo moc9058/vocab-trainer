@@ -398,9 +398,9 @@ All language codes use ISO 639-1: `ja`, `en`, `ko`, `zh`. The export script norm
 - **iOS local signing**: `npm run ios:install --prefix frontend -- --device UDID` rebuilds with automatic signing, validates the signed bundle/profile/certificate/device before installation, then checks launch separately; see the [recovery guide](ios-personal-app.md#署名エラーの復旧と検査付き更新). `frontend/ios/debug.xcconfig` and `release.xcconfig` optionally include the ignored `Personal.xcconfig`; both App and AppUITests inherit its `DEVELOPMENT_TEAM`. Keep personal Team IDs out of `project.pbxproj`. Native Intent strings in `Localizable.xcstrings` are explicitly maintained (`extractionState: manual`), including titles/parameters that Xcode can otherwise mark stale. Completed iOS/meaning-unit plans and remaining acceptance work are recorded in [the implementation audit](ios-meaning-units-implementation-audit.md).
 - **English study-language availability**: both selectors read
   `GET /api/english/vocabulary/availability`. `StudyLanguageRoute.tsx`
-  canonicalizes English aliases and browse bookmarks before mounting the
-  English vocabulary screen. The English landing never mounts Dashboard or
-  quiz recovery. The outbox and sync notices remain available across navigation.
+  canonicalizes English aliases and browse bookmarks. The English library links
+  to `/english/quiz`, which uses the standalone word quiz, ID-based hydration,
+  Firestore session recovery and the serial answer outbox.
   See [English vocabulary and cutover](english-vocabulary.md) for data and API
   details.
 - **Settings**: `settings/context.tsx` — persisted to `localStorage("appSettings")`.

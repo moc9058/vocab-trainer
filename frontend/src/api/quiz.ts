@@ -6,9 +6,9 @@ import type { QuizSession, QuizQuestion, Word } from "../types";
  * rethrown: this used to swallow them all, so refreshing mid-quiz while offline was
  * indistinguishable from having no session and bounced the user to the home screen.
  */
-export async function getCurrentSession(language: string): Promise<QuizSession | null> {
+export async function getCurrentSession(language: string, signal?: AbortSignal): Promise<QuizSession | null> {
   try {
-    return await fetchJson<QuizSession>(`/api/quiz/session/language/${encodeURIComponent(language)}`);
+    return await fetchJson<QuizSession>(`/api/quiz/session/language/${encodeURIComponent(language)}`, signal);
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) return null;
     throw err;

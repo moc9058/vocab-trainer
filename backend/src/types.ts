@@ -220,6 +220,7 @@ export interface QuizQuestion {
   wordId: string;
   term: string;
   definitions: WordMeaning[];
+  plainDefinition?: string;
   transliteration?: string;
   examples?: Example[];
   userCorrect?: boolean;

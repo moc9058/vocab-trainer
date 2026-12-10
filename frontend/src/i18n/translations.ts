@@ -2,6 +2,8 @@ const translations = {
   en: {
     englishOpenExisting: "Open existing word",
     englishVocabulary: "English vocabulary",
+    englishVocabularyQuiz: "Vocabulary quiz",
+    englishQuizEmpty: "Add an English word to start a quiz.",
     englishAdd: "Add word",
     englishEdit: "Edit word",
     englishDelete: "Delete word",
@@ -858,6 +860,8 @@ const translations = {
   ja: {
     englishOpenExisting: "既存の単語を開く",
     englishVocabulary: "英語の単語帳",
+    englishVocabularyQuiz: "単語クイズ",
+    englishQuizEmpty: "クイズを始めるには、英単語を追加してください。",
     englishAdd: "単語を追加",
     englishEdit: "単語を編集",
     englishDelete: "単語を削除",
@@ -1711,6 +1715,8 @@ const translations = {
   ko: {
     englishOpenExisting: "기존 단어 열기",
     englishVocabulary: "영어 단어장",
+    englishVocabularyQuiz: "단어 퀴즈",
+    englishQuizEmpty: "퀴즈를 시작하려면 영어 단어를 추가하세요.",
     englishAdd: "단어 추가",
     englishEdit: "단어 수정",
     englishDelete: "단어 삭제",

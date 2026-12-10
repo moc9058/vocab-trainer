@@ -3,6 +3,7 @@ import { FieldPath, FieldValue, type DocumentSnapshot, type Firestore, type Tran
 import { z } from "zod";
 import { callLLM, stripMarkdownFences } from "../llm.js";
 import { wordIndexDocId } from "../word-index-id.js";
+import { normalizeWordDefinitions } from "../word-format.js";
 import { resolveWordRegistrationGroups, WordRegistrationGroupError } from "../word-registration-groups.js";
 import type { WordGroup } from "../types.js";
 import {
@@ -63,7 +64,10 @@ function storedEntry(doc: DocumentSnapshot, memberships: string[], sentences: Ma
   const exampleSentences = Array.isArray(data.exampleIds)
     ? data.exampleIds.flatMap((id: string) => sentences.has(id) ? [sentences.get(id)!] : [])
     : (data.examples ?? []).flatMap((example: { sentence?: string }) => typeof example.sentence === "string" ? [example.sentence] : []);
-  return { word: data.term, definition: data.englishDefinition ?? "", exampleSentences, groups: memberships };
+  const definition = data.englishDefinition ?? normalizeWordDefinitions(data).flatMap(({ text }) =>
+    Object.values(text).filter(value => typeof value === "string" && value.trim())
+  ).join("\n");
+  return { word: data.term, definition, exampleSentences, groups: memberships };
 }
 
 async function project(db: Firestore, tx: Transaction, docs: DocumentSnapshot[], groupDocs: DocumentSnapshot[]) {
@@ -289,7 +293,8 @@ export async function commitEnglishMutation(db: Firestore, tx: Transaction, muta
     writes.push(() => {
       const { examples: _embedded, ...data } = before;
       tx.set(ref, {
-        ...data, language, term: entry.word, englishDefinition: entry.definition, englishRevision: revision,
+        ...data, language, term: entry.word, englishRevision: revision,
+        ...(desired.definition !== undefined ? { englishDefinition: entry.definition } : {}),
         exampleIds: nextIds, appearsInIds: [...appearances],
       });
       tx.set(index(db, key), { language, term: key, id, level: "", transliteration: "" });

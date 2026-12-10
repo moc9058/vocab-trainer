@@ -90,7 +90,10 @@ function VocabularyList() {
   return <>
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-2xl font-bold">{t("englishVocabulary")}</h1>
-      <Link className={primary} to={`${home}/new`}>{t("englishAdd")}</Link>
+      <div className="flex flex-wrap gap-2">
+        <Link className={primary} to="/english/quiz">{t("englishVocabularyQuiz")}</Link>
+        <Link className={button} to={`${home}/new`}>{t("englishAdd")}</Link>
+      </div>
     </div>
     <form className="flex gap-2" onSubmit={submit}>
       <input className={control} type="search" aria-label={t("englishSearch")} placeholder={t("englishSearch")} maxLength={500}

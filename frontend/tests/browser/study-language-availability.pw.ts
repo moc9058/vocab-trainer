@@ -189,8 +189,64 @@ for (const width of [390, 1200]) {
     await expect(page.getByText(/library is empty/)).toBeVisible();
     await page.goto('/english/vocabulary/fixture');
     await expect(page.getByRole('alert')).toContainText('has been deleted');
-    await page.goto('/english/quiz');
+    await page.goto('/english/grammar-quiz');
     await expect(page.getByRole('heading', { name: pauseTitle })).toBeVisible();
     expect(requests.some(path => path.includes('/quiz/'))).toBe(false);
   });
 }
+
+test('English vocabulary quiz starts from the library and persists progress across a reload', async ({ page }) => {
+  await mockApp(page, true);
+  const questions = [{ wordId: 'one', term: 'table' }, { wordId: 'two', term: 'adjourn' }];
+  const { applyWordAnswerLocally } = await import('../../src/utils/quizLocal');
+  let session: Parameters<typeof applyWordAnswerLocally>[0] | undefined;
+  let empty = true;
+  const savedSession = () => ({
+    ...session!, questions: session!.questions.map(({ wordId, term, userCorrect }) => ({ wordId, term, userCorrect })),
+  });
+  await page.route('**/api/english/vocabulary?*', route =>
+    route.fulfill({ json: { items: [], total: 0, after: null } }));
+  await page.route('**/api/quiz/session/language/english', route =>
+    session ? route.fulfill({ json: savedSession() }) : route.fulfill({ status: 404, json: {} }));
+  await page.route('**/api/quiz/start', route => {
+    expect(route.request().postDataJSON()).toEqual({ language: 'english' });
+    if (empty) return route.fulfill({ status: 400, json: { code: 'NO_WORDS' } });
+    session = {
+      sessionId: 'english', language: 'english', startedAt: '2026-12-10T00:00:00Z',
+      reviewedQuestionCount: 0, score: { correct: 0, total: 2 }, status: 'in-progress',
+      questions: questions.map(question => ({ ...question, definitions: [] })),
+    };
+    return route.fulfill({ status: 201, json: savedSession() });
+  });
+  await page.route('**/api/quiz/hydrate/english', route => route.fulfill({ json: { questions: [
+    { ...questions[1], definitions: [{ text: { en: 'End a meeting.' } }] },
+    { ...questions[0], definitions: [], plainDefinition: '심의를 연기하다.', examples: [{ sentence: 'They tabled it.', translation: '' }] },
+  ] } }));
+  await page.route('**/api/quiz/answer', route => {
+    const { wordId, correct } = route.request().postDataJSON();
+    session = applyWordAnswerLocally(session!, wordId, correct);
+    return route.fulfill({ json: { session } });
+  });
+
+  await page.goto('/en');
+  await page.getByRole('link', { name: 'Vocabulary quiz' }).click();
+  await expect(page).toHaveURL(/\/english\/quiz$/);
+  await page.getByRole('button', { name: 'Start Word Quiz' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Add an English word to start a quiz.');
+  empty = false;
+  await page.getByRole('button', { name: 'Start Word Quiz' }).click();
+  await page.getByRole('button', { name: 'Show Answer', exact: true }).click();
+  await expect(page.getByText('심의를 연기하다.', { exact: true })).toBeVisible();
+  await expect(page.getByText('They tabled it.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Correct', exact: true }).click();
+  await expect.poll(() => session?.score.correct).toBe(1);
+  await page.goto('/en/quiz');
+  await expect(page).toHaveURL(/\/english\/quiz$/);
+  await page.getByRole('button', { name: 'Show Answer', exact: true }).click();
+  await expect(page.getByText(/End a meeting\./)).toBeVisible();
+  await page.getByRole('button', { name: 'Wrong', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Quiz Complete!' })).toBeVisible();
+  await expect.poll(() => session?.status).toBe('completed');
+  await page.getByRole('link', { name: /English vocabulary/ }).click();
+  await expect(page).toHaveURL(/\/english\/vocabulary$/);
+});

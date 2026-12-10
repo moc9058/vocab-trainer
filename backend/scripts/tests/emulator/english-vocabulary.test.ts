@@ -24,6 +24,7 @@ mock.module("../../../src/llm.js", { namedExports: {
 } });
 const { db, getWord } = await import("../../../src/firestore.js");
 const { default: routes } = await import("../../../src/routes/english-vocabulary.js");
+const { default: quizRoutes } = await import("../../../src/routes/quiz.js");
 const { LibraryIntegrationService } = await import("../../../src/integrations/service.js");
 const { LibraryOAuth, oauthScopes, secret } = await import("../../../src/integrations/oauth.js");
 const { runIntegrationOperation } = await import("../../../src/integrations/tasks.js");
@@ -31,6 +32,8 @@ const { wordIndexDocId } = await import("../../../src/word-index-id.js");
 const app = Fastify();
 const base = "/api/english/vocabulary";
 await app.register(routes, { prefix: base });
+await app.register((await import("@fastify/sensible")).default);
+await app.register(quizRoutes, { prefix: "/api/quiz" });
 const oauth = new LibraryOAuth(db, "https://library.test", email => email === "owner@test");
 const principal = { connectionId: secret(), id: "owner", scopes: oauthScopes };
 const service = new LibraryIntegrationService(db, oauth, "test-cursor", async () => {});
@@ -54,8 +57,11 @@ const byId = async (id: string) => {
 test("REST and MCP worker share English validation, generation, persistence and concurrency", async () => {
   try {
     assert.equal((await app.inject({ url: base })).statusCode, 503);
+    const startQuiz = () => app.inject({ method: "POST", url: "/api/quiz/start", payload: { language: "english" } });
+    assert.equal((await startQuiz()).statusCode, 503);
     await db.doc("config/english_vocabulary").set({ ready: true });
     await db.doc("languages/english").set({ wordCount: 0, topics: [], levels: [] });
+    assert.equal((await startQuiz()).json().code, "NO_WORDS");
     for (const [id, language, category] of [["home", "english", undefined], ["article", "english", "B"], ["foreign", "chinese", undefined]]) {
       await db.doc(`word_groups/${id}`).set({ language, ...(category ? { category } : {}), name: id, createdAt: "2026-01-01", wordIds: [] });
     }
@@ -114,6 +120,41 @@ test("REST and MCP worker share English validation, generation, persistence and 
     await assert.rejects(service.execute("search_english_words", { query: "different", limit: 3, cursor: page.nextCursor }, principal), { code: "INVALID_CURSOR" });
     const next = await service.execute("search_english_words", { limit: 3, cursor: page.nextCursor }, principal);
     assert.notEqual((page.items as any[]).at(-1)?.id, (next.items as any[])[0]?.id);
+
+    const plain = await app.inject({ method: "POST", url: base, payload: { operationId: randomUUID(),
+      entry: { word: "suspend", definition: "일시 중단하다.", exampleSentences: ["They suspended it."], groups: ["home"] },
+    } });
+    assert.equal(plain.statusCode, 201, plain.body);
+    const plainId = plain.json().id as string;
+    const legacy = { language: "english", term: "legacy", definitions: [{ text: { ko: "유산", ja: "遺産" } }] };
+    await db.doc("words/legacy").set(legacy);
+    await db.doc("words/foreign-quiz-word").set({ ...legacy, language: "chinese" });
+    assert.equal((await byId("legacy")).entry.definition, "유산\n遺産");
+    const started = await startQuiz();
+    assert.equal(started.statusCode, 201, started.body);
+    const ids: string[] = started.json().wordIds;
+    assert.ok(ids.includes(plainId) && ids.includes("legacy") && !ids.includes("foreign-quiz-word"));
+    const hydrated = await app.inject({ method: "POST", url: "/api/quiz/hydrate/english",
+      payload: { wordIds: [...ids, "foreign-quiz-word"] },
+    });
+    assert.equal(hydrated.statusCode, 200, hydrated.body);
+    const quizQuestions = new Map<string, import("../../../src/types.js").QuizQuestion>(
+      hydrated.json().questions.map(question => [question.wordId, question]),
+    );
+    assert.equal(quizQuestions.size, ids.length);
+    assert.equal(quizQuestions.get(plainId)?.plainDefinition, "일시 중단하다.");
+    assert.deepEqual(quizQuestions.get(plainId)?.definitions, []);
+    assert.equal(quizQuestions.get(plainId)?.examples?.[0].sentence, "They suspended it.");
+    assert.deepEqual(quizQuestions.get("legacy")?.definitions, legacy.definitions);
+    assert.ok([...quizQuestions.values()].some(question => question.definitions[0]?.text.en === definition.en));
+    const graded = await app.inject({ method: "POST", url: "/api/quiz/answer",
+      payload: { sessionId: "english", wordId: plainId, correct: true },
+    });
+    assert.equal(graded.statusCode, 200, graded.body);
+    const resumed = await app.inject({ url: "/api/quiz/session/language/english" });
+    assert.equal(resumed.statusCode, 200, resumed.body);
+    assert.equal(resumed.json().questions.find((question: { wordId: string }) => question.wordId === plainId)?.userCorrect, true);
+    await db.doc("words/legacy").delete();
 
     const before = await owns();
     for (const language of ["en", "ko", "ja"]) {
