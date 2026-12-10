@@ -5,6 +5,14 @@ Streamable HTTP MCP. It uses the existing Google login to approve a connection;
 no Auth0 account, Google client secret pasted into ChatGPT, or shared API key is
 needed. The library remains the existing shared library for allowed accounts.
 
+The `vocab-trainer` package uses the same five tools to find, read, add, edit
+and delete vocabulary in either language. Select `en` for English words and
+phrases or `zh` for Chinese words. Chinese grammar uses dedicated tools.
+English calls require an English grant and the production readiness gate
+described in the [English cutover guide](english-vocabulary.md#cutover-and-rollback).
+The separate web/mobile registration must refresh its catalog before those
+clients can select the shared tools.
+
 ## Web and native mobile registration status
 
 The original private package is **Desktop Only**. Its HTTPS server URL does not

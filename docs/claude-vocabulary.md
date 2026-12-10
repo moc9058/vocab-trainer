@@ -1,9 +1,11 @@
 # Vocab Trainer in Claude
 
-Claude can search, create, update and delete English words and phrases and
-Chinese words in your Vocab Trainer library. Both surfaces use the same library,
-Google sign-in and operations as the web app. The Claude connection grants
-vocabulary and group permissions.
+Claude chat and Claude Code can find, read, add, edit and delete English words
+and phrases or Chinese words through the same five vocabulary tools. Each call
+selects its study language. Both surfaces use the same library, Google sign-in
+and operations as the Vocab Trainer web app. The Claude connection grants
+vocabulary and group permissions. Live English CRUD requires the production
+readiness gate described in the [English cutover guide](english-vocabulary.md#cutover-and-rollback).
 
 ## Claude chat
 

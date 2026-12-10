@@ -102,3 +102,27 @@ Backend build, 161 unit tests and isolated emulator integration tests passed.
 Both fixes were pushed to master and deployed through deploy.sh. The iPhone app's
 production asset sync, signed build, profile/device checks, overwrite installation
 and launch also succeeded. No portal draft or public submission was needed.
+
+## Shared vocabulary rollout on 2026-12-10
+
+The MCP endpoint serves the five [shared vocabulary tools](chatgpt-integration.md#shared-vocabulary-tools)
+alongside the existing catalog. Streamable HTTP and Firestore emulator tests
+completed English and Chinese CRUD, including version conflicts, live grants
+and cross-name retries. Production English search returned `ENGLISH_UNAVAILABLE`.
+The English cutover is a separate data operation.
+
+| Client | Production acceptance |
+| --- | --- |
+| Private ChatGPT package | Version 1.2.1 and the `vocab-trainer` display name were verified in the installed release metadata. The desktop surface was unavailable for a live invocation. |
+| ChatGPT web | The composer showed the existing **Vocab Trainer Cloud** label. Its legacy profile call succeeded. Its registered catalog did not expose `search_vocabulary`. The settings and plugin detail pages failed to load their management controls. |
+| ChatGPT native mobile | The label, refreshed catalog and live invocation are pending for this rollout. |
+| Claude chat | The existing **Vocab Trainer** connection refreshed to 23 tools, including all five shared tools. Shared Chinese search and the legacy profile succeeded, and shared English search returned the readiness error. The UI offered no rename and rejected a second connector with the canonical URL. |
+| Claude Code | The `vocab-trainer` package loaded, authenticated and ran the shared Chinese search and create tools. The disposable entry was verified in Group 5. |
+
+The production Chinese fixture was created with shared `create_vocabulary`
+and receipt `2100422c-582f-4420-a1d4-cee550c9f760`. The existing ChatGPT
+connection read the fixture and completed the edit
+(`c0c22169-a2cb-4bce-b6ea-1d663179ab86`) and deletion
+(`45496f2a-f76c-4692-80d7-d026af6612e4`) through legacy tools. The final ID
+lookup returned `NOT_FOUND`. Exact global and former-group searches returned
+no matches.
