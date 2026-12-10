@@ -18,9 +18,9 @@ export interface IntegrationDispatcher {
 const descriptions: Record<ToolName, string> = {
   list_english_word_groups: 'List selectable English word groups with real IDs and categories.',
   search_english_words: 'Search English vocabulary by term. Resolve ambiguous matches with the user and use returned IDs with get_english_word. Omit query to browse.',
-  get_english_word: 'Read an English vocabulary entry, its groups and its current version.',
-  create_english_word: 'Create an English word or phrase in explicitly selected groups. Search first. A duplicate preserves the existing entry. Preserve supplied wording. Blank definitions generate English, Korean and Japanese meanings. Blank examples generate English sentences.',
-  update_english_word: 'Edit selected fields of an English vocabulary entry using the expectedVersion from get_english_word. For a multilingual definition, merge your edit into the fetched English, Korean and Japanese object.',
+  get_english_word: 'Read an English entry with paired definitions and examples under senses, its groups and its current version.',
+  create_english_word: 'Create an English word or phrase in explicitly selected groups. Search first. A duplicate preserves the existing entry. Use entry.senses with a definition and exampleSentences for each sense. Preserve supplied wording. With no definition the server generates one sense. Missing examples are generated for each sense.',
+  update_english_word: 'Edit selected fields of an English vocabulary entry using the expectedVersion from get_english_word. When editing senses, send the full revised patch.senses array and preserve untouched definitions, translations and examples.',
   delete_english_word: 'Delete the specified English vocabulary entry using its current version.',
   get_connection_profile: 'Identify the connected Vocab Trainer account and shared library.',
   search_words: 'Search Chinese vocabulary. Resolve ambiguous matches with the user and use returned IDs with get_word. Use exact matching before creating an item.',
@@ -41,8 +41,8 @@ const descriptions: Record<ToolName, string> = {
   retry_operation: 'Resume a retryable failed operation without changing its input or operationId.',
   search_vocabulary: 'Search English or Chinese vocabulary by study language. Omit query to browse. Use match exact for Chinese duplicate checks. Reuse the same filters when paging.',
   get_vocabulary: 'Read the entry, group memberships and current version for the selected study language. Chinese results distinguish owned and referenced examples.',
-  create_vocabulary: 'Register English or Chinese vocabulary. Search and look up actual groups first. English requires explicit entry.groups and preserves duplicates. Chinese targets can move a duplicate to another A home and add B memberships; confirm the destination first. Poll the returned operation.',
-  update_vocabulary: 'Edit English or Chinese vocabulary using the version from get_vocabulary. Send only intended fields. For English multilingual definitions, merge all three meanings from the fetched entry; for Chinese, use partial definition text updates.',
+  create_vocabulary: 'Register English or Chinese vocabulary. Search and look up actual groups first. English requires explicit entry.groups, accepts paired definitions and examples in entry.senses, and preserves duplicates. Chinese targets can move a duplicate to another A home and add B memberships; confirm the destination first. Poll the returned operation.',
+  update_vocabulary: 'Edit English or Chinese vocabulary using the version from get_vocabulary. Send only intended fields. For English, patch.senses replaces the full list, so preserve untouched senses and their examples. For Chinese, use partial definition text updates.',
   delete_vocabulary: 'Delete the vocabulary entry from the library using its current version. For Group B removal, use the membership workflow instead.',
 };
 export function requiredScopes(name: ActionName): string[] {

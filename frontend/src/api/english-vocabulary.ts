@@ -1,17 +1,22 @@
 import { ApiError, fetchJson, notifyIfUnauthorized, postJson } from "./client";
 import { apiFetch } from "./transport";
 
-export type EnglishDefinition = string | { en: string; ko: string; ja: string };
-export interface EnglishEntry {
-  word: string;
+export const maxEnglishSenses = 10;
+export const maxEnglishExamples = 10;
+export type EnglishDefinition = string | Partial<Record<"en" | "ko" | "ja", string>>;
+export interface EnglishSense {
   definition: EnglishDefinition;
   exampleSentences: string[];
+}
+export interface EnglishContent {
+  senses: EnglishSense[];
+  unassignedExampleSentences: string[];
+}
+export interface EnglishEntry extends EnglishContent {
+  word: string;
   groups: string[];
 }
-export type EnglishCreate = Pick<EnglishEntry, "word" | "groups"> & {
-  definition?: string;
-  exampleSentences?: string[];
-};
+export type EnglishCreate = Pick<EnglishEntry, "word" | "groups" | "senses">;
 export interface EnglishRecord { id: string; version: string; entry: EnglishEntry }
 export interface EnglishGroup { id: string; name: string; category?: "A" | "B" }
 export interface EnglishPage { items: EnglishRecord[]; total: number; after: string | null }

@@ -1,3 +1,5 @@
+import type { EnglishContent } from "./api/english-vocabulary";
+
 export interface QuizReviewState {
   reviewId: string;
   status: "active" | "completed";
@@ -55,6 +57,7 @@ export interface QuizQuestion {
   term: string;
   definitions: WordMeaning[];
   plainDefinition?: string;
+  englishContent?: EnglishContent;
   transliteration?: string;
   examples?: Example[];
   userCorrect?: boolean;

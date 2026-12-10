@@ -1343,8 +1343,9 @@ React 19 single-page application for taking vocabulary and grammar quizzes. Buil
 The English study card opens the vocabulary library at `/english/vocabulary`.
 `/en` and existing English browse bookmarks resolve to the same library.
 Choose **Vocabulary quiz** to practice saved words and phrases at `/english/quiz`.
-The library supports browse/search, add, edit and delete and uses the same
-entry contract as the English ChatGPT tools. See
+The library supports browse/search, add, edit and delete. Each word can have
+multiple definitions with their own examples. The app, ChatGPT and Claude
+use the same English entry contract. See
 [English vocabulary and cutover](docs/english-vocabulary.md).
 
 ### Screens / Views

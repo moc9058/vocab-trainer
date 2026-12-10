@@ -400,7 +400,9 @@ All language codes use ISO 639-1: `ja`, `en`, `ko`, `zh`. The export script norm
   `GET /api/english/vocabulary/availability`. `StudyLanguageRoute.tsx`
   canonicalizes English aliases and browse bookmarks. The English library links
   to `/english/quiz`, which uses the standalone word quiz, ID-based hydration,
-  Firestore session recovery and the serial answer outbox.
+  Firestore session recovery and the serial answer outbox. English library
+  reads and quiz hydration project ordered senses with their own examples.
+  Writes keep the word-level ownership index in sync with the per-sense IDs.
   See [English vocabulary and cutover](english-vocabulary.md) for data and API
   details.
 - **Settings**: `settings/context.tsx` — persisted to `localStorage("appSettings")`.

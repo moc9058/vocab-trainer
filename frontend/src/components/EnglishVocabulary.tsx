@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router-do
 import { ApiError } from "../api/client";
 import {
   createEnglishGroup, createEnglishWord, deleteEnglishWord, englishGroups, englishWord, englishWords, updateEnglishWord,
-  type EnglishDefinition, type EnglishEntry, type EnglishGroup, type EnglishPage, type EnglishRecord,
+  maxEnglishExamples, maxEnglishSenses, type EnglishDefinition, type EnglishEntry, type EnglishGroup, type EnglishPage, type EnglishRecord, type EnglishSense,
 } from "../api/english-vocabulary";
 import { useI18n } from "../i18n/context";
 
@@ -12,7 +12,14 @@ const control = "min-h-11 w-full rounded-lg border border-gray-600 bg-gray-950 p
 const button = "inline-flex min-h-11 items-center rounded-lg border border-gray-600 px-3 py-2 hover:bg-gray-700 disabled:opacity-50";
 const primary = `${button} border-blue-700 bg-blue-700 font-semibold hover:bg-blue-600`;
 const languages = [["en", "englishMeaningEn"], ["ko", "englishMeaningKo"], ["ja", "englishMeaningJa"]] as const;
-const blank: EnglishEntry = { word: "", definition: "", exampleSentences: [""], groups: [] };
+const blankSense: EnglishSense = { definition: "", exampleSentences: [""] };
+const blank: EnglishEntry = { word: "", groups: [], senses: [blankSense], unassignedExampleSentences: [] };
+
+function move<T>(items: T[], index: number, offset: number) {
+  const reordered = [...items];
+  [reordered[index], reordered[index + offset]] = [reordered[index + offset], reordered[index]];
+  return reordered;
+}
 
 function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, key: string) {
   const [state, setState] = useState<{ key: string; value?: T; error?: unknown }>();
@@ -56,7 +63,7 @@ function Definition({ value }: { value: EnglishDefinition }) {
       : <p className="px-4 py-4 text-sm text-gray-400 sm:px-6">{t("englishNoDefinition")}</p>;
   }
   return <dl className="grid sm:grid-cols-2">
-    {languages.map(([code, label]) => <div key={code} className={`min-w-0 px-4 py-4 sm:px-6 ${
+    {languages.filter(([code]) => value[code]).map(([code, label]) => <div key={code} className={`min-w-0 px-4 py-4 sm:px-6 ${
       code === "en" ? "sm:col-span-2" : "border-t border-teal-200/15 bg-gray-950/30"
     } ${code === "ja" ? "sm:border-l" : ""}`}>
       <dt className="text-sm font-medium text-teal-200/85">{t(label)}</dt>
@@ -67,21 +74,29 @@ function Definition({ value }: { value: EnglishDefinition }) {
   </dl>;
 }
 
+function ExampleList({ sentences, heading }: { sentences: string[]; heading: string }) {
+  const { t } = useI18n();
+  return <section className="border-t border-amber-200/15 bg-gray-950/55">
+    <h3 className="border-b border-amber-200/15 bg-amber-200/5 px-4 py-3 text-sm font-semibold text-amber-200 sm:px-6">{heading}</h3>
+    {sentences.length ? <ol lang="en" className="list-decimal divide-y divide-amber-200/10 pr-4 pl-10 sm:pr-6 sm:pl-12">
+      {sentences.map((sentence, index) => <li key={index}
+        className="py-4 pl-1 font-serif text-lg/7 whitespace-pre-wrap [overflow-wrap:anywhere] marker:font-sans marker:text-sm marker:font-medium marker:text-amber-300"
+      >{sentence}</li>)}
+    </ol> : <p className="px-4 py-4 text-sm text-gray-400 sm:px-6">{t("englishNoExamples")}</p>}
+  </section>;
+}
+
 function EntryFields({ entry, groups }: { entry: EnglishEntry; groups: EnglishGroup[] }) {
   const { t } = useI18n();
   return <div className="space-y-5">
-    <section className="overflow-hidden rounded-2xl border border-teal-200/20 bg-gradient-to-br from-teal-950/60 to-gray-900">
-      <h2 className="border-b border-teal-200/15 px-4 py-3 text-sm font-semibold text-teal-200 sm:px-6">{t("definition")}</h2>
-      <Definition value={entry.definition} />
-    </section>
-    <section className="overflow-hidden rounded-2xl border border-amber-200/20 bg-gray-950/55">
-      <h2 className="border-b border-amber-200/15 bg-amber-200/5 px-4 py-3 text-sm font-semibold text-amber-200 sm:px-6">{t("englishExamples")}</h2>
-      {entry.exampleSentences.length ? <ol lang="en" className="list-decimal divide-y divide-amber-200/10 pr-4 pl-10 sm:pr-6 sm:pl-12">
-        {entry.exampleSentences.map((sentence, index) => <li key={index}
-          className="py-4 pl-1 font-serif text-lg/7 whitespace-pre-wrap [overflow-wrap:anywhere] marker:font-sans marker:text-sm marker:font-medium marker:text-amber-300"
-        >{sentence}</li>)}
-      </ol> : <p className="px-4 py-4 text-sm text-gray-400 sm:px-6">{t("englishNoExamples")}</p>}
-    </section>
+    {entry.senses.map(({ definition, exampleSentences }, index) => <section key={index}
+      className="overflow-hidden rounded-2xl border border-teal-200/20 bg-gradient-to-br from-teal-950/60 to-gray-900">
+      <h2 className="border-b border-teal-200/15 px-4 py-3 text-sm font-semibold text-teal-200 sm:px-6">{t("definition")} {index + 1}</h2>
+      <Definition value={definition} />
+      <ExampleList sentences={exampleSentences} heading={t("englishExamples")} />
+    </section>)}
+    {!entry.senses.length && <Definition value="" />}
+    {!!entry.unassignedExampleSentences.length && <ExampleList sentences={entry.unassignedExampleSentences} heading={t("englishUnassignedExamples")} />}
     <section><h2 className="mb-2 font-semibold">{t("groups")}</h2>
       <ul className="flex flex-wrap gap-2">{entry.groups.map(id => {
         const group = groups.find(item => item.id === id);
@@ -176,6 +191,64 @@ function EntryView({ record, groups, edit, back }: { record: EnglishRecord; grou
   </>;
 }
 
+function SenseEditor({ sense, index, count, editing, onChange, onMove, onRemove }: {
+  sense: EnglishSense; index: number; count: number; editing: boolean;
+  onChange: (sense: EnglishSense) => void; onMove: (offset: number) => void; onRemove: () => void;
+}) {
+  const { t } = useI18n();
+  const label = `${t("definition")} ${index + 1}`;
+  const { definition, exampleSentences } = sense;
+  const setDefinition = (definition: EnglishDefinition) => onChange({ ...sense, definition });
+  const setExamples = (exampleSentences: string[]) => onChange({ ...sense, exampleSentences });
+  return <fieldset className="space-y-3 rounded-xl border border-gray-700 p-3">
+    <legend className="px-1 font-semibold">{label}</legend>
+    <div className="flex flex-wrap gap-2">
+      {count > 1 && <ReorderButtons label={label} index={index} count={count} onMove={onMove} />}
+      {(editing || count > 1) && <button className={button} type="button" onClick={onRemove}>{t("englishRemoveSense")}</button>}
+    </div>
+    {typeof definition === "string" ? <>
+      <textarea aria-label={label} className={control} rows={3} maxLength={8000}
+        value={definition} onChange={event => setDefinition(event.target.value)} />
+      <button className={button} type="button" onClick={() => setDefinition({ en: definition })}>{t("englishUseTranslations")}</button>
+    </> : <>
+      {languages.map(([code, label]) => <label key={code} className="block space-y-1">
+        <span>{t(label)}</span>
+        <textarea className={control} rows={2} maxLength={8000} value={definition[code] ?? ""}
+          onChange={event => setDefinition({ ...definition, [code]: event.target.value })} />
+      </label>)}
+      <button className={button} type="button" onClick={() => setDefinition(Object.values(definition).filter(Boolean).join("\n"))}>{t("englishUseText")}</button>
+    </>}
+    <fieldset className="space-y-2">
+      <legend className="font-semibold">{t("englishExamples")}</legend>
+      {!editing && <p className="text-sm text-gray-400">{t("englishExampleHelp")}</p>}
+      {exampleSentences.map((sentence, row) => {
+        const exampleLabel = `${label} · ${t("englishExamples")} ${row + 1}`;
+        return <div className="space-y-1" key={row}>
+          <textarea className={control} rows={2} maxLength={8000} aria-label={exampleLabel} value={sentence}
+            onChange={event => setExamples(exampleSentences.map((value, item) => item === row ? event.target.value : value))} />
+          <div className="flex flex-wrap gap-2">
+            {exampleSentences.length > 1 && <ReorderButtons label={exampleLabel} index={row} count={exampleSentences.length}
+              onMove={offset => setExamples(move(exampleSentences, row, offset))} />}
+            <button type="button" className={button} onClick={() => setExamples(exampleSentences.filter((_, item) => item !== row))}>{t("englishRemoveRow")}</button>
+          </div>
+        </div>;
+      })}
+      {exampleSentences.length < maxEnglishExamples && <button type="button" className={button}
+        onClick={() => setExamples([...exampleSentences, ""])}>{t("englishAddRow")}</button>}
+    </fieldset>
+  </fieldset>;
+}
+
+function ReorderButtons({ label, index, count, onMove }: {
+  label: string; index: number; count: number; onMove: (offset: number) => void;
+}) {
+  const { t } = useI18n();
+  return <>
+    <button type="button" className={button} disabled={index === 0} aria-label={`${t("englishMoveUp")} · ${label}`} onClick={() => onMove(-1)}>↑</button>
+    <button type="button" className={button} disabled={index === count - 1} aria-label={`${t("englishMoveDown")} · ${label}`} onClick={() => onMove(1)}>↓</button>
+  </>;
+}
+
 function Editor({ record, initialGroups, back }: { record?: EnglishRecord; initialGroups: EnglishGroup[]; back: string }) {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -187,7 +260,6 @@ function Editor({ record, initialGroups, back }: { record?: EnglishRecord; initi
   const [base, setBase] = useState(record);
   const [latest, setLatest] = useState<EnglishRecord>();
   const [changed, setChanged] = useState(new Set<keyof EnglishEntry>());
-  const editedMeanings = useRef(new Set<"en" | "ko" | "ja">());
   const pending = useRef<{ payload: string; id: string } | null>(null);
   const running = useRef(false);
   const editing = Boolean(record);
@@ -211,13 +283,21 @@ function Editor({ record, initialGroups, back }: { record?: EnglishRecord; initi
   async function save(event: FormEvent) {
     event.preventDefault();
     if (running.current || latest) return;
-    if (!entry.word.trim() || !entry.groups.length || (typeof entry.definition !== "string" &&
-      Object.values(entry.definition).some(value => !value.trim()))) {
+    const senses = (editing || entry.senses.length ? entry.senses : [blankSense]).map(({ definition, exampleSentences }) => ({
+      definition: typeof definition === "string" ? definition
+        : Object.fromEntries(Object.entries(definition).filter(([, value]) => value.trim())),
+      exampleSentences,
+    }));
+    const requiresDefinition = editing || senses.length > 1;
+    if (!entry.word.trim() || !entry.groups.length || (requiresDefinition && senses.some(({ definition }) =>
+      typeof definition === "string" ? !definition.trim() : !Object.keys(definition).length))) {
       setError(new ApiError(400, "", { code: "VALIDATION_ERROR" }));
       return;
     }
-    const patch = Object.fromEntries([...changed].map(key => [key, entry[key]])) as Partial<EnglishEntry>;
-    const create = { ...entry, definition: typeof entry.definition === "string" ? entry.definition : "" };
+    const values = { ...entry, senses };
+    const patch = Object.fromEntries([...changed].map(key => [key, values[key]])) as Partial<EnglishEntry>;
+    const create = { word: entry.word, groups: entry.groups, senses: senses.map(sense =>
+      typeof sense.definition !== "string" && !Object.keys(sense.definition).length ? { ...sense, definition: "" } : sense) };
     const payload = JSON.stringify(base ? [base.version, patch] : create);
     if (pending.current?.payload !== payload) pending.current = { payload, id: crypto.randomUUID() };
     running.current = true;
@@ -244,15 +324,7 @@ function Editor({ record, initialGroups, back }: { record?: EnglishRecord; initi
 
   function reviewLatest() {
     if (!latest) return;
-    setEntry(current => {
-      const merged = { ...latest.entry, ...Object.fromEntries([...changed].map(key => [key, current[key]])) };
-      if (editedMeanings.current.size && typeof current.definition !== "string" && typeof latest.entry.definition !== "string") {
-        const meanings = { ...latest.entry.definition };
-        for (const code of editedMeanings.current) meanings[code] = current.definition[code];
-        merged.definition = meanings;
-      }
-      return merged;
-    });
+    setEntry(current => ({ ...latest.entry, ...Object.fromEntries([...changed].map(key => [key, current[key]])) }));
     setBase(latest);
     setLatest(undefined);
     setError(undefined);
@@ -271,32 +343,36 @@ function Editor({ record, initialGroups, back }: { record?: EnglishRecord; initi
         <label className="block space-y-2"><span>{t("englishWordRequired")}</span>
           <input className={control} required maxLength={200} value={entry.word} onChange={event => set("word", event.target.value)} />
         </label>
-        <fieldset className="space-y-2">
-          <legend className="font-semibold">{t("definition")}</legend>
-          {!editing && <p className="text-sm text-gray-400">{t("englishDefinitionHelp")}</p>}
-          {typeof entry.definition === "string" ? <textarea aria-label={t("definition")} className={control} rows={3} maxLength={8000}
-            value={entry.definition} onChange={event => set("definition", event.target.value)} /> :
-            languages.map(([code, label]) => <label key={code} className="block space-y-1">
-              <span>{t(label)}</span>
-              <textarea className={control} rows={3} required maxLength={8000} value={typeof entry.definition === "string" ? "" : entry.definition[code]}
+        {!editing && entry.senses.length === 1 && <p className="text-sm text-gray-400">{t("englishDefinitionHelp")}</p>}
+        {entry.senses.map((sense, index) => <SenseEditor key={index} sense={sense} index={index} count={entry.senses.length} editing={editing}
+          onChange={value => set("senses", entry.senses.map((item, row) => row === index ? value : item))}
+          onMove={offset => set("senses", move(entry.senses, index, offset))}
+          onRemove={() => set("senses", entry.senses.filter((_, row) => row !== index))} />)}
+        {entry.senses.length < maxEnglishSenses && <button className={button} type="button"
+          onClick={() => set("senses", [...entry.senses, blankSense])}>{t("englishAddSense")}</button>}
+        {!!entry.unassignedExampleSentences.length && <fieldset className="space-y-2">
+          <legend className="font-semibold">{t("englishUnassignedExamples")}</legend>
+          {entry.unassignedExampleSentences.map((sentence, index) => <div key={index} className="space-y-2 rounded-lg border border-gray-700 p-3">
+            <p lang="en" className="whitespace-pre-wrap break-words">{sentence}</p>
+            <div className="flex flex-wrap gap-2">
+              <select className={control} aria-label={t("englishAssignExample")} value=""
+                disabled={entry.senses.every(sense => sense.exampleSentences.filter(example => example.trim()).length >= maxEnglishExamples)}
                 onChange={event => {
-                  if (typeof entry.definition === "string") return;
-                  editedMeanings.current.add(code);
-                  set("definition", { ...entry.definition, [code]: event.target.value });
-                }} />
-            </label>)}
-          {typeof entry.definition !== "string" && <button className={button} type="button" onClick={() => { editedMeanings.current.clear(); set("definition", ""); }}>{t("englishUseText")}</button>}
-        </fieldset>
-        <fieldset className="space-y-2">
-          <legend className="font-semibold">{t("englishExamples")}</legend>
-          {!editing && <p className="text-sm text-gray-400">{t("englishExampleHelp")}</p>}
-          {entry.exampleSentences.map((sentence, index) => <div className="flex items-start gap-2" key={index}>
-            <textarea className={control} rows={2} maxLength={8000} aria-label={`${t("englishExamples")} ${index + 1}`}
-              value={sentence} onChange={event => set("exampleSentences", entry.exampleSentences.map((value, row) => row === index ? event.target.value : value))} />
-            <button type="button" className={button} onClick={() => set("exampleSentences", entry.exampleSentences.filter((_, row) => row !== index))}>{t("englishRemoveRow")}</button>
+                  const target = Number(event.target.value);
+                  set("senses", entry.senses.map((sense, row) => row === target
+                    ? { ...sense, exampleSentences: [...sense.exampleSentences.filter(example => example.trim()), sentence] } : sense));
+                  set("unassignedExampleSentences", entry.unassignedExampleSentences.filter((_, row) => row !== index));
+                }}>
+                <option value="" disabled>{t("englishAssignExample")}</option>
+                {entry.senses.map((sense, row) => <option key={row} value={row} disabled={sense.exampleSentences.filter(example => example.trim()).length >= maxEnglishExamples}>
+                  {t("definition")} {row + 1}
+                </option>)}
+              </select>
+              <button type="button" className={button} onClick={() => set("unassignedExampleSentences",
+                entry.unassignedExampleSentences.filter((_, row) => row !== index))}>{t("englishRemoveRow")}</button>
+            </div>
           </div>)}
-          {entry.exampleSentences.length < 10 && <button type="button" className={button} onClick={() => set("exampleSentences", [...entry.exampleSentences, ""])}>{t("englishAddRow")}</button>}
-        </fieldset>
+        </fieldset>}
         <fieldset className="space-y-2">
           <legend className="font-semibold">{t("englishGroupsRequired")}</legend>
           {groups.every(group => group.category === "B") && <div className="space-y-2">

@@ -235,12 +235,13 @@ const quizRoutes: FastifyPluginAsync = async (fastify) => {
       for (const wordId of new Set(request.body.wordIds)) {
         const entry = wordMap.get(wordId);
         if (!entry) continue;
-        const { word, groupAddedAt, plainDefinition } = entry;
+        const { word, groupAddedAt, plainDefinition, englishContent } = entry;
         questions.push({
           wordId,
           term: word.term,
           definitions: plainDefinition === undefined ? word.definitions ?? [] : [],
           ...(plainDefinition !== undefined ? { plainDefinition } : {}),
+          ...(englishContent ? { englishContent } : {}),
           transliteration: word.transliteration,
           examples: word.examples ?? [],
           ...(word.hanjaReadings ? { hanjaReadings: word.hanjaReadings } : {}),

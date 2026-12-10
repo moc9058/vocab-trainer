@@ -141,8 +141,8 @@ An empty English query browses the library.
 
 For example, ask to add “table” to a named group with the definition “To postpone
 consideration of a proposal.” Leave the examples blank, wait for the operation
-to succeed, and read the saved examples. Then edit the definition only using the
-current version. A word with an explicit group and no supplied definition
+to succeed, and read the saved examples under the sense. To add another sense, send the full
+revised `patch.senses` list with the current version. A word with an explicit group and no supplied definition
 generates meanings in English, Korean and Japanese. See
 [English vocabulary and cutover](english-vocabulary.md) for the full schema.
 
@@ -184,10 +184,21 @@ can return the following fixture shape. IDs and versions are illustrative.
     "word": "table",
     "definition": "Defer consideration.",
     "exampleSentences": ["They tabled it."],
+    "senses": [
+      {
+        "definition": "Defer consideration.",
+        "exampleSentences": ["They tabled it."]
+      }
+    ],
+    "unassignedExampleSentences": [],
     "groups": ["english-home"]
   }
 }
 ```
+
+Use `entry.senses` for paired English definitions on create. To edit one
+sense, read the current entry and send the complete revised `patch.senses`
+list with `expectedVersion`. Omit untouched top-level fields.
 
 A Chinese exact search for `测试词条` returns the same identifier fields and
 Chinese summary fields. A Chinese get also returns `data`, `groups`, and

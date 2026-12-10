@@ -5,7 +5,7 @@ and phrases or Chinese words through the same five vocabulary tools. Each call
 selects its study language. Both surfaces use the same library, Google sign-in
 and operations as the Vocab Trainer web app. The Claude connection grants
 vocabulary and group permissions. Live English CRUD requires the production
-readiness gate described in the [English cutover guide](english-vocabulary.md#cutover-and-rollback).
+readiness gate described in the [English cutover guide](english-vocabulary.md#optional-legacy-data-reset-and-rollback).
 
 ## Claude chat
 
@@ -52,7 +52,10 @@ For updates and deletes, Claude reads the entry's current version first.
 Both surfaces discover 23 tools, including `search_vocabulary`,
 `get_vocabulary`, `create_vocabulary`, `update_vocabulary` and
 `delete_vocabulary`. Each shared call selects English with `language: "en"`
-or Chinese with `language: "zh"`. Vocabulary, group and operation tools from
+or Chinese with `language: "zh"`. English creates can send `entry.senses`
+with examples under each definition. English edits that change senses send
+the complete revised `patch.senses` list with the current version.
+Vocabulary, group and operation tools from
 the previous release remain available. See the
 [shared contract and examples](chatgpt-integration.md#shared-vocabulary-tools).
 
@@ -80,7 +83,7 @@ The [integration emulator suite](chatgpt-integration.md#verification) exercises
 the server-side consent, token exchange, expiry, refresh and revocation on both
 callback types. English CRUD passed in the emulator. Hosted English calls
 returned `ENGLISH_UNAVAILABLE` because the production English vocabulary cutover
-had not run. Follow the [English vocabulary cutover procedure](english-vocabulary.md#cutover-and-rollback)
+had not run. Follow the [English vocabulary cutover procedure](english-vocabulary.md#optional-legacy-data-reset-and-rollback)
 before running the live English acceptance test.
 
 In each real client, create a disposable entry in an explicitly chosen group,

@@ -148,13 +148,17 @@ for (const width of [390, 1200]) {
         attempts++;
         operationIds.push(body.operationId);
         if (attempts === 1) return route.fulfill({ status: 503, json: { code: 'ENGLISH_GENERATION_FAILED', retryable: true } });
-        expect(body.entry).toEqual({ word: 'table', definition: '', exampleSentences: [''], groups: ['english-a'] });
-        record = { id: 'fixture', version: 'version-1', entry: { ...body.entry, definition: meanings, exampleSentences: ['They tabled it.'] } };
+        expect(body.entry).toEqual({ word: 'table', senses: [{ definition: '', exampleSentences: [''] }], groups: ['english-a'] });
+        record = { id: 'fixture', version: 'version-1', entry: { ...body.entry, senses: [{ definition: meanings, exampleSentences: ['They tabled it.'] }],
+          unassignedExampleSentences: ['She tabled an amendment.'] } };
         return route.fulfill({ status: 201, json: record });
       }
       expect(body.expectedVersion).toBe(record.version);
       if (method === 'PATCH') {
-        expect(body.patch).toEqual({ definition: { ...meanings, ko: '안건을 보류하다.' } });
+        expect(body.patch).toEqual({ senses: [
+          { definition: 'Present for consideration.', exampleSentences: ['She tabled an amendment.'] },
+          { definition: { ...meanings, ko: '안건을 보류하다.' }, exampleSentences: ['They tabled it.'] },
+        ], unassignedExampleSentences: [] });
         record = { ...record, version: 'version-2', entry: { ...record.entry, ...body.patch } };
         return route.fulfill({ json: record });
       }
@@ -181,9 +185,14 @@ for (const width of [390, 1200]) {
     for (const value of Object.values(meanings)) await expect(page.getByText(value, { exact: true })).toBeVisible();
     await page.getByRole('link', { name: 'Edit word' }).click();
     await page.getByRole('textbox', { name: 'Korean', exact: true }).fill('안건을 보류하다.');
+    await page.getByRole('button', { name: 'Add definition' }).click();
+    await page.getByRole('textbox', { name: 'Definition 2', exact: true }).fill('Present for consideration.');
+    await page.getByRole('combobox', { name: 'Assign to a definition' }).selectOption('1');
+    await page.getByRole('button', { name: 'Move up · Definition 2', exact: true }).click();
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('안건을 보류하다.', { exact: true })).toBeVisible();
-    await expect(page.getByText('They tabled it.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Definition 1' }).locator('..')).toContainText('She tabled an amendment.');
+    await expect(page.getByRole('heading', { name: 'Definition 2' }).locator('..')).toContainText('They tabled it.');
     page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'Delete word' }).click();
     await expect(page.getByText(/library is empty/)).toBeVisible();
@@ -220,7 +229,10 @@ test('English vocabulary quiz starts from the library and persists progress acro
   });
   await page.route('**/api/quiz/hydrate/english', route => route.fulfill({ json: { questions: [
     { ...questions[1], definitions: [{ text: { en: 'End a meeting.' } }] },
-    { ...questions[0], definitions: [], plainDefinition: '심의를 연기하다.', examples: [{ sentence: 'They tabled it.', translation: '' }] },
+    { ...questions[0], englishContent: { senses: [
+      { definition: '심의를 연기하다.', exampleSentences: ['They tabled it.'] },
+      { definition: 'Present for consideration.', exampleSentences: ['She tabled an amendment.'] },
+    ], unassignedExampleSentences: [] } },
   ] } }));
   await page.route('**/api/quiz/answer', route => {
     const { wordId, correct } = route.request().postDataJSON();
@@ -237,7 +249,8 @@ test('English vocabulary quiz starts from the library and persists progress acro
   await page.getByRole('button', { name: 'Start Word Quiz' }).click();
   await page.getByRole('button', { name: 'Show Answer', exact: true }).click();
   await expect(page.getByText('심의를 연기하다.', { exact: true })).toBeVisible();
-  await expect(page.getByText('They tabled it.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Definition 1' }).locator('..')).toContainText('They tabled it.');
+  await expect(page.getByRole('heading', { name: 'Definition 2' }).locator('..')).toContainText('She tabled an amendment.');
   await page.getByRole('button', { name: 'Correct', exact: true }).click();
   await expect.poll(() => session?.score.correct).toBe(1);
   await page.goto('/en/quiz');

@@ -1,3 +1,4 @@
+import type { EnglishContent } from "../api/english-vocabulary";
 import { useSessionReview } from "../hooks/useSessionReview";
 import SessionReviewStatus from "./SessionReviewStatus";
 import SessionReviewSyncStatus from "./SessionReviewSyncStatus";
@@ -43,6 +44,34 @@ function TranslationDisplay({ translation }: { translation: string | Record<stri
       ))}
     </>
   );
+}
+
+function EnglishQuizAnswer({ content }: { content: EnglishContent }) {
+  const { t } = useI18n();
+  const { displayDefEntries } = useSettings();
+  return <div className="w-full max-w-lg space-y-3">
+    {content.senses.map(({ definition, exampleSentences }, index) => <section key={index} className="space-y-2 rounded-lg bg-gray-700 p-4">
+      <h3 className="text-sm font-medium text-gray-300">{t("definition")} {index + 1}</h3>
+      {typeof definition === "string"
+        ? <p className="whitespace-pre-wrap break-words text-xl text-green-400">{definition}</p>
+        : displayDefEntries(definition).map(([lang, text]) => <p key={lang} lang={lang} className="whitespace-pre-wrap break-words text-xl text-green-400">
+          <span className="text-sm text-gray-300">{LANG_LABEL_MAP[lang] || lang}: </span>{text}
+        </p>)}
+      {!!exampleSentences.length && <EnglishQuizExamples sentences={exampleSentences} heading={t("examples")} />}
+    </section>)}
+    {!!content.unassignedExampleSentences.length && <section className="rounded-lg bg-gray-700 p-4">
+      <EnglishQuizExamples sentences={content.unassignedExampleSentences} heading={t("englishUnassignedExamples")} />
+    </section>}
+  </div>;
+}
+
+function EnglishQuizExamples({ sentences, heading }: { sentences: string[]; heading: string }) {
+  return <div className="space-y-1">
+    <h4 className="text-sm font-medium text-gray-300">{heading}</h4>
+    <ol lang="en" className="list-decimal space-y-1 pl-5 text-gray-100">
+      {sentences.map((sentence, index) => <li key={index} className="whitespace-pre-wrap break-words">{sentence}</li>)}
+    </ol>
+  </div>;
 }
 
 export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }: Props) {
@@ -365,38 +394,40 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
           </div>
         )}
 
-        <div className="text-center space-y-2">
-          {reviewQuestion.plainDefinition && (
-            <p className="whitespace-pre-wrap break-words text-xl text-green-400">{reviewQuestion.plainDefinition}</p>
-          )}
-          {reviewDefinitions.map((m, mi) => (
-            <div key={mi}>
-              {(() => {
-                const py = m.pinyins && m.pinyins.length > 0
-                  ? m.pinyins.join(" / ")
-                  : (mi === 0 ? reviewQuestion.transliteration : undefined);
-                return py ? <p className="text-sm text-gray-400">{py}</p> : null;
-              })()}
-              {displayDefEntries(m.text || {}).map(([lang, text]) => (
-                <p key={lang} className="text-xl text-green-400">
-                  <span className="text-sm text-gray-400">{LANG_LABEL_MAP[lang] || lang}: </span>{text}
-                </p>
-              ))}
-            </div>
-          ))}
-        </div>
-
-        {reviewExamples.length > 0 && (
-          <div className="w-full max-w-lg rounded-lg bg-gray-700 p-4">
-            <p className="mb-2 text-sm font-medium text-gray-400">{t("examples")}</p>
-            {reviewExamples.map((ex, i) => (
-              <div key={i} className="mb-2 last:mb-0">
-                <p className="text-lg text-gray-100"><RubyText text={ex.sentence} segments={ex.segments} /></p>
-                <TranslationDisplay translation={ex.translation} />
+        {reviewQuestion.englishContent ? <EnglishQuizAnswer content={reviewQuestion.englishContent} /> : <>
+          <div className="text-center space-y-2">
+            {reviewQuestion.plainDefinition && (
+              <p className="whitespace-pre-wrap break-words text-xl text-green-400">{reviewQuestion.plainDefinition}</p>
+            )}
+            {reviewDefinitions.map((m, mi) => (
+              <div key={mi}>
+                {(() => {
+                  const py = m.pinyins && m.pinyins.length > 0
+                    ? m.pinyins.join(" / ")
+                    : (mi === 0 ? reviewQuestion.transliteration : undefined);
+                  return py ? <p className="text-sm text-gray-400">{py}</p> : null;
+                })()}
+                {displayDefEntries(m.text || {}).map(([lang, text]) => (
+                  <p key={lang} className="text-xl text-green-400">
+                    <span className="text-sm text-gray-400">{LANG_LABEL_MAP[lang] || lang}: </span>{text}
+                  </p>
+                ))}
               </div>
             ))}
           </div>
-        )}
+
+          {reviewExamples.length > 0 && (
+            <div className="w-full max-w-lg rounded-lg bg-gray-700 p-4">
+              <p className="mb-2 text-sm font-medium text-gray-400">{t("examples")}</p>
+              {reviewExamples.map((ex, i) => (
+                <div key={i} className="mb-2 last:mb-0">
+                  <p className="text-lg text-gray-100"><RubyText text={ex.sentence} segments={ex.segments} /></p>
+                  <TranslationDisplay translation={ex.translation} />
+                </div>
+              ))}
+            </div>
+          )}
+        </>}
 
         <div className="sticky bottom-0 z-10 flex w-full flex-col gap-3 bg-gray-900/95 py-2 sm:static sm:w-auto sm:flex-row sm:gap-4 sm:bg-transparent sm:py-0">
           <button
@@ -642,60 +673,62 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
               )}
             </div>
           )}
-          <div className="text-center space-y-2">
-            {question!.plainDefinition && (
-              <p className="whitespace-pre-wrap break-words text-xl text-green-400">{question!.plainDefinition}</p>
-            )}
-            {visibleDefinitions.map((m, mi) => (
-              <div key={mi}>
-                {(() => {
-                  const py = m.pinyins && m.pinyins.length > 0
-                    ? m.pinyins.join(" / ")
-                    : (mi === 0 ? question!.transliteration : undefined);
-                  return py ? <p className="text-sm text-gray-400">{py}</p> : null;
-                })()}
-                {displayDefEntries(m.text || {}).map(([lang, text]) => (
-                  <p key={lang} className="text-xl text-green-400">
-                    <span className="text-sm text-gray-400">{LANG_LABEL_MAP[lang] || lang}: </span>{text}
-                  </p>
-                ))}
-              </div>
-            ))}
-            {definitions.length > VISIBLE_ANSWER_ITEMS && (
-              <button
-                type="button"
-                onClick={() => setShowAllDefinitions((v) => !v)}
-                className="mt-1 rounded-md border border-gray-600 bg-gray-700/60 px-3 py-1.5 text-xs text-gray-300 hover:bg-gray-600 hover:text-gray-100"
-              >
-                {showAllDefinitions
-                  ? `▲ ${t("showFewerDefinitions")}`
-                  : `▼ ${t("showMoreDefinitions")} (${definitions.length - VISIBLE_ANSWER_ITEMS})`}
-              </button>
-            )}
-          </div>
-
-          {examples.length > 0 && (
-            <div className="w-full max-w-lg rounded-lg bg-gray-700 p-4">
-              <p className="mb-2 text-sm font-medium text-gray-400">{t("examples")}</p>
-              {visibleExamples.map((ex, i) => (
-                <div key={i} className="mb-2 last:mb-0">
-                  <p className="text-lg text-gray-100"><RubyText text={ex.sentence} segments={ex.segments} /></p>
-                  <TranslationDisplay translation={ex.translation} />
+          {question!.englishContent ? <EnglishQuizAnswer content={question!.englishContent} /> : <>
+            <div className="text-center space-y-2">
+              {question!.plainDefinition && (
+                <p className="whitespace-pre-wrap break-words text-xl text-green-400">{question!.plainDefinition}</p>
+              )}
+              {visibleDefinitions.map((m, mi) => (
+                <div key={mi}>
+                  {(() => {
+                    const py = m.pinyins && m.pinyins.length > 0
+                      ? m.pinyins.join(" / ")
+                      : (mi === 0 ? question!.transliteration : undefined);
+                    return py ? <p className="text-sm text-gray-400">{py}</p> : null;
+                  })()}
+                  {displayDefEntries(m.text || {}).map(([lang, text]) => (
+                    <p key={lang} className="text-xl text-green-400">
+                      <span className="text-sm text-gray-400">{LANG_LABEL_MAP[lang] || lang}: </span>{text}
+                    </p>
+                  ))}
                 </div>
               ))}
-              {examples.length > VISIBLE_ANSWER_ITEMS && (
+              {definitions.length > VISIBLE_ANSWER_ITEMS && (
                 <button
                   type="button"
-                  onClick={() => setShowAllExamples((v) => !v)}
-                  className="mt-2 w-full rounded-md border border-gray-600 bg-gray-600/30 px-3 py-1.5 text-xs text-gray-300 hover:bg-gray-600/60 hover:text-gray-100"
+                  onClick={() => setShowAllDefinitions((v) => !v)}
+                  className="mt-1 rounded-md border border-gray-600 bg-gray-700/60 px-3 py-1.5 text-xs text-gray-300 hover:bg-gray-600 hover:text-gray-100"
                 >
-                  {showAllExamples
-                    ? `▲ ${t("showFewerExamples")}`
-                    : `▼ ${t("showMoreExamples")} (${examples.length - VISIBLE_ANSWER_ITEMS})`}
+                  {showAllDefinitions
+                    ? `▲ ${t("showFewerDefinitions")}`
+                    : `▼ ${t("showMoreDefinitions")} (${definitions.length - VISIBLE_ANSWER_ITEMS})`}
                 </button>
               )}
             </div>
-          )}
+
+            {examples.length > 0 && (
+              <div className="w-full max-w-lg rounded-lg bg-gray-700 p-4">
+                <p className="mb-2 text-sm font-medium text-gray-400">{t("examples")}</p>
+                {visibleExamples.map((ex, i) => (
+                  <div key={i} className="mb-2 last:mb-0">
+                    <p className="text-lg text-gray-100"><RubyText text={ex.sentence} segments={ex.segments} /></p>
+                    <TranslationDisplay translation={ex.translation} />
+                  </div>
+                ))}
+                {examples.length > VISIBLE_ANSWER_ITEMS && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllExamples((v) => !v)}
+                    className="mt-2 w-full rounded-md border border-gray-600 bg-gray-600/30 px-3 py-1.5 text-xs text-gray-300 hover:bg-gray-600/60 hover:text-gray-100"
+                  >
+                    {showAllExamples
+                      ? `▲ ${t("showFewerExamples")}`
+                      : `▼ ${t("showMoreExamples")} (${examples.length - VISIBLE_ANSWER_ITEMS})`}
+                  </button>
+                )}
+              </div>
+            )}
+          </>}
 
           <div className="sticky bottom-0 z-10 flex w-full flex-col gap-3 bg-gray-900/95 py-2 sm:static sm:w-auto sm:flex-row sm:gap-4 sm:bg-transparent sm:py-0">
             <button

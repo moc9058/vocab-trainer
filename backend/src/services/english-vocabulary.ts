@@ -7,8 +7,9 @@ import { normalizeWordDefinitions } from "../word-format.js";
 import { resolveWordRegistrationGroups, WordRegistrationGroupError } from "../word-registration-groups.js";
 import type { WordGroup } from "../types.js";
 import {
-  englishMeanings, type EnglishCreate, type EnglishEntry, type EnglishPatch, type EnglishRecord,
+  englishMeanings, type EnglishContent, type EnglishCreate, type EnglishEntry, type EnglishPatch, type EnglishRecord, type EnglishSense,
 } from "./english-vocabulary-contract.js";
+import { contentFromDefinition, flattenEnglishDefinition, flattenEnglishExamples, readEnglishContent } from "./english-vocabulary-content.js";
 
 const language = "english";
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -61,13 +62,12 @@ function resolveGroups(groupDocs: DocumentSnapshot[], groupIds: string[]) {
 
 function storedEntry(doc: DocumentSnapshot, memberships: string[], sentences: Map<string, string>): EnglishEntry {
   const data = doc.data() ?? {};
-  const exampleSentences = Array.isArray(data.exampleIds)
-    ? data.exampleIds.flatMap((id: string) => sentences.has(id) ? [sentences.get(id)!] : [])
-    : (data.examples ?? []).flatMap((example: { sentence?: string }) => typeof example.sentence === "string" ? [example.sentence] : []);
-  const definition = data.englishDefinition ?? normalizeWordDefinitions(data).flatMap(({ text }) =>
-    Object.values(text).filter(value => typeof value === "string" && value.trim())
-  ).join("\n");
-  return { word: data.term, definition, exampleSentences, groups: memberships };
+  const content = readEnglishContent(data, sentences);
+  const definition = data.englishDefinition ?? (Array.isArray(data.englishSenses) ? flattenEnglishDefinition(content)
+    : normalizeWordDefinitions(data).flatMap(({ text }) =>
+      Object.values(text).filter(value => typeof value === "string" && value.trim())
+    ).join("\n"));
+  return { word: data.term, definition, exampleSentences: flattenEnglishExamples(content), groups: memberships, ...content };
 }
 
 async function project(db: Firestore, tx: Transaction, docs: DocumentSnapshot[], groupDocs: DocumentSnapshot[]) {
@@ -156,9 +156,28 @@ export async function prepareEnglishCreate(db: Firestore, input: EnglishCreate):
     await findDuplicate(db, tx, input.word.trim());
   }, { readOnly: true });
 
-  let definition: EnglishEntry["definition"] = input.definition ?? "";
-  let exampleSentences = input.exampleSentences ?? [];
-  const needsDefinition = !definition.trim();
+  const supplied = input.senses ?? [{ definition: input.definition, exampleSentences: input.exampleSentences }];
+  const senses: EnglishSense[] = [];
+  for (const sense of supplied) senses.push(await completeEnglishSense(input.word, sense));
+  const content: EnglishContent = { senses, unassignedExampleSentences: [] };
+  if (!fitsEnglishEntry({ word: input.word, groups: input.groups, ...content })) {
+    const generated = supplied.some(sense => !sense.exampleSentences?.length || !sense.definition
+      || (typeof sense.definition === "string" && !sense.definition.trim()));
+    throw new EnglishVocabularyError(generated ? "ENGLISH_GENERATION_FAILED" : "VALIDATION_ERROR", generated);
+  }
+  return { word: input.word, groups: input.groups, ...content,
+    definition: flattenEnglishDefinition(content), exampleSentences: flattenEnglishExamples(content) };
+}
+
+function fitsEnglishEntry(entry: EnglishContent & Pick<EnglishEntry, "word" | "groups">) {
+  const { word, groups, senses, unassignedExampleSentences } = entry;
+  return Buffer.byteLength(JSON.stringify({ word, groups, senses, unassignedExampleSentences }), "utf8") <= 65536;
+}
+
+async function completeEnglishSense(word: string, sense: { definition?: EnglishSense["definition"]; exampleSentences?: string[] }): Promise<EnglishSense> {
+  let definition = sense.definition ?? "";
+  let exampleSentences = sense.exampleSentences ?? [];
+  const needsDefinition = typeof definition === "string" && !definition.trim();
   const needsExamples = !exampleSentences.length;
   if (needsDefinition || needsExamples) {
     const outputSchema = z.strictObject({
@@ -173,7 +192,7 @@ export async function prepareEnglishCreate(db: Firestore, input: EnglishCreate):
           needsDefinition && "Write meanings for one sense in English (en), Korean (ko) and Japanese (ja). Infer the intended sense from any supplied sentences.",
           needsExamples && "Write a small set of natural English sentences illustrating the intended sense. Use any supplied definition to identify that sense.",
         ].filter(Boolean).join(" "),
-        user: JSON.stringify({ word: input.word, definition, exampleSentences }),
+        user: JSON.stringify({ word, definition, exampleSentences }),
         schema: { name: "english_vocabulary", strict: true, schema: {
           ...z.toJSONSchema(outputSchema, { target: "draft-7", io: "input" }), $schema: undefined,
         } },
@@ -181,18 +200,15 @@ export async function prepareEnglishCreate(db: Firestore, input: EnglishCreate):
       const generated = outputSchema.parse(JSON.parse(stripMarkdownFences(raw))) as Partial<Pick<EnglishEntry, "definition" | "exampleSentences">>;
       if (generated.definition !== undefined) definition = generated.definition;
       if (generated.exampleSentences !== undefined) exampleSentences = generated.exampleSentences;
-      if (Buffer.byteLength(JSON.stringify({ word: input.word, definition, exampleSentences, groups: input.groups }), "utf8") > 65536) {
-        throw new Error("Generated entry exceeds storage limit");
-      }
     } catch {
       throw new EnglishVocabularyError("ENGLISH_GENERATION_FAILED", true);
     }
   }
-  return { word: input.word, definition, exampleSentences, groups: input.groups };
+  return { definition, exampleSentences };
 }
 
 type Mutation =
-  | { kind: "create"; id: string; entry: EnglishEntry }
+  | { kind: "create"; id: string; entry: Pick<EnglishEntry, "word" | "definition" | "exampleSentences" | "groups"> & Partial<EnglishContent> }
   | { kind: "update"; id: string; expectedVersion: string; patch: EnglishPatch }
   | { kind: "delete"; id: string; expectedVersion: string };
 
@@ -218,18 +234,38 @@ export async function commitEnglishMutation(db: Firestore, tx: Transaction, muta
   const appearanceIds: string[] = before.appearsInIds ?? [];
   const oldExamples = [...new Set([...oldIds, ...appearanceIds])];
   const oldDocs = oldExamples.length ? await tx.getAll(...oldExamples.map(id => examples(db).doc(id))) : [];
-  const oldSentences = new Map(oldDocs.filter(doc => doc.data()?.language === language)
-    .map(doc => [doc.id, doc.data()!.sentence as string]));
+  const oldSentences = new Map(oldDocs.flatMap(doc => {
+    const data = doc.data();
+    return data?.language === language && typeof data?.sentence === "string" ? [[doc.id, data.sentence] as const] : [];
+  }));
+  const current = storedEntry(doc, currentGroups, oldSentences);
   const desired = mutation.kind === "create" ? mutation.entry : mutation.kind === "update" ? mutation.patch : {};
   const deleting = mutation.kind === "delete";
-  const entry: EnglishEntry = {
-    ...storedEntry(doc, currentGroups, oldSentences),
-    ...desired,
-    groups: deleting ? [] : desired.groups ? resolveGroups(groupDocs.docs, desired.groups) : currentGroups,
-  };
-  if (!deleting && Buffer.byteLength(JSON.stringify(entry), "utf8") > 65536) {
-    throw new EnglishVocabularyError("VALIDATION_ERROR");
+  const legacyEdit = mutation.kind === "update" &&
+    (mutation.patch.definition !== undefined || mutation.patch.exampleSentences !== undefined);
+  if (legacyEdit && (current.senses.length > 1 || (current.senses.length > 0 && current.unassignedExampleSentences.length > 0))) {
+    throw new EnglishVocabularyError("ENGLISH_CLIENT_UPGRADE");
   }
+
+  let content: EnglishContent = {
+    senses: desired.senses ?? current.senses,
+    unassignedExampleSentences: desired.unassignedExampleSentences ?? current.unassignedExampleSentences,
+  };
+  if (legacyEdit || (mutation.kind === "create" && !mutation.entry.senses)) {
+    content = contentFromDefinition(desired.definition ?? current.senses[0]?.definition ?? current.definition,
+      desired.exampleSentences ?? current.exampleSentences);
+  }
+  const changingContent = mutation.kind === "create" || legacyEdit
+    || desired.senses !== undefined || desired.unassignedExampleSentences !== undefined;
+  const entry: EnglishEntry = {
+    word: desired.word ?? current.word,
+    groups: deleting ? [] : desired.groups ? resolveGroups(groupDocs.docs, desired.groups) : currentGroups,
+    ...content,
+    definition: desired.definition ?? (changingContent && !legacyEdit
+      ? flattenEnglishDefinition(content) : current.definition),
+    exampleSentences: flattenEnglishExamples(content),
+  };
+  if (!deleting && !fitsEnglishEntry(entry)) throw new EnglishVocabularyError("VALIDATION_ERROR");
   const key = entry.word.trim();
   if (!deleting) await findDuplicate(db, tx, key, id);
   const previousKey = before.term?.trim();
@@ -237,8 +273,16 @@ export async function commitEnglishMutation(db: Firestore, tx: Transaction, muta
 
   // Stage every write until all shared-reference and index reads finish.
   const writes: (() => void)[] = [];
-  const replacing = desired.exampleSentences !== undefined || !Array.isArray(before.exampleIds);
-  const nextIds = deleting ? [] : replacing ? await resolveExamples(db, tx, entry.exampleSentences, writes) : oldIds;
+  const replacing = changingContent || !Array.isArray(before.exampleIds);
+  const nextIds = deleting ? [] : replacing
+    ? await resolveExamples(db, tx, entry.exampleSentences, writes, oldIds, oldSentences) : oldIds;
+  let position = 0;
+  const englishSenses = entry.senses.map(({ definition, exampleSentences }) => {
+    const exampleIds = nextIds.slice(position, position + exampleSentences.length);
+    position += exampleSentences.length;
+    return { definition, exampleIds };
+  });
+  const englishUnassignedExampleIds = nextIds.slice(position);
   const retained = new Set(nextIds);
   const appearances = new Set(appearanceIds);
   for (const old of oldDocs) {
@@ -294,7 +338,7 @@ export async function commitEnglishMutation(db: Firestore, tx: Transaction, muta
       const { examples: _embedded, ...data } = before;
       tx.set(ref, {
         ...data, language, term: entry.word, englishRevision: revision,
-        ...(desired.definition !== undefined ? { englishDefinition: entry.definition } : {}),
+        ...(changingContent ? { englishDefinition: entry.definition, englishSenses, englishUnassignedExampleIds } : {}),
         exampleIds: nextIds, appearsInIds: [...appearances],
       });
       tx.set(index(db, key), { language, term: key, id, level: "", transliteration: "" });
@@ -308,9 +352,15 @@ export async function commitEnglishMutation(db: Firestore, tx: Transaction, muta
   return { id, deleted: true as const };
 }
 
-async function resolveExamples(db: Firestore, tx: Transaction, sentences: string[], writes: (() => void)[]) {
+async function resolveExamples(db: Firestore, tx: Transaction, sentences: string[], writes: (() => void)[],
+  oldIds: string[], oldSentences: ReadonlyMap<string, string>) {
   const resolved = new Map<string, string>();
+  for (const id of oldIds) {
+    const sentence = oldSentences.get(id);
+    if (sentence !== undefined && !resolved.has(sentence)) resolved.set(sentence, id);
+  }
   for (const sentence of new Set(sentences)) {
+    if (resolved.has(sentence)) continue;
     const idx = await tx.get(exampleIndex(db, sentence));
     const indexedId = idx.data()?.exampleId;
     const indexed = typeof indexedId === "string" && indexedId && !indexedId.includes("/")

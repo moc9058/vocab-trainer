@@ -10,20 +10,21 @@ Group A home and can also belong to multiple Group B groups. When only B is
 selected, the server resolves and returns the latest A home. If there is no A
 home, ask the user to create one in the app and select it.
 
-Use `create_vocabulary` with the English `entry`, including the selected
-`entry.groups`. Send the user's word or phrase, definition and example sentences verbatim.
-Send blank or omitted optional fields as given. A blank definition on create
-generates English, Korean and Japanese meanings. Blank examples generate
-English sentences. Repeated examples are allowed.
+Use `create_vocabulary` with `entry.groups` and an ordered `entry.senses` list.
+Each sense contains a `definition` (plain text or translations keyed by `en`,
+`ko`, and `ja`) and its own `exampleSentences`. Preserve supplied wording,
+order and repeats. If there is no definition, the server generates one sense
+with English, Korean and Japanese meanings. Missing examples generate English
+sentences for each supplied sense. Multiple senses each need a definition.
 
-Use `search_vocabulary` with an empty query to browse or a term to find
-matches. Read the specific entry with `get_vocabulary` before editing or
-deleting. If multiple entries could be the intended target, ask which one.
-Patches change supplied fields only. To edit a generated definition, send the
-full `{en, ko, ja}` object, retaining untouched meanings from the fetched
-version. Pass the returned version as `expectedVersion` to `update_vocabulary`
-or `delete_vocabulary` and review the
-current entry with the user if that version becomes stale.
+Search with an empty query to browse or a term to find matches. Use
+`get_vocabulary` before editing or deleting. Ask which entry if the match is
+ambiguous. Pass its version as `expectedVersion`. To edit one sense, send all
+senses in `patch.senses`, preserving everything outside the requested edit.
+An empty example list clears a sense's examples. To assign an older unpaired
+example, update both `senses` and `unassignedExampleSentences` in one patch.
+Keep unassigned examples in place unless the user indicates their sense.
+If the version becomes stale, review the current entry before retrying.
 
 Use a UUID for each intentional mutation and keep the same ID and payload
 after a timeout. Poll `get_operation` and report success after it returns

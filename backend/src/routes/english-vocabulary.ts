@@ -35,7 +35,7 @@ const englishVocabularyRoutes: FastifyPluginAsync = async fastify => {
       return reply.code(503).send({ code: "TEMPORARILY_UNAVAILABLE", retryable: true });
     }
     const status = error.code === "NOT_FOUND" ? 404 : error.retryable ? 503 :
-      ["DUPLICATE_ITEM", "VERSION_CONFLICT", "IDEMPOTENCY_CONFLICT", "ID_CONFLICT"].includes(error.code) ? 409 : 400;
+      ["DUPLICATE_ITEM", "VERSION_CONFLICT", "IDEMPOTENCY_CONFLICT", "ID_CONFLICT", "ENGLISH_CLIENT_UPGRADE"].includes(error.code) ? 409 : 400;
     return reply.code(status).send({ code: error.code, retryable: error.retryable, ...(error.itemId ? { itemId: error.itemId } : {}) });
   });
   fastify.get("/availability", async () => ({ ready: (await englishRelease(db).get()).data()?.ready === true }));

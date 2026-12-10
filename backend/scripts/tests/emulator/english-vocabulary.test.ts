@@ -9,6 +9,7 @@ process.env.FIRESTORE_DATABASE_ID = "(default)";
 const original = await import("../../../src/llm.js");
 const definition = { en: "Defer consideration.", ko: "심의를 연기하다.", ja: "審議を延期する。" };
 const generated = ["They decided to table the proposal."];
+const generatedPaired = ["They introduced it for debate."];
 const calls: { keys: string[]; input: Record<string, unknown> }[] = [];
 let badDefinition: Record<string, string> | undefined;
 let duringGeneration: (() => Promise<void>) | undefined;
@@ -17,9 +18,10 @@ mock.module("../../../src/llm.js", { namedExports: {
     assert.equal(options.route, "vocab/english-create");
     assert.equal(options.schema.strict, true);
     const keys = Object.keys(options.schema.schema.properties).sort();
-    calls.push({ keys, input: JSON.parse(options.user) });
+    const input = JSON.parse(options.user);
+    calls.push({ keys, input });
     await duringGeneration?.();
-    return JSON.stringify(Object.fromEntries(keys.map(key => [key, key === "definition" ? badDefinition ?? definition : generated])));
+    return JSON.stringify(Object.fromEntries(keys.map(key => [key, key === "definition" ? badDefinition ?? definition : input.word === "table" ? generatedPaired : generated])));
   },
 } });
 const { db, getWord } = await import("../../../src/firestore.js");
@@ -92,10 +94,11 @@ test("REST and MCP worker share English validation, generation, persistence and 
         };
         const saved = await create();
         assert.deepEqual(await create(), saved);
-        const expected = {
+        const fields = {
           word, definition: supplied?.trim() ? supplied : definition,
           exampleSentences: sentences?.length ? sentences.filter(Boolean) : generated, groups: ["article", "home"],
         };
+        const expected = { ...fields, senses: [{ definition: fields.definition, exampleSentences: fields.exampleSentences }], unassignedExampleSentences: [] };
         assert.deepEqual(saved.entry, expected);
         assert.deepEqual(await byId(saved.id), saved);
         assert.deepEqual(await service.execute("get_english_word", { itemId: saved.id }, principal), saved);
@@ -108,12 +111,72 @@ test("REST and MCP worker share English validation, generation, persistence and 
         });
         assert.equal(edit.status, "succeeded", JSON.stringify(edit.error));
         const updated = await byId(saved.id);
-        assert.deepEqual(updated.entry, { ...expected, definition: typeof saved.entry.definition === "string" ? "" : { ...definition, ko: "보류하다." } });
+        const editedDefinition = typeof saved.entry.definition === "string" ? "" : { ...definition, ko: "보류하다." };
+        assert.deepEqual(updated.entry, { ...fields, definition: editedDefinition,
+          senses: editedDefinition ? [{ definition: editedDefinition, exampleSentences: fields.exampleSentences }] : [],
+          unassignedExampleSentences: editedDefinition ? [] : fields.exampleSentences,
+        });
         const stale = await app.inject({ method: "DELETE", url: `${base}/${saved.id}`, payload: { operationId: randomUUID(), expectedVersion: saved.version } });
         assert.equal(stale.statusCode, 409);
         assert.equal((await getWord(saved.id))?.term, word);
       }
     }
+
+    const repeated = "They tabled the motion.";
+    const shared = [repeated, repeated];
+    const pairedEntry = { word: "table", groups: ["home"], senses: [
+      { definition: "  Postpone. ", exampleSentences: shared },
+      { definition: { en: "Present for debate." } },
+    ] };
+    const createPaired = { entry: pairedEntry, operationId: randomUUID() };
+    const previous = calls.length;
+    const paired = await operation("create_english_word", createPaired);
+    assert.equal(paired.status, "succeeded", JSON.stringify(paired.error));
+    assert.deepEqual(await operation("create_english_word", createPaired), paired);
+    const { id: pairedId, version: pairedVersion } = paired.result as { id: string; version: string };
+    const expectedSenses = [
+      pairedEntry.senses[0],
+      { definition: { en: "Present for debate." }, exampleSentences: generatedPaired },
+    ];
+    assert.deepEqual(calls.slice(previous).map(({ keys, input }) => ({ keys, definition: input.definition })),
+      [{ keys: ["exampleSentences"], definition: { en: "Present for debate." } }]);
+    assert.deepEqual((await byId(pairedId)).entry.senses, expectedSenses);
+    const pairedDoc = (await db.doc(`words/${pairedId}`).get()).data()!;
+    assert.deepEqual(pairedDoc.englishSenses.flatMap((sense: { exampleIds: string[] }) => sense.exampleIds), pairedDoc.exampleIds);
+    assert.equal(pairedDoc.exampleIds[0], pairedDoc.exampleIds[1]);
+
+    const patchPaired = (patch: object, expectedVersion = pairedVersion) => app.inject({
+      method: "PATCH", url: `${base}/${pairedId}`, payload: { operationId: randomUUID(), expectedVersion, patch },
+    });
+    assert.equal((await patchPaired({ senses: expectedSenses, definition: "Mixed payload" })).statusCode, 400);
+    assert.equal((await patchPaired({ definition: "Old client edit." })).json().code, "ENGLISH_CLIENT_UPGRADE");
+    const movedSenses = [
+      { definition: { en: "Present for debate." }, exampleSentences: [repeated] },
+      { definition: "  Postpone. ", exampleSentences: [] },
+    ];
+    const moved = await patchPaired({ senses: movedSenses });
+    assert.equal(moved.statusCode, 200, moved.body);
+    assert.deepEqual(moved.json().entry.senses, movedSenses);
+    assert.equal((await patchPaired({ senses: [] })).json().code, "VERSION_CONFLICT");
+    assert.equal((await db.doc(`example_sentences/${pairedDoc.exampleIds[0]}`).get()).exists, true);
+    assert.equal((await db.doc(`example_sentences/${pairedDoc.exampleIds[2]}`).get()).exists, false);
+
+    const oldSenses = [{ text: { ko: "의미 1" } }, { text: { ja: "意味 2" } }];
+    await db.doc("words/legacy-paired").set({
+      language: "english", term: "legacy paired", definitions: oldSenses, exampleIds: [pairedDoc.exampleIds[0]],
+    });
+    const oldPaired = await byId("legacy-paired");
+    const oldContent = oldSenses.map(({ text }) => ({ definition: text, exampleSentences: [] }));
+    assert.deepEqual(oldPaired.entry.senses, oldContent);
+    assert.deepEqual(oldPaired.entry.unassignedExampleSentences, [repeated]);
+    const oldUpdate = await app.inject({ method: "PATCH", url: `${base}/legacy-paired`, payload: {
+      operationId: randomUUID(), expectedVersion: oldPaired.version, patch: {
+        senses: [{ ...oldContent[0], exampleSentences: [repeated] }, oldContent[1]], unassignedExampleSentences: [],
+      },
+    } });
+    assert.equal(oldUpdate.statusCode, 200, oldUpdate.body);
+    assert.deepEqual(oldUpdate.json().entry.unassignedExampleSentences, []);
+    assert.deepEqual((await db.doc("words/legacy-paired").get()).data()?.exampleIds, [pairedDoc.exampleIds[0]]);
 
     const page = await service.execute("search_english_words", { limit: 3 }, principal);
     assert.equal((page.items as unknown[]).length, 3);
@@ -142,6 +205,7 @@ test("REST and MCP worker share English validation, generation, persistence and 
       hydrated.json().questions.map(question => [question.wordId, question]),
     );
     assert.equal(quizQuestions.size, ids.length);
+    assert.deepEqual(quizQuestions.get(pairedId)?.englishContent, { senses: movedSenses, unassignedExampleSentences: [] });
     assert.equal(quizQuestions.get(plainId)?.plainDefinition, "일시 중단하다.");
     assert.deepEqual(quizQuestions.get(plainId)?.definitions, []);
     assert.equal(quizQuestions.get(plainId)?.examples?.[0].sentence, "They suspended it.");
@@ -157,6 +221,7 @@ test("REST and MCP worker share English validation, generation, persistence and 
     await db.doc("words/legacy").delete();
 
     const before = await owns();
+    const countBefore = (await db.doc("languages/english").get()).data()?.wordCount;
     for (const language of ["en", "ko", "ja"]) {
       for (const value of [undefined, "  "]) {
         badDefinition = { ...definition, [language]: value } as Record<string, string>;
@@ -200,7 +265,10 @@ test("REST and MCP worker share English validation, generation, persistence and 
     const removed = await operation("delete_english_word", { itemId: winner.id, expectedVersion: clear.json().version });
     assert.equal(removed.status, "succeeded");
     assert.equal((await idx.get()).exists, false);
-    assert.equal((await db.doc("languages/english").get()).data()?.wordCount, before);
+    assert.equal(await owns(), before);
+    assert.equal((await db.doc("languages/english").get()).data()?.wordCount, countBefore);
+    assert.equal((await operation("delete_english_word", { itemId: pairedId, expectedVersion: moved.json().version })).status, "succeeded");
+    assert.equal((await db.doc(`example_sentences/${pairedDoc.exampleIds[0]}`).get()).exists, true);
   } finally {
     await app.close();
     await db.terminate();

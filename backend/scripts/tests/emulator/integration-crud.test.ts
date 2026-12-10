@@ -252,7 +252,7 @@ test('OAuth PKCE and full word/grammar CRUD preserve membership, translations an
       await runIntegrationOperation(db,oauth,englishReceipt.id,logger);
       const doneEnglish = (await invoke('get_operation',{ operationId:englishOperation })).structuredContent;
       assert.equal(doneEnglish.status,'succeeded',JSON.stringify(doneEnglish.error));
-      assert.deepEqual((await invoke('get_english_word',{ itemId:doneEnglish.result.id })).structuredContent.entry,englishEntry);
+      assert.deepEqual((await invoke('get_english_word',{ itemId:doneEnglish.result.id })).structuredContent.entry,{ ...englishEntry, senses: [{ definition: englishEntry.definition, exampleSentences: englishEntry.exampleSentences }], unassignedExampleSentences: [] });
 
       const run = async (operationId: string) => {
         const receipts = await db.collection('integration_operations').where('operationId','==',operationId).get();
@@ -287,12 +287,19 @@ test('OAuth PKCE and full word/grammar CRUD preserve membership, translations an
       assert.equal(doneChinese.status,'succeeded',JSON.stringify(doneChinese.error));
       assert.equal((await db.collection('words').where('term','==',chineseEntry.term).get()).size,1);
 
+      const englishReadEntry = { ...englishEntry,
+        senses: [{ definition: englishEntry.definition, exampleSentences: englishEntry.exampleSentences }],
+        unassignedExampleSentences: [],
+      };
       const englishFixture = { ...englishEntry, word:'table a motion' };
       const createdEnglish = await mutate('create_vocabulary', { language:'en', entry:englishFixture });
       assert.equal(createdEnglish.status,'succeeded');
       const fixtures = [
         { language:'en', itemId:createdEnglish.result.id, query:'table', legacyGet:'get_english_word', legacySearch:'search_english_words',
-          patch:{ definition:'Defer a motion.' }, entry:englishFixture, home:'english-home' },
+          patch:{ senses:[
+            { definition:'Defer a motion.', exampleSentences:['They tabled the motion.'] },
+            { definition:{ en:'Present the motion.' }, exampleSentences:['She tabled an amendment.'] },
+          ] }, entry:englishFixture, home:'english-home' },
         { language:'zh', itemId:doneChinese.result.itemId, query:chineseEntry.term, legacyGet:'get_word', legacySearch:'search_words',
           patch:{ definitionTextUpdates:[{ index:0, language:'ko', text:'수정한 뜻' }] }, entry:chineseEntry, home:destination },
       ];
@@ -332,7 +339,7 @@ test('OAuth PKCE and full word/grammar CRUD preserve membership, translations an
         if (language === 'zh') {
           assert.equal(after.data.definitions[0].text.ko,'수정한 뜻');
           assert.equal(after.data.definitions[0].text.ja,'後悔する');
-        } else assert.equal(after.entry.definition,'Defer a motion.');
+        } else assert.deepEqual(after.entry.senses, patch.senses);
         const stale = await mutate('delete_vocabulary', { language, itemId, expectedVersion:before.version });
         assert.deepEqual(stale.error,{ code:'VERSION_CONFLICT', retryable:false });
         assert.equal((await mutate('delete_vocabulary', { language, itemId, expectedVersion:after.version })).status,'succeeded');
@@ -395,7 +402,7 @@ test('OAuth PKCE and full word/grammar CRUD preserve membership, translations an
         await assert.rejects(service.execute('list_groups',{kind:'grammar'},claudePrincipal),{code:'FORBIDDEN'});
         const currentEnglish = await service.execute('get_english_word',{itemId:doneEnglish.result.id},claudePrincipal);
         await assert.rejects(service.execute('delete_english_word',{itemId:doneEnglish.result.id,expectedVersion:currentEnglish.version,operationId:randomUUID()},claudePrincipal),{code:'FORBIDDEN'});
-        assert.deepEqual((await service.execute('get_english_word',{itemId:doneEnglish.result.id},claudePrincipal)).entry,englishEntry);
+        assert.deepEqual((await service.execute('get_english_word',{itemId:doneEnglish.result.id},claudePrincipal)).entry,englishReadEntry);
         await db.doc(`integration_oauth_access/${digest(claudeToken.access_token)}`).update({expiresAt:Date.now()-1000});
         await assert.rejects(oauth.authenticate(`Bearer ${claudeToken.access_token}`),{code:'UNAUTHENTICATED'});
         const refreshForm = { grant_type:'refresh_token',client_id:registered.client_id,refresh_token:claudeToken.refresh_token,
@@ -417,8 +424,12 @@ test('OAuth PKCE and full word/grammar CRUD preserve membership, translations an
         assert.equal((await post('token',{...refreshForm,refresh_token:freshToken.refresh_token})).status,400);
       }
       // Exhausted legacy MCP transport counters must not block requests.
-      await db.doc(`integration_limits/${digest(`mcp-ip:127.0.0.1:${Math.floor(Date.now()/60000)}`)}`).set({count:10000});
-      await db.doc(`integration_limits/${digest(`ip:127.0.0.1:${Math.floor(Date.now()/60000)}`)}`).set({count:10000});
+      const minute = Math.floor(Date.now() / 60000);
+      for (const bucket of [minute, minute + 1]) {
+        for (const prefix of ['mcp-ip', 'ip']) {
+          await db.doc(`integration_limits/${digest(`${prefix}:127.0.0.1:${bucket}`)}`).set({count:10000});
+        }
+      }
       for (let i=0;i<65;i++) {
         const response = await fetch(`${address}/api/integrations/mcp`,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream',Authorization:`Bearer ${token.access_token}`},body:JSON.stringify({jsonrpc:'2.0',id:i+3,method:'tools/list'})});
         assert.equal(response.status,200); await response.text();

@@ -1,18 +1,24 @@
 # English vocabulary
 
-The app and MCP use the same English entry. An entry has four fields.
+The app and MCP use the same English entry. Each word or phrase has one Group A
+home, optional Group B memberships and an ordered list of senses.
 
-| Field | Create | Edit |
-| --- | --- | --- |
-| `word` | Required English word or phrase. Case, punctuation and surrounding whitespace are preserved. | Supply a nonblank replacement or omit the field. |
-| `definition` | Supply plain text in any language, or leave blank to generate meanings in English (`en`), Korean (`ko`) and Japanese (`ja`). | Supply plain text, including an empty string, or a complete nonblank `{en, ko, ja}` object. |
-| `exampleSentences` | Supply ordered English sentences or leave blank for generation. Blank rows are dropped. Repeats and all other supplied text are preserved. | Supply the replacement list, including an empty list, or omit the field. |
-| `groups` | Select at least one existing English word group. One A home is required. A B-only selection receives the latest A home plus each selected B group. | Supply the whole desired selection or omit the field. |
+| Field | Behavior |
+| --- | --- |
+| `word` | Required on create. Case, punctuation and surrounding whitespace are preserved. |
+| `senses` | Up to 10 senses. Each `definition` is plain text or a translation object with one or more nonblank `en`, `ko` or `ja` values. Each `exampleSentences` list holds up to 10 ordered English sentences. Blank rows are dropped and repetitions are kept. |
+| `unassignedExampleSentences` | Examples from old entries whose senses are unknown. To assign an example, move it into a sense and replace both lists in one patch. |
+| `groups` | Select at least one existing English group on create. A B-only selection receives the latest A home plus the selected B groups. Supply the whole selection when editing memberships. |
 
-When the first A group is missing, create one in the app and select it. Creation
-generates only the missing content. It uses supplied context to choose the sense
-and stores no entry if generation fails. Editing never triggers generation.
-Duplicate creation returns the existing ID without modifying its entry.
+Creating with no definition generates one inferred sense in English, Korean
+and Japanese, using supplied examples as context. When several senses are
+supplied, each needs its own definition. The server generates only missing
+examples for each sense. A generation failure saves no entry. Duplicate
+creation returns the existing ID and preserves its content and groups.
+
+Editing replaces the `senses` or unassigned list when supplied and preserves
+omitted fields. An empty example list clears that sense's examples. Editing
+never triggers generation.
 
 ## API
 
@@ -33,26 +39,33 @@ creation route. Changes to English word membership use the entry patch. Legacy
 English word and grammar mutation routes return `ENGLISH_CLIENT_UPGRADE` where
 their payload cannot represent the new operation.
 
-Firestore records keep `language: "english"`, `term`, and the authoritative
-`englishDefinition`. The trimmed lookup key lives in `word_index`. Owned example
-IDs retain order and may repeat. The library joins example text from
-`example_sentences` and group membership from `word_groups.wordIds`.
-Item changes, index updates, example ownership, memberships, word counts and
-mutation receipts commit together. MCP receipt and worker semantics are described
-in [the integration guide](chatgpt-integration.md#english-vocabulary).
+Search and get return `senses` and `unassignedExampleSentences` alongside
+the flat compatibility fields `definition` and `exampleSentences`.
+Older clients can continue to create and edit single-sense entries with flat
+fields. A flat content patch to an entry with multiple senses, or a sense
+and unassigned examples, returns `409 ENGLISH_CLIENT_UPGRADE`. Send either
+paired or flat content fields in a write. The version and operation ID have
+the same meaning for both shapes.
+
+Firestore stores `englishSenses` with ordered example IDs per sense and
+`englishUnassignedExampleIds` for unpaired examples. The word-level
+`exampleIds` holds every owned example ID for cleanup and reference checks.
+Word, index, examples, group memberships, counts and mutation receipts are
+updated transactionally. Existing single-definition entries read as one
+sense. When a legacy entry has several definitions, its existing examples
+stay unassigned. This projection needs no bulk rewrite. See the
+[integration guide](chatgpt-integration.md#english-vocabulary) for MCP examples.
 
 ## Vocabulary quiz
 
 Open **English → Vocabulary quiz** to practice the saved English words and
-phrases. Reveal each answer to see its definitions and examples, then mark it
+phrases. Reveal each answer to see its definitions with their paired examples, then mark it
 Correct or Wrong. The quiz uses the shared word-quiz session and review flow.
 Reopening `/english/quiz` resumes an unfinished quiz or review.
 
 The app and quiz use `config/english_vocabulary.ready` as their availability
-gate. English activation can preserve the existing collection. The library
-displays legacy translations as plain text, and the quiz reads the original
-multilingual definitions. Saving an unrelated field preserves those definitions
-until the definition is explicitly edited.
+gate. English activation can preserve the existing collection. The library and quiz preserve existing translations and display unassigned
+examples separately. Saving an unrelated field preserves the sense data.
 
 ## Optional legacy-data reset and rollback
 
