@@ -50,21 +50,37 @@ function Failure({ error, retry }: { error: unknown; retry?: () => void }) {
 
 function Definition({ value }: { value: EnglishDefinition }) {
   const { t } = useI18n();
-  if (typeof value === "string") return <p className="whitespace-pre-wrap break-words">{value || "—"}</p>;
-  return <dl className="space-y-2">{languages.map(([code, label]) => <div key={code}>
-    <dt className="text-sm text-gray-400">{t(label)}</dt>
-    <dd className="whitespace-pre-wrap break-words">{value[code]}</dd>
-  </div>)}</dl>;
+  if (typeof value === "string") {
+    return value.trim()
+      ? <p className="px-4 py-4 text-lg/8 whitespace-pre-wrap [overflow-wrap:anywhere] sm:px-6">{value}</p>
+      : <p className="px-4 py-4 text-sm text-gray-400 sm:px-6">{t("englishNoDefinition")}</p>;
+  }
+  return <dl className="grid sm:grid-cols-2">
+    {languages.map(([code, label]) => <div key={code} className={`min-w-0 px-4 py-4 sm:px-6 ${
+      code === "en" ? "sm:col-span-2" : "border-t border-teal-200/15 bg-gray-950/30"
+    } ${code === "ja" ? "sm:border-l" : ""}`}>
+      <dt className="text-sm font-medium text-teal-200/85">{t(label)}</dt>
+      <dd lang={code} className={`mt-1 whitespace-pre-wrap [overflow-wrap:anywhere] ${
+        code === "en" ? "text-lg/8" : "text-base/7 text-gray-200"
+      }`}>{value[code]}</dd>
+    </div>)}
+  </dl>;
 }
 
 function EntryFields({ entry, groups }: { entry: EnglishEntry; groups: EnglishGroup[] }) {
   const { t } = useI18n();
   return <div className="space-y-5">
-    <section><h2 className="mb-2 font-semibold">{t("definition")}</h2><Definition value={entry.definition} /></section>
-    <section><h2 className="mb-2 font-semibold">{t("englishExamples")}</h2>
-      {entry.exampleSentences.length ? <ol className="list-decimal space-y-1 pl-5">
-        {entry.exampleSentences.map((sentence, index) => <li className="whitespace-pre-wrap break-words" key={index}>{sentence}</li>)}
-      </ol> : "—"}
+    <section className="overflow-hidden rounded-2xl border border-teal-200/20 bg-gradient-to-br from-teal-950/60 to-gray-900">
+      <h2 className="border-b border-teal-200/15 px-4 py-3 text-sm font-semibold text-teal-200 sm:px-6">{t("definition")}</h2>
+      <Definition value={entry.definition} />
+    </section>
+    <section className="overflow-hidden rounded-2xl border border-amber-200/20 bg-gray-950/55">
+      <h2 className="border-b border-amber-200/15 bg-amber-200/5 px-4 py-3 text-sm font-semibold text-amber-200 sm:px-6">{t("englishExamples")}</h2>
+      {entry.exampleSentences.length ? <ol lang="en" className="list-decimal divide-y divide-amber-200/10 pr-4 pl-10 sm:pr-6 sm:pl-12">
+        {entry.exampleSentences.map((sentence, index) => <li key={index}
+          className="py-4 pl-1 font-serif text-lg/7 whitespace-pre-wrap [overflow-wrap:anywhere] marker:font-sans marker:text-sm marker:font-medium marker:text-amber-300"
+        >{sentence}</li>)}
+      </ol> : <p className="px-4 py-4 text-sm text-gray-400 sm:px-6">{t("englishNoExamples")}</p>}
     </section>
     <section><h2 className="mb-2 font-semibold">{t("groups")}</h2>
       <ul className="flex flex-wrap gap-2">{entry.groups.map(id => {
@@ -150,7 +166,7 @@ function EntryView({ record, groups, edit, back }: { record: EnglishRecord; grou
   }
   if (edit) return <Editor record={record} initialGroups={groups} back={back} />;
   return <>
-    <h1 className="whitespace-pre-wrap break-words text-2xl font-bold">{current.entry.word}</h1>
+    <h1 lang="en" className="text-3xl font-bold tracking-tight whitespace-pre-wrap [overflow-wrap:anywhere] sm:text-4xl">{current.entry.word}</h1>
     <EntryFields entry={current.entry} groups={groups} />
     {error !== undefined && <Failure error={error} />}
     <div className="flex gap-2">
