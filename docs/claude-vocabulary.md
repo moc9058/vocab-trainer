@@ -7,8 +7,9 @@ vocabulary and group permissions.
 
 ## Claude chat
 
-Open **Customize → Connectors**, add a custom connector named **Vocab Trainer**,
-and paste this endpoint:
+Open **Plugins → Connectors → Add → Add custom connector** in Claude Desktop,
+or open the Connectors page in Claude chat. Name it **Vocab Trainer** and paste
+this endpoint:
 
 ```text
 https://vocab-trainer-frontend-olncevthqa-an.a.run.app/api/integrations/mcp
@@ -57,16 +58,21 @@ from Claude grants. Access tokens last one hour and refresh tokens rotate.
 The hosted connector can omit the resource parameter because the issuer binds
 its grant to the single canonical resource.
 
-| Surface | Verification |
+| Surface | Verification on 2026-12-10 |
 | --- | --- |
+| Claude chat in Claude Desktop 18.57950.2 | Automatic registration used the hosted callback. Authorization requested every advertised scope, including `offline_access`, plus the canonical `resource`. The live grant contained the nine scopes shown above. Claude discovered 18 tools and completed Chinese create, search, read, update and delete. The former group and global search no longer contained the fixture. A read-only call succeeded after forced access-token expiry, and Firestore showed refresh rotation. The test connection was revoked. |
 | Claude Code 2.1.221 | A disposable local OAuth connection requested the complete advertised scope list, including `offline_access`. The initial exchange and refresh each supplied `resource` and omitted `scope`. The exchange supplied the registered localhost URI and PKCE verifier. |
-| Claude chat | Hosted OAuth parameters, actual granted scopes and a vocabulary CRUD round trip are pending account-level verification. |
+| Claude Code 2.1.341 | A fresh session loaded the plugin and skill, requested the full advertised scope list and signed in with a dynamic localhost port. The live grant contained the nine scopes shown above. Chinese create, search, read, update and deletion succeeded using the plugin's MCP tools, with tool approvals. Firestore confirmed the update, removal from the former group and refresh-token rotation after forced access-token expiry. The test connection was revoked. |
 
 The [integration emulator suite](chatgpt-integration.md#verification) exercises
 the server-side consent, token exchange, expiry, refresh and revocation on both
-callback types. In each real client, create a disposable English and Chinese
-entry in explicitly chosen groups, poll to completion, search and read back
-their IDs, edit one field per entry, and delete each entry. After each write,
+callback types. English CRUD passed in the emulator. Hosted English calls
+returned `ENGLISH_UNAVAILABLE` because the production English vocabulary cutover
+had not run. Follow the [English vocabulary cutover procedure](english-vocabulary.md#cutover-and-rollback)
+before running the live English acceptance test.
+
+In each real client, create a disposable entry in an explicitly chosen group,
+poll to completion, search and read it back by ID, edit one field, and delete it. After each write,
 compare its content and memberships with the Vocab Trainer app. After deletion,
 check search and group views. Verify that closing consent or withholding delete
 permission leaves fixtures intact. Record the observed client version, granted
