@@ -1,0 +1,6 @@
+{
+  "name": "vocab-trainer",
+  "version": "1.0.0",
+  "description": "Manage English and Chinese vocabulary in your Vocab Trainer library.",
+  "author": { "name": "Vocab Trainer" }
+}

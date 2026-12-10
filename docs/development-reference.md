@@ -812,6 +812,14 @@ Emulator regression: from `backend`, run
 `FIRESTORE_EMULATOR_HOST=127.0.0.1:8188 node --experimental-test-module-mocks --import tsx --test scripts/tests/emulator/word-registration-groups.test.ts`.
 See [the external contract](api/chinese-registration.md) for request examples.
 
+## Claude vocabulary MCP integration
+
+Claude chat and Claude Code use the same OAuth issuer, MCP endpoint and durable
+operations as ChatGPT. The issuer identifies the client by its validated redirect
+URI. Claude connections exclude Chinese grammar scopes and tools. See the
+[setup and verification guide](claude-vocabulary.md) for the approved callbacks,
+refresh behavior and client acceptance procedure.
+
 ## ChatGPT MCP integration (2026-11-02)
 
 Bulk-request fix (2026-11-03): membership-only transactions bypass content/example

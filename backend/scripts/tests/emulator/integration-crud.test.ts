@@ -194,7 +194,7 @@ test('OAuth PKCE and full word/grammar CRUD preserve membership, translations an
       const consentQuery = new URLSearchParams({client_id:client.client_id,redirect_uri:client.redirect_uris[0] as string,response_type:'code',resource:oauth.resource,scope:'vocab.read',state:'http-state',code_challenge:digest(verifier),code_challenge_method:'S256'});
       const consentPage = await fetch(`${address}/api/integrations/oauth/authorize?${consentQuery}`,{headers:{Cookie:cookieValue}});
       assert.equal(consentPage.headers.get('referrer-policy'),'same-origin');
-      assert.ok(consentPage.headers.get('content-security-policy')?.includes("form-action 'self' https://chatgpt.com https://chat.openai.com;"));
+      assert.ok(consentPage.headers.get('content-security-policy')?.includes("form-action 'self' https://chatgpt.com;"));
       const html = await consentPage.text();
       assert.equal(consentPage.status,200,html);
       assert.ok(html.includes('name="id"'),html);
@@ -235,6 +235,77 @@ test('OAuth PKCE and full word/grammar CRUD preserve membership, translations an
       const doneEnglish = (await invoke('get_operation',{ operationId:englishOperation })).structuredContent;
       assert.equal(doneEnglish.status,'succeeded',JSON.stringify(doneEnglish.error));
       assert.deepEqual((await invoke('get_english_word',{ itemId:doneEnglish.result.id })).structuredContent.entry,englishEntry);
+      const claudeCallbacks = ['https://claude.ai/api/mcp/auth_callback', 'http://localhost:57324/callback'];
+      for (const unapproved of [
+        'https://claude.ai/api/mcp/auth_callback?extra=1', 'https://claude.ai/elsewhere',
+        'http://127.0.0.1:57324/callback', 'http://localhost:57324/elsewhere',
+        'http://localhost:65536/callback', 'http://localhost.attacker.test:57324/callback', 'invalid',
+      ]) await assert.rejects(oauth.register({ redirect_uris:[unapproved] }), { code:'INVALID_CLIENT' });
+      await assert.rejects(oauth.register({ redirect_uris:claudeCallbacks }), { code:'INVALID_CLIENT' });
+      const advertisedScopes = oauth.metadata().scopes_supported;
+      assert.ok(advertisedScopes.includes('offline_access'));
+      for (const [index, callback] of claudeCallbacks.entries()) {
+        const headers = { Cookie:cookieValue };
+        const registered = await oauth.register({ redirect_uris:[callback], token_endpoint_auth_method:'none' });
+        const query = new URLSearchParams(consentQuery);
+        query.set('client_id',registered.client_id);
+        query.set('redirect_uri',callback);
+        query.set('scope',advertisedScopes.filter(scope => !scope.endsWith('.delete') || scope === 'grammar.delete').join(' '));
+        if (index === 0) query.delete('resource');
+        const authorize = () => fetch(`${address}/api/integrations/oauth/authorize?${query}`,{headers});
+        const consentResponse = await authorize();
+        const consentHtml = await consentResponse.text();
+        assert.equal(consentResponse.status,200,consentHtml);
+        assert.match(consentHtml,index === 0 ? /Allow Claude to access/ : /Allow Claude Code to access/);
+        assert.ok(consentResponse.headers.get('content-security-policy')?.includes(`form-action 'self' ${new URL(callback).origin};`));
+        assert.match(consentHtml,/<li>offline_access<\/li>/);
+        assert.doesNotMatch(consentHtml,/grammar\.|<li>vocab.delete/);
+        const beforeDecline = (await db.collection('integration_connections').get()).size;
+        const unapprovedQuery = new URLSearchParams(query);
+        unapprovedQuery.set('redirect_uri',index === 0 ? callback + '?extra=1' : callback.replace('57324','57325'));
+        const invalid = await fetch(`${address}/api/integrations/oauth/authorize?${unapprovedQuery}`,{headers});
+        assert.equal(invalid.status,400);
+        assert.ok(invalid.headers.get('content-security-policy')?.includes("form-action 'self';"));
+        // Closing the consent tab leaves it unapproved.
+        assert.equal((await db.collection('integration_connections').get()).size,beforeDecline);
+        const approveResponse = await fetch(`${address}/api/integrations/oauth/approve`,{method:'POST',
+          headers:{ ...headers,Origin:oauth.origin,'Content-Type':'application/x-www-form-urlencoded' },
+          body:new URLSearchParams({id:consentHtml.match(/name="id" value="([^"]+)"/)![1],csrf:consentHtml.match(/name="csrf" value="([^"]+)"/)![1]}),
+          redirect:'manual'});
+        assert.equal(approveResponse.status,302);
+        const location = new URL(approveResponse.headers.get('location')!);
+        assert.equal(location.origin + location.pathname,callback);
+        assert.equal(location.searchParams.get('state'),'http-state');
+        const tokenForm = { grant_type:'authorization_code',client_id:registered.client_id,code:location.searchParams.get('code')!,
+          redirect_uri:callback,code_verifier:verifier,...(index === 0 ? {} : { resource:oauth.resource }) };
+        const post = (route: string, parameters: Record<string,string>) => fetch(`${address}/api/integrations/oauth/${route}`,{method:'POST',
+          headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(parameters)});
+        assert.equal((await post('token',{...tokenForm,redirect_uri:unapprovedQuery.get('redirect_uri')!})).status,400);
+        assert.equal((await post('token',{...tokenForm,resource:'https://elsewhere.test/mcp'})).status,400);
+        const tokenResponse = await post('token',tokenForm);
+        assert.equal(tokenResponse.status,200);
+        const claudeToken = await tokenResponse.json() as typeof token;
+        const claudePrincipal = await oauth.authenticate(`Bearer ${claudeToken.access_token}`);
+        assert.deepEqual(claudePrincipal.scopes,[ 'vocab.read','vocab.write','groups.read','groups.write','english.read','english.write','offline_access' ]);
+        await assert.rejects(service.execute('list_groups',{kind:'grammar'},claudePrincipal),{code:'FORBIDDEN'});
+        const currentEnglish = await service.execute('get_english_word',{itemId:doneEnglish.result.id},claudePrincipal);
+        await assert.rejects(service.execute('delete_english_word',{itemId:doneEnglish.result.id,expectedVersion:currentEnglish.version,operationId:randomUUID()},claudePrincipal),{code:'FORBIDDEN'});
+        assert.deepEqual((await service.execute('get_english_word',{itemId:doneEnglish.result.id},claudePrincipal)).entry,englishEntry);
+        await db.doc(`integration_oauth_access/${digest(claudeToken.access_token)}`).update({expiresAt:Date.now()-1000});
+        await assert.rejects(oauth.authenticate(`Bearer ${claudeToken.access_token}`),{code:'UNAUTHENTICATED'});
+        const refreshForm = { grant_type:'refresh_token',client_id:registered.client_id,refresh_token:claudeToken.refresh_token,
+          ...(index === 0 ? {} : { resource:oauth.resource }) };
+        assert.equal((await post('token',{...refreshForm,resource:'https://elsewhere.test/mcp'})).status,400);
+        assert.equal((await post('token',{...refreshForm,scope:'vocab.read vocab.delete'})).status,400);
+        const refreshedResponse = await post('token',index === 0 ? {...refreshForm,scope:'vocab.read'} : refreshForm);
+        assert.equal(refreshedResponse.status,200);
+        const freshToken = await refreshedResponse.json() as typeof token;
+        assert.deepEqual((await oauth.authenticate(`Bearer ${freshToken.access_token}`)).scopes,
+          index === 0 ? ['vocab.read'] : claudePrincipal.scopes);
+        assert.equal((await post('revoke',{token:freshToken.refresh_token})).status,200);
+        await assert.rejects(oauth.authenticate(`Bearer ${freshToken.access_token}`),{code:'FORBIDDEN'});
+        assert.equal((await post('token',{...refreshForm,refresh_token:freshToken.refresh_token})).status,400);
+      }
       // Exhausted legacy MCP transport counters must not block requests.
       await db.doc(`integration_limits/${digest(`mcp-ip:127.0.0.1:${Math.floor(Date.now()/60000)}`)}`).set({count:10000});
       await db.doc(`integration_limits/${digest(`ip:127.0.0.1:${Math.floor(Date.now()/60000)}`)}`).set({count:10000});

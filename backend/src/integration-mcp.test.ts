@@ -37,3 +37,28 @@ test('MCP negotiates schemas, enforces authorization per call and hides internal
     assert.equal((await client.callTool({ name: 'get_word', arguments: { itemId: 'zh-001' } })).isError, true);
   } finally { await client.close(); await server.close(); }
 });
+
+test('Claude vocabulary discovery includes both libraries and leaves grammar out', async () => {
+  const scopes = ['vocab.read','vocab.write','english.read','english.write','groups.read','groups.write'];
+  const server = createIntegrationMcp({ id: 'owner', connectionId: 'conn', scopes, vocabularyOnly: true }, {
+    authorize: async (_principal, required) => required.every(scope => scopes.includes(scope)),
+    execute: async () => ({ ok: true }),
+  });
+  const client = new Client({ name: 'claude-vocabulary-test', version: '1.0.0' });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await server.connect(a);
+  await client.connect(b);
+  try {
+    const names = (await client.listTools()).tools.map(tool => tool.name);
+    assert.ok(names.includes('create_word') && names.includes('create_english_word'));
+    assert.ok(names.includes('get_operation'));
+    assert.ok(names.every(name => !name.endsWith('_grammar')));
+    assert.match(client.getInstructions() ?? '', /succeeded/);
+    for (const name of ['delete_word', 'delete_english_word']) {
+      const result = await client.callTool({ name, arguments: {
+        itemId: 'fixture', operationId: 'f6c2e6bc-3189-42e1-93e9-93aefda6c915', expectedVersion: 'a'.repeat(64),
+      } });
+      assert.deepEqual(result.structuredContent, { error: { code: 'FORBIDDEN' } });
+    }
+  } finally { await client.close(); await server.close(); }
+});

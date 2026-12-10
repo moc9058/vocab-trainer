@@ -43,10 +43,11 @@ export class LibraryIntegrationService implements IntegrationDispatcher {
   }
   async execute(name: ToolName, raw: unknown, principal: IntegrationPrincipal): Promise<Record<string,unknown>> {
     const input = parseToolInput(name,raw) as Data;
+    if (principal.vocabularyOnly && name === 'list_groups' && input.kind === 'grammar') throw new DomainError('FORBIDDEN');
     if (!await this.authorize(principal,operationScopes(name,input))) throw new DomainError('FORBIDDEN');
     let result: Record<string,unknown>;
     if (name === 'get_connection_profile') result = { library: 'Vocab Trainer shared library', language: 'chinese', connectionId: principal.connectionId, libraries: [
-      { language: 'chinese', kinds: ['word', 'grammar'] }, { language: 'english', kinds: ['word'] },
+      { language: 'chinese', kinds: principal.vocabularyOnly ? ['word'] : ['word', 'grammar'] }, { language: 'english', kinds: ['word'] },
     ] };
     else if (name === 'get_english_word') result = { ...await getEnglishWord(this.db, input.itemId) };
     else if (name === 'list_english_word_groups') {

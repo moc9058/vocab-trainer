@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "vocab-trainer": {
+      "type": "http",
+      "url": "https://vocab-trainer-frontend-olncevthqa-an.a.run.app/api/integrations/mcp"
+    }
+  }
+}

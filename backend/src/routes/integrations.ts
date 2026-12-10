@@ -3,7 +3,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { db } from '../firestore.js';
 import { getAuthConfig, isEmailAllowed } from '../auth-config.js';
 import { cookieUser } from '../extension-auth.js';
-import { LibraryOAuth, oauthScopes, digest } from '../integrations/oauth.js';
+import { LibraryOAuth, supportedOAuthScopes, digest } from '../integrations/oauth.js';
 import { LibraryIntegrationService } from '../integrations/service.js';
 import { createIntegrationMcp } from '../integrations/mcp.js';
 import { DomainError } from '../integrations/domain.js';
@@ -24,7 +24,7 @@ export const integrationRoutes: FastifyPluginAsync = async app => {
     for (const [key,value] of values) { if (key in result) return done(new Error('Duplicate form parameter')); result[key] = value; }
     done(null,result);
   });
-  const metadata = { resource: oauth.resource, authorization_servers: [origin], scopes_supported: oauthScopes };
+  const metadata = { resource: oauth.resource, authorization_servers: [origin], scopes_supported: supportedOAuthScopes };
   for (const path of ['/.well-known/oauth-protected-resource','/.well-known/oauth-protected-resource/api/integrations/mcp']) app.get(path,async (_req,reply) => enabled ? metadata : reply.code(503).send({ error:'Integration unavailable' }));
   app.get('/.well-known/oauth-authorization-server',async (_req,reply) => enabled ? oauth.metadata() : reply.code(503).send({ error:'Integration unavailable' }));
   app.register(async api => {
@@ -51,16 +51,20 @@ export const integrationRoutes: FastifyPluginAsync = async app => {
       return reply.code(201).send(await oauth.register(req.body));
     });
     api.get<{ Querystring: Record<string,unknown> }>('/oauth/authorize',async (req,reply) => {
-      reply.header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://chatgpt.com https://chat.openai.com; frame-ancestors 'none'; base-uri 'none'");
+      const setFormPolicy = (redirectOrigin = '') => reply.header('Content-Security-Policy',
+        `default-src 'none'; style-src 'unsafe-inline'; form-action 'self'${redirectOrigin ? ' ' + redirectOrigin : ''}; frame-ancestors 'none'; base-uri 'none'`);
+      setFormPolicy();
       // Safari can send Origin: null on form POSTs under no-referrer.
       // Preserve same-origin form provenance while hiding OAuth query data
       // from cross-origin navigation; approve still requires the exact origin.
       reply.header('Referrer-Policy','same-origin');
       const user = cookieUser(req);
-      const page = (body: string) => reply.type('text/html; charset=utf-8').send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Vocab Trainer connection</title><body style="font:18px system-ui;max-width:42rem;margin:3rem auto;padding:1rem"><h1>Vocab Trainer ↔ ChatGPT</h1>${body}</body></html>`);
+      const page = (body: string) => reply.type('text/html; charset=utf-8').send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Vocab Trainer connection</title><body style="font:18px system-ui;max-width:42rem;margin:3rem auto;padding:1rem"><h1>Vocab Trainer connection</h1>${body}</body></html>`);
       if (!user) return page(`<p>Sign in / ログイン / 로그인</p><p><a href="/api/auth/login" target="_blank" rel="noopener">Google login</a></p><p>After signing in, return here and reload.<br>로그인 후 이 화면으로 돌아와 새로고침하세요。<br>ログイン後、この画面を再読み込みしてください。</p><a href="${escape(req.url)}">Reload / 再読み込み / 새로고침</a>`);
       const consent = await oauth.authorization(req.query,user.email);
-      return page(`<p>${escape(user.email)}</p><p>Allow ChatGPT to access English vocabulary and Chinese vocabulary and grammar under the permissions below?<br>아래 권한으로 영어 단어와 중국어 단어·문법에 접근하도록 허용하시겠습니까?<br>以下の権限で英語の単語と中国語の単語・文法へのアクセスを許可しますか？</p><p>${consent.scopes.map(escape).join(', ')}</p><form method="post" action="/api/integrations/oauth/approve"><input type="hidden" name="id" value="${consent.id}"><input type="hidden" name="csrf" value="${consent.csrf}"><button>Allow / 許可 / 허용</button></form><p>To cancel, close this page. / 취소하려면 창을 닫으세요。 / キャンセルはこの画面を閉じてください。</p>`);
+      setFormPolicy(consent.redirectOrigin);
+      const destination = escape(consent.destination);
+      return page(`<p>${escape(user.email)}</p><p>Allow ${destination} to access Vocab Trainer with the permissions below?<br>아래 권한으로 ${destination}의 Vocab Trainer 접근을 허용하시겠습니까?<br>以下の権限で ${destination} に Vocab Trainer へのアクセスを許可しますか？</p><ul>${consent.scopes.map(scope => `<li>${escape(scope)}</li>`).join('')}</ul><form method="post" action="/api/integrations/oauth/approve"><input type="hidden" name="id" value="${consent.id}"><input type="hidden" name="csrf" value="${consent.csrf}"><button>Allow / 許可 / 허용</button></form><p>To cancel, close this page. / 취소하려면 창을 닫으세요。 / キャンセルはこの画面を閉じてください。</p>`);
     });
     api.post<{ Body: {id:string;csrf:string} }>('/oauth/approve',async (req,reply) => {
       const user = cookieUser(req);
