@@ -36,8 +36,9 @@ export async function prepareMutation(op: IntegrationOperation, db: Firestore, l
       throw error;
     }
     if (prepared.merged.definitions.some(d => ['ko','ja','en'].some(code => !d.text?.[code]?.trim()))) throw new DomainError('ENRICHMENT_FAILED',true);
+    const examples = prepared.assignments ? prepared.examplesWithSegments : prepared.examplesWithSegments.slice(0, 10);
     return clean({ data: { ...prepared.merged, examples: undefined, ...(prepared.hanjaReadings ? { hanjaReadings: prepared.hanjaReadings } : {}) },
-      examples: await prepareExamples(prepared.examplesWithSegments.slice(0, 10)), assignments: prepared.assignments });
+      examples: await prepareExamples(examples), assignments: prepared.assignments });
   }
   if (op.action === 'create_grammar') {
     const { examples, ...body } = input.grammar;

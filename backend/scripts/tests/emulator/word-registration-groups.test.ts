@@ -14,6 +14,7 @@ let missingLanguage: "ko" | "ja" | undefined;
 let definitionInput: unknown;
 let duringGeneration: (() => Promise<void>) | undefined;
 let invalidAssignment = false;
+let missingExample = false;
 mock.module("../../../src/llm.js", { namedExports: {
   ...actualLLM,
   callLLM: async ({ route, user }: { route: string; user: string }) => {
@@ -21,6 +22,17 @@ mock.module("../../../src/llm.js", { namedExports: {
     const input = route === "vocab/smart-add" ? JSON.parse(user) : {};
     if (route === "vocab/smart-add") definitionInput = input.definitions;
     await duringGeneration?.();
+    if (input.term === "花") return JSON.stringify({
+      definitions: [
+        { text: { en: "flower", ja: "花", ko: "꽃" } },
+        { text: { en: "to spend", ja: "費やす", ko: "쓰다" } },
+      ],
+      examples: [
+        { ...input.examples[0], definitionIndex: 0 },
+        ...(!missingExample ? [{ sentence: "他花了五块钱。", translation: { en: "He spent five yuan." },
+          inputExampleIndex: null, definitionIndex: 1 }] : []),
+      ], topics: ["Education"], notes: "",
+    });
     if (input.examples?.length) {
       const examples = input.examples.map(({ inputExampleIndex, sentence }: { inputExampleIndex: number; sentence: string }) => ({
         inputExampleIndex, sentence, definitionIndex: inputExampleIndex === 1 ? 1 : 0,
@@ -98,6 +110,18 @@ test("registration chooses a required A home and atomically attaches requested B
     assert.equal(invalidContext.statusCode, 502, invalidContext.body);
     assert.equal(await storage.lookupWordByTerm("chinese", "invalid-context"), null);
     invalidAssignment = false;
+    const flower = { examples: [{ sentence: "她买了一束花。", translation: "She bought a bouquet." }] };
+    missingExample = true;
+    assert.equal((await create("花", flower)).statusCode, 502);
+    assert.equal(await storage.lookupWordByTerm("chinese", "花"), null);
+    missingExample = false;
+    const completed = await create("花", flower);
+    assert.equal(completed.statusCode, 201, completed.body);
+    const saved = (await app.inject({ url: `/api/vocab/chinese/${completed.json().id}` })).json();
+    assert.deepEqual(saved.examples.map((example: { sentence: string }) => example.sentence),
+      [flower.examples[0].sentence, "他花了五块钱。"]);
+    assert.deepEqual(saved.definitions.map((meaning: { exampleIds: string[] }) => meaning.exampleIds),
+      [[saved.examples[0].id], [saved.examples[1].id]]);
     const explicit = await create("explicit", { groupIds: ["old-a", "b1"], groupBIds: ["b1", "b2"] });
     assert.equal(explicit.statusCode, 201, explicit.body);
     const id = explicit.json().id;

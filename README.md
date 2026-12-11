@@ -67,8 +67,10 @@ runs during deployment.
 
 When adding a word, enter any example sentences in one list. The app uses the
 sentences to infer distinct meanings, then shows each original example with its
-meaning. Definitions are optional. Examples with unclear usage are kept without
-a meaning assignment. English vocabulary also offers manual entry by definition.
+meaning. It also adds other common meanings and writes an example for each
+meaning the supplied sentences do not illustrate. Definitions are optional.
+Examples with unclear usage are kept without a meaning assignment. English
+vocabulary also offers manual entry by definition.
 
 ## Simplified word records
 

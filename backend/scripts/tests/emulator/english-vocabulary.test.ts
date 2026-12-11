@@ -25,12 +25,20 @@ mock.module("../../../src/llm.js", { namedExports: {
     if (keys.includes("senses")) {
       if (input.word === "bank") return JSON.stringify({
         senses: [
-          { definition: { en: "Financial institution.", ko: "은행.", ja: "銀行。" }, exampleIndices: [2, 0] },
-          { definition: { en: "Land beside a river.", ko: "강둑.", ja: "川岸。" }, exampleIndices: [1] },
+          { definition: { en: "Financial institution.", ko: "은행.", ja: "銀行。" }, exampleIndices: [2, 0], generatedExample: null },
+          { definition: { en: "Land beside a river.", ko: "강둑.", ja: "川岸。" }, exampleIndices: [1], generatedExample: null },
         ],
         unassignedExampleIndices: [badAssignment ? 1 : 3],
       });
-      return JSON.stringify({ senses: [{ definition, exampleIndices: input.examples.map(({ index }: { index: number }) => index) }],
+      if (input.word === "light") return JSON.stringify({
+        senses: [
+          { definition: { en: "Visible illumination.", ko: "빛.", ja: "光。" }, exampleIndices: [0], generatedExample: null },
+          { definition: { en: "Of little weight.", ko: "가벼운.", ja: "軽い。" }, exampleIndices: [],
+            generatedExample: badAssignment ? null : "The suitcase is surprisingly light." },
+        ], unassignedExampleIndices: [],
+      });
+      return JSON.stringify({ senses: [{ definition, exampleIndices: input.examples.map(({ index }: { index: number }) => index),
+        generatedExample: null }],
         unassignedExampleIndices: [] });
     }
     return JSON.stringify(Object.fromEntries(keys.map(key => [key, key === "definition" ? badDefinition ?? definition : input.word === "table" ? generatedPaired : generated])));
@@ -149,6 +157,19 @@ test("REST and MCP worker share English validation, generation, persistence and 
     assert.deepEqual(bankRecord.entry.senses.map((sense: { exampleSentences: string[] }) => sense.exampleSentences),
       [[contextualExamples[0], contextualExamples[2]], [contextualExamples[1]]]);
     assert.deepEqual(bankRecord.entry.unassignedExampleSentences, [contextualExamples[3]]);
+
+    const lightExample = "  Light poured through the window. ";
+    const lightOperation = randomUUID();
+    const addLight = () => app.inject({ method: "POST", url: base, payload: {
+      entry: { word: "light", groups: ["home"], exampleSentences: [lightExample] }, operationId: lightOperation,
+    } });
+    badAssignment = true;
+    assert.equal((await addLight()).json().code, "ENGLISH_GENERATION_FAILED");
+    badAssignment = false;
+    const light = await addLight();
+    assert.equal(light.statusCode, 201, light.body);
+    assert.deepEqual((await byId(light.json().id)).entry.senses.map((sense: { exampleSentences: string[] }) => sense.exampleSentences),
+      [[lightExample], ["The suitcase is surprisingly light."]]);
 
     const repeated = "They tabled the motion.";
     const shared = [repeated, repeated];

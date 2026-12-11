@@ -792,15 +792,19 @@ and generated definition index for each example. The server checks the original
 sentences and assignments before writing, then stores shared example document
 IDs on the corresponding definitions (`definitions[].exampleIds`). An example
 whose usage is unclear stays in the word's examples without a sense link.
+Automatic registration with supplied sentences also generates other common
+senses and an example for each sense the input does not illustrate. The server
+requires at least one assigned sentence for each saved sense in this flow.
 Existing records can omit these links. The server augments the configured
 response schema at runtime, so deploying the application activates the flow.
 
 The English vocabulary creator submits a flat `exampleSentences` array by
 default. Without a supplied definition, the server derives English, Korean and
 Japanese meanings from those sentences. It validates that each input sentence
-belongs to exactly one sense or the unassigned list, then stores the original
-wording in the existing paired-sense format. Clients that send explicit
-`senses` retain manual pairing.
+belongs to exactly one sense or the unassigned list. For every sense with no
+input sentence, it requires a generated example. It stores the original
+wording and generated examples in the existing paired-sense format. Clients
+that send explicit `senses` retain manual pairing.
 
 ## Word registration A/B targets (2026-11-02)
 

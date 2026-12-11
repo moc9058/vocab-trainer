@@ -60,7 +60,8 @@ interface GeneratedExample extends Example {
 
 const exampleAssignmentInstructions = `
 Use the supplied example sentences as evidence for the term's actual meanings and readings.
-Identify every distinct sense illustrated by the supplied sentences before adding any other established senses.
+Identify every distinct sense illustrated by the supplied sentences first, then add the other common, established senses of the term. A single example does not limit the entry to one sense.
+Every output definition must have at least one assigned example. Write a natural example for each definition that no supplied sentence illustrates, using the term in that sense.
 Keep examples of the same sense together through their definitionIndex. Do not create a separate sense for a contextual nuance.
 For every input example, return exactly one example with its original sentence verbatim and its zero-based inputExampleIndex.
 For generated examples, use inputExampleIndex:null. Return definitionIndex as the zero-based index in your output definitions.
@@ -289,6 +290,13 @@ const vocabConfig = await getVocabularyConfig();
           : "",
         notes: body.notes || (llmResult.notes as string) || "",
       };
+
+      if (assigned) {
+        const covered = new Set(assigned.map(row => row.definitionIndex));
+        if (merged.definitions.some((_, index) => !covered.has(index))) {
+          throw new PreparationError(502, "Every generated word meaning needs a matching example. Please retry.");
+        }
+      }
 
       if (isChinese && merged.definitions.some(({ text }) =>
         ["en", "ko", "ja"].some(code => typeof text[code] !== "string" || !text[code].trim()))) {
