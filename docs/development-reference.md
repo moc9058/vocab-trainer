@@ -784,6 +784,24 @@ preservation, stored/read language maps, manual edits, draft promotion and rejec
 of incomplete generation before writes. Browser coverage is in
 `frontend/tests/browser/grammar-korean.pw.ts` for grammar and mixed quizzes.
 
+## Word registration from example sentences
+
+Smart add uses supplied examples to infer contextual senses and readings, even
+when no definitions are supplied. It asks the LLM for the input sentence index
+and generated definition index for each example. The server checks the original
+sentences and assignments before writing, then stores shared example document
+IDs on the corresponding definitions (`definitions[].exampleIds`). An example
+whose usage is unclear stays in the word's examples without a sense link.
+Existing records can omit these links. The server augments the configured
+response schema at runtime, so deploying the application activates the flow.
+
+The English vocabulary creator submits a flat `exampleSentences` array by
+default. Without a supplied definition, the server derives English, Korean and
+Japanese meanings from those sentences. It validates that each input sentence
+belongs to exactly one sense or the unassigned list, then stores the original
+wording in the existing paired-sense format. Clients that send explicit
+`senses` retain manual pairing.
+
 ## Word registration A/B targets (2026-11-02)
 
 `POST /api/vocab/:language/smart-add` accepts optional `groupIds` and `groupBIds`

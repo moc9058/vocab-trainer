@@ -1738,6 +1738,7 @@ function WordCard({
                       : [];
                   return (
                     <li key={i} className="text-base text-gray-300">
+                      <ExampleMeaningLabels exampleId={ex.id} definitions={word.definitions} sourceCode={currentIsoCode} />
                       <span><RubyText text={ex.sentence} segments={ex.segments} /></span>
                       {exEntries.length > 0 && (
                         <div className="ml-2 mt-0.5 space-y-0.5">
@@ -1958,6 +1959,23 @@ function WordCard({
   );
 }
 
+function ExampleMeaningLabels({ exampleId, definitions, sourceCode }: {
+  exampleId?: string; definitions: Word["definitions"]; sourceCode: string;
+}) {
+  const { displayDefEntries } = useSettings();
+  if (!exampleId) return null;
+  const meanings = definitions.flatMap(({ exampleIds, text }, index) => {
+    if (!exampleIds?.includes(exampleId)) return [];
+    const entry = displayDefEntries(text).find(([code]) => code !== sourceCode);
+    return entry ? [{ index, entry }] : [];
+  });
+  if (!meanings.length) return null;
+  return <div className="mb-1 flex flex-wrap gap-1">
+    {meanings.map(({ index, entry: [language, gloss] }) => <span key={index} lang={language}
+      className="rounded-md bg-indigo-400/10 px-2 py-0.5 text-xs text-indigo-200 [overflow-wrap:anywhere]">{gloss}</span>)}
+  </div>;
+}
+
 function WordRow({
   word,
   expanded,
@@ -2152,6 +2170,7 @@ function WordRow({
                         : [];
                     return (
                       <li key={i} className="text-base text-gray-300">
+                        <ExampleMeaningLabels exampleId={ex.id} definitions={word.definitions} sourceCode={currentIsoCode} />
                         <span><RubyText text={ex.sentence} segments={ex.segments} /></span>
                         {exEntries.length > 0 && (
                           <div className="ml-2 mt-0.5 space-y-0.5">

@@ -6,9 +6,10 @@ if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error('An explicit emulator 
 process.env.FIRESTORE_PROJECT = `integration-crud-${Date.now()}`;
 process.env.FIRESTORE_DATABASE_ID = 'vocab-database';
 const llm = await import('../../../src/llm.js');
-mock.module('../../../src/llm.js',{ namedExports:{ ...llm, callLLM:async (input: {route:string}) => input.route.startsWith('grammar/')
+mock.module('../../../src/llm.js',{ namedExports:{ ...llm, callLLM:async (input: {route:string;user:string}) => input.route.startsWith('grammar/')
   ? JSON.stringify({ descriptions:[{ partOfSpeech:'',text:{ ko:'생성 설명',ja:'生成説明' } }] })
-  : JSON.stringify({ transliteration:'hòuhuǐ',definitions:[{text:{ko:'후회하다',ja:'後悔する',en:'regret'}}],examples:[],topics:['Education'],level:'HSK4' }),
+  : JSON.stringify({ transliteration:'hòuhuǐ',definitions:[{text:{ko:'후회하다',ja:'後悔する',en:'regret'}}],
+    examples:(JSON.parse(input.user).examples ?? []).map((ex: Record<string, unknown>) => ({ ...ex, definitionIndex:0 })),topics:['Education'],level:'HSK4' }),
   fillGrammarTransliteration:async () => new Map([[0,'ba+O+V']]), fillSegmentPinyin:async () => new Map() } });
 mock.module('../../../src/hanja.js',{ namedExports:{ generateHanjaReadings:async () => [] } });
 const authModule = await import('../../../src/auth-config.js');
@@ -60,6 +61,7 @@ test('OAuth PKCE and full word/grammar CRUD preserve membership, translations an
     assert.equal(replay.status,'succeeded');
     let word = await service.execute('get_word',{itemId:id},principal) as any;
     assert.equal(word.data.definitions[0].text.ko,'사용자 뜻'); assert.equal(word.groups.length,2);
+    assert.deepEqual(word.data.definitions[0].exampleIds, [word.examples[0].id]);
     await mutation('update_word',{itemId:id,expectedVersion:'stale',patch:{notes:'must fail'}},'failed');
     await mutation('update_word',{itemId:id,expectedVersion:word.version,patch:{definitionTextUpdates:[{index:0,language:'ko',text:'변경된 뜻'}]}});
     word = await service.execute('get_word',{itemId:id},principal) as any;

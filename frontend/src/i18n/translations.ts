@@ -1,5 +1,9 @@
 const translations = {
   en: {
+    wordAddExamples: "Example sentences (optional)",
+    wordAddExamplesHelp: "Add sentences in any order. The app infers the meanings from context and matches each sentence to its meaning.",
+    wordAddOptionalDetails: "Optional word details",
+    englishManualSenses: "Enter and organize definitions manually",
     englishOpenExisting: "Open existing word",
     englishVocabulary: "English vocabulary",
     englishVocabularyQuiz: "Vocabulary quiz",
@@ -869,6 +873,10 @@ const translations = {
     grade: "How did you do?",
   },
   ja: {
+    wordAddExamples: "例文（任意）",
+    wordAddExamplesHelp: "例文はどの順番でも入力できます。文脈から意味を推定し、各例文を対応する意味に割り当てます。",
+    wordAddOptionalDetails: "単語の詳細（任意）",
+    englishManualSenses: "自分で定義を入力して整理する",
     englishOpenExisting: "既存の単語を開く",
     englishVocabulary: "英語の単語帳",
     englishVocabularyQuiz: "単語クイズ",
@@ -1735,6 +1743,10 @@ const translations = {
     grade: "できましたか？",
   },
   ko: {
+    wordAddExamples: "예문 (선택 사항)",
+    wordAddExamplesHelp: "예문을 순서에 상관없이 입력하세요. 문맥에서 뜻을 파악하고 각 예문을 해당 뜻에 연결합니다.",
+    wordAddOptionalDetails: "단어 세부 정보 (선택 사항)",
+    englishManualSenses: "뜻을 직접 입력하고 정리하기",
     englishOpenExisting: "기존 단어 열기",
     englishVocabulary: "영어 단어장",
     englishVocabularyQuiz: "단어 퀴즈",

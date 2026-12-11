@@ -14,6 +14,7 @@ import { useI18n } from "../i18n/context";
  * not just the dropdown. Add flows omit the toggle (term-only).
  */
 interface SearchPreviewInputProps {
+  id?: string;
   value: string;
   onChange: (v: string) => void;
   entries: SearchIndexEntry[];
@@ -37,6 +38,7 @@ const DEFAULT_INPUT_CLASS =
   "w-full rounded-lg border border-gray-600 bg-gray-700 px-3 py-1.5 text-sm text-gray-100 placeholder-gray-400 focus:border-blue-400 focus:outline-none";
 
 export default function SearchPreviewInput({
+  id,
   value,
   onChange,
   entries,
@@ -148,6 +150,7 @@ export default function SearchPreviewInput({
     <div ref={rootRef} className={`relative ${className ?? ""}`}>
       <div className="flex items-center gap-3">
         <input
+          id={id}
           type="text"
           value={value}
           onChange={(e) => {

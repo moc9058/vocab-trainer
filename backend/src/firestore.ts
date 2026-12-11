@@ -1,7 +1,7 @@
 import { readEnglishContent } from "./services/english-vocabulary-content.js";
 import type { EnglishContent } from "./services/english-vocabulary-contract.js";
 import { resolveWordRegistrationGroups, type WordRegistrationGroups } from "./word-registration-groups.js";
-import { normalizeWordDefinitions, normalizeWordRecord, normalizeWordSession } from "./word-format.js";
+import { normalizeWordDefinitions, normalizeWordRecord, normalizeWordSession, retainDefinitionExamples } from "./word-format.js";
 import { ingestionKey } from './import-ingestions.js';
 import { ImportCheckpointError } from './import-parts.js';
 import { normalizeQuizSitting } from "./quiz-sitting.js";
@@ -375,10 +375,14 @@ export async function getWordFilters(language: string): Promise<{
   return data;
 }
 
-export async function getWord(wordId: string): Promise<Word | null> {
+export async function getRawWord(wordId: string, language?: string): Promise<WordRaw | null> {
   const doc = await words.doc(wordId).get();
-  if (!doc.exists) return null;
-  const raw = docToWord(doc);
+  return doc.exists && (!language || doc.data()?.language === language) ? docToWord(doc) : null;
+}
+
+export async function getWord(wordId: string): Promise<Word | null> {
+  const raw = await getRawWord(wordId);
+  if (!raw) return null;
   const [hydrated] = await hydrateWords([raw]);
   return hydrated;
 }
@@ -516,7 +520,12 @@ export async function updateWord(
   const oldData = doc.data()!;
   const isNewFormat = Array.isArray(oldData.exampleIds);
   const data: Record<string, unknown> = { ...updates };
-  if (updates.definitions) data.definitions = normalizeWordDefinitions(updates);
+  if (updates.definitions || opts?.exampleIds) {
+    data.definitions = retainDefinitionExamples(
+      normalizeWordDefinitions(updates.definitions ? updates : oldData),
+      opts?.exampleIds ?? oldData.exampleIds ?? [],
+    );
+  }
   delete data.partOfSpeech;
   delete data.flag;
   delete data.flaggedOnly;
@@ -700,7 +709,7 @@ function docToWord(doc: FirebaseFirestore.DocumentSnapshot): WordRaw {
     transliteration: d.transliteration,
     definitions: d.language === "english" && d.englishDefinition !== undefined
       ? [{ text: typeof d.englishDefinition === "string" ? { en: d.englishDefinition } : d.englishDefinition }]
-      : normalizeWordDefinitions(d),
+      : retainDefinitionExamples(normalizeWordDefinitions(d), isNewFormat ? d.exampleIds : []),
     ...(d.language === "english" ? { englishContentSource: {
       englishDefinition: d.englishDefinition, englishSenses: d.englishSenses,
       englishUnassignedExampleIds: d.englishUnassignedExampleIds,

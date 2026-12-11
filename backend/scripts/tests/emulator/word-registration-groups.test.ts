@@ -13,12 +13,28 @@ let llmCalls = 0;
 let missingLanguage: "ko" | "ja" | undefined;
 let definitionInput: unknown;
 let duringGeneration: (() => Promise<void>) | undefined;
+let invalidAssignment = false;
 mock.module("../../../src/llm.js", { namedExports: {
   ...actualLLM,
   callLLM: async ({ route, user }: { route: string; user: string }) => {
     llmCalls++;
-    if (route === "vocab/smart-add") definitionInput = JSON.parse(user).definitions;
+    const input = route === "vocab/smart-add" ? JSON.parse(user) : {};
+    if (route === "vocab/smart-add") definitionInput = input.definitions;
     await duringGeneration?.();
+    if (input.examples?.length) {
+      const examples = input.examples.map(({ inputExampleIndex, sentence }: { inputExampleIndex: number; sentence: string }) => ({
+        inputExampleIndex, sentence, definitionIndex: inputExampleIndex === 1 ? 1 : 0,
+        translation: { en: `Generated ${inputExampleIndex}` },
+      })).reverse();
+      if (invalidAssignment) examples[0].definitionIndex = 99;
+      return JSON.stringify({
+        definitions: [
+          { text: { en: "to grow", ja: "育つ", ko: "자라다" } },
+          { text: { en: "chief", ja: "長", ko: "우두머리" } },
+        ],
+        examples, topics: ["Education"], notes: "",
+      });
+    }
     const text = { en: "test", ja: "試験", ko: "테스트" };
     return JSON.stringify({ transliteration: "test", definitions: [{ text: { ...text, ...(missingLanguage ? { [missingLanguage]: "" } : {}) } }], examples: [], topics: ["Education"], notes: "" });
   },
@@ -57,6 +73,31 @@ test("registration chooses a required A home and atomically attaches requested B
     assert.deepEqual(automatic.json().definitions[0].text, { en: "test", ja: "試験", ko: "테스트" });
     assert.ok((await members("new-a")).includes(automatic.json().id));
     assert.equal((await members("old-a")).length, 0);
+    const examples = [
+      { sentence: "孩子长得真快。", translation: { en: "The child grows quickly." } },
+      { sentence: "他是校长。", translation: "" },
+      { sentence: "树长高了。", translation: "" },
+    ];
+    const contextual = await create("长", { examples });
+    assert.equal(contextual.statusCode, 201, contextual.body);
+    assert.equal(definitionInput, null);
+    const contextualWord = contextual.json();
+    assert.deepEqual(contextualWord.examples.map((ex: { sentence: string }) => ex.sentence), examples.map(ex => ex.sentence));
+    assert.deepEqual(contextualWord.examples.map((ex: { translation: unknown }) => ex.translation),
+      [examples[0].translation, { en: "Generated 1" }, { en: "Generated 2" }]);
+    const readWord = async () => (await app.inject({ url: `/api/vocab/chinese/${contextualWord.id}` })).json();
+    const [grow, chief] = (await readWord()).definitions;
+    assert.deepEqual(grow.exampleIds, [contextualWord.examples[0].id, contextualWord.examples[2].id]);
+    assert.deepEqual(chief.exampleIds, [contextualWord.examples[1].id]);
+    const edited = await app.inject({ method: "PUT", url: `/api/vocab/chinese/${contextualWord.id}`,
+      payload: { examples: contextualWord.examples.slice(0, 2) } });
+    assert.equal(edited.statusCode, 200, edited.body);
+    assert.deepEqual((await readWord()).definitions[0].exampleIds, [contextualWord.examples[0].id]);
+    invalidAssignment = true;
+    const invalidContext = await create("invalid-context", { examples });
+    assert.equal(invalidContext.statusCode, 502, invalidContext.body);
+    assert.equal(await storage.lookupWordByTerm("chinese", "invalid-context"), null);
+    invalidAssignment = false;
     const explicit = await create("explicit", { groupIds: ["old-a", "b1"], groupBIds: ["b1", "b2"] });
     assert.equal(explicit.statusCode, 201, explicit.body);
     const id = explicit.json().id;

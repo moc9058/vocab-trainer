@@ -148,8 +148,8 @@ for (const width of [390, 1200]) {
         attempts++;
         operationIds.push(body.operationId);
         if (attempts === 1) return route.fulfill({ status: 503, json: { code: 'ENGLISH_GENERATION_FAILED', retryable: true } });
-        expect(body.entry).toEqual({ word: 'table', senses: [{ definition: '', exampleSentences: [''] }], groups: ['english-a'] });
-        record = { id: 'fixture', version: 'version-1', entry: { ...body.entry, senses: [{ definition: meanings, exampleSentences: ['They tabled it.'] }],
+        expect(body.entry).toEqual({ word: 'table', exampleSentences: ['They tabled it.', 'She tabled an amendment.'], groups: ['english-a'] });
+        record = { id: 'fixture', version: 'version-1', entry: { word: 'table', groups: ['english-a'], senses: [{ definition: meanings, exampleSentences: ['They tabled it.'] }],
           unassignedExampleSentences: ['She tabled an amendment.'] } };
         return route.fulfill({ status: 201, json: record });
       }
@@ -174,12 +174,16 @@ for (const width of [390, 1200]) {
     await expect(page).toHaveURL(/\/english\/vocabulary$/);
     await page.getByRole('link', { name: 'Add word' }).click();
     await page.getByRole('textbox', { name: /Word or phrase/ }).fill('table');
+    await expect(page.getByRole('textbox', { name: 'Definition 1' })).toHaveCount(0);
+    await page.getByRole('textbox', { name: 'Sentence 1', exact: true }).fill('They tabled it.');
+    await page.getByRole('button', { name: 'Add sentence' }).click();
+    await page.getByRole('textbox', { name: 'Sentence 2', exact: true }).fill('She tabled an amendment.');
     await page.getByRole('checkbox', { name: 'A · Main' }).check();
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByRole('button', { name: 'Add word', exact: true }).click();
     await expect(page.getByRole('alert')).toContainText('Generation failed');
     await expect(page.getByRole('textbox', { name: /Word or phrase/ })).toHaveValue('table');
     await expect(page.getByRole('checkbox', { name: 'A · Main' })).toBeChecked();
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByRole('button', { name: 'Add word', exact: true }).click();
     expect(operationIds[0]).toBe(operationIds[1]);
     await expect(page.getByRole('heading', { name: 'table', exact: true })).toBeVisible();
     for (const value of Object.values(meanings)) await expect(page.getByText(value, { exact: true })).toBeVisible();

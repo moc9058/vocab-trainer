@@ -38,6 +38,8 @@ export interface ExampleSentence {
 export interface WordMeaning {
   text: Record<string, string>;
   pinyins?: string[];
+  /** Owned examples illustrating this meaning, keyed by shared sentence ID. */
+  exampleIds?: string[];
 }
 
 export interface Meaning extends WordMeaning {

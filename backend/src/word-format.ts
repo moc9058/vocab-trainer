@@ -7,7 +7,27 @@ export function normalizeWordDefinitions(data: { definitions?: unknown; definiti
   return values.filter(value => value && typeof value === "object").map(def => ({
     text: def.text && typeof def.text === "object" ? def.text : {},
     ...(Array.isArray(def.pinyins) && def.pinyins.length > 0 ? { pinyins: def.pinyins } : {}),
+    ...(Array.isArray(def.exampleIds) ? { exampleIds: def.exampleIds.filter((id: unknown) => typeof id === "string") } : {}),
   }));
+}
+
+export function retainDefinitionExamples(definitions: WordMeaning[], ownedIds: string[]): WordMeaning[] {
+  const owned = new Set(ownedIds);
+  return definitions.map(({ exampleIds, ...definition }) => {
+    const linked = [...new Set(exampleIds?.filter(id => owned.has(id)))];
+    return linked.length ? { ...definition, exampleIds: linked } : definition;
+  });
+}
+
+export function assignDefinitionExamples(definitions: WordMeaning[], assignments: (number | null)[], exampleIds: string[]): WordMeaning[] {
+  const linked = definitions.map(() => new Set<string>());
+  exampleIds.forEach((id, index) => {
+    const definitionIndex = assignments[index];
+    if (definitionIndex != null) linked[definitionIndex]?.add(id);
+  });
+  return definitions.map((definition, index) => linked[index].size
+    ? { ...definition, exampleIds: [...linked[index]] }
+    : definition);
 }
 
 /** Preserve all other word/draft fields; never let legacy clients recreate retired data. */

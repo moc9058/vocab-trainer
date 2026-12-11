@@ -8,6 +8,7 @@ import PinyinInput from "./PinyinInput";
 interface MeaningFormState {
   translations: { lang: string; text: string }[];
   pinyinsRaw?: string;
+  exampleIds?: string[];
 }
 
 type SmartAddPayload = Parameters<typeof smartAddWord>[1];
@@ -33,6 +34,7 @@ export default function WordFormModal({ language, word, onSave, onClose, onQueue
       return word.definitions.map((m) => ({
         translations: Object.entries(m.text || {}).map(([lang, text]) => ({ lang, text })),
         pinyinsRaw: m.pinyins?.join(", ") ?? "",
+        exampleIds: m.exampleIds,
       }));
     }
     return [{  translations: [{ lang: "en", text: "" }], pinyinsRaw: "" }];
@@ -112,7 +114,7 @@ export default function WordFormModal({ language, word, onSave, onClose, onQueue
         const pinyins = m.pinyinsRaw
           ? m.pinyinsRaw.split(",").map((s) => s.trim()).filter(Boolean)
           : undefined;
-        result.push({  text, ...(pinyins?.length ? { pinyins } : {}) });
+        result.push({ text, ...(pinyins?.length ? { pinyins } : {}), ...(m.exampleIds ? { exampleIds: m.exampleIds } : {}) });
       }
     }
     return result;

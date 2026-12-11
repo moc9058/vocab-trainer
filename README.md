@@ -63,6 +63,13 @@ See the [mathematics guide](docs/math-category.md) for manifests, limits, API,
 verification and retry behavior. No PDF extraction or automatic textbook publication
 runs during deployment.
 
+## Adding a word from examples
+
+When adding a word, enter any example sentences in one list. The app uses the
+sentences to infer distinct meanings, then shows each original example with its
+meaning. Definitions are optional. Examples with unclear usage are kept without
+a meaning assignment. English vocabulary also offers manual entry by definition.
+
 ## Simplified word records
 
 Words in every language use `definitions: { text: Record<string, string>, pinyins?: string[] }[]`.

@@ -7,7 +7,7 @@ import { prepareWordRegistration } from '../services/word-registration.js';
 import { prepareGrammarRegistration } from '../services/grammar-registration.js';
 import { fillSegmentPinyin, stripMarkdownFences, callLLM } from '../llm.js';
 import { wordIndexDocId } from '../word-index-id.js';
-import { normalizeWordDefinitions, normalizeWordRecord } from '../word-format.js';
+import { assignDefinitionExamples, normalizeWordDefinitions, normalizeWordRecord, retainDefinitionExamples } from '../word-format.js';
 import type { IntegrationOperation } from './operations.js';
 
 export class DomainError extends Error { constructor(readonly code: string, readonly retryable = false) { super(code); } }
@@ -15,7 +15,7 @@ export const versionOf = (doc: DocumentSnapshot) => doc.updateTime ? `${doc.upda
 export const hashText = (text: string) => createHash('sha256').update(text).digest('hex');
 const clean = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 type RecordData = Record<string, any>;
-export interface PreparedMutation { englishEntry?: EnglishEntry; data?: RecordData; examples?: RecordData[]; expectedVersion?: string }
+export interface PreparedMutation { englishEntry?: EnglishEntry; data?: RecordData; examples?: RecordData[]; assignments?: (number | null)[]; expectedVersion?: string }
 
 /** LLM work is checkpointed before entry into any Firestore transaction. */
 export async function prepareMutation(op: IntegrationOperation, db: Firestore, log: FastifyBaseLogger): Promise<PreparedMutation> {
@@ -37,7 +37,7 @@ export async function prepareMutation(op: IntegrationOperation, db: Firestore, l
     }
     if (prepared.merged.definitions.some(d => ['ko','ja','en'].some(code => !d.text?.[code]?.trim()))) throw new DomainError('ENRICHMENT_FAILED',true);
     return clean({ data: { ...prepared.merged, examples: undefined, ...(prepared.hanjaReadings ? { hanjaReadings: prepared.hanjaReadings } : {}) },
-      examples: await prepareExamples(prepared.examplesWithSegments.slice(0, 10)) });
+      examples: await prepareExamples(prepared.examplesWithSegments.slice(0, 10)), assignments: prepared.assignments });
   }
   if (op.action === 'create_grammar') {
     const { examples, ...body } = input.grammar;
@@ -292,6 +292,12 @@ export async function commitMutation(db: Firestore, tx: Transaction, op: Integra
       }
       newIds.push(exampleId);
     }
+  }
+  if (word && !deleting) {
+    const definitions = normalizeWordDefinitions(after);
+    after.definitions = prepared.assignments
+      ? assignDefinitionExamples(definitions, prepared.assignments, newIds)
+      : retainDefinitionExamples(definitions, newIds);
   }
   newIds = [...new Set(newIds)];
   if (oldIds.length > 150 || (before.appearsInIds?.length ?? 0) > 200) throw new DomainError('OPERATION_TOO_LARGE');

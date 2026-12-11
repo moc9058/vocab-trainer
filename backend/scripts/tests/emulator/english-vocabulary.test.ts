@@ -12,6 +12,7 @@ const generated = ["They decided to table the proposal."];
 const generatedPaired = ["They introduced it for debate."];
 const calls: { keys: string[]; input: Record<string, unknown> }[] = [];
 let badDefinition: Record<string, string> | undefined;
+let badAssignment = false;
 let duringGeneration: (() => Promise<void>) | undefined;
 mock.module("../../../src/llm.js", { namedExports: {
   ...original, callLLM: async (options: { route: string; user: string; schema: { strict: boolean; schema: { properties: Record<string, unknown> } } }) => {
@@ -21,6 +22,17 @@ mock.module("../../../src/llm.js", { namedExports: {
     const input = JSON.parse(options.user);
     calls.push({ keys, input });
     await duringGeneration?.();
+    if (keys.includes("senses")) {
+      if (input.word === "bank") return JSON.stringify({
+        senses: [
+          { definition: { en: "Financial institution.", ko: "은행.", ja: "銀行。" }, exampleIndices: [2, 0] },
+          { definition: { en: "Land beside a river.", ko: "강둑.", ja: "川岸。" }, exampleIndices: [1] },
+        ],
+        unassignedExampleIndices: [badAssignment ? 1 : 3],
+      });
+      return JSON.stringify({ senses: [{ definition, exampleIndices: input.examples.map(({ index }: { index: number }) => index) }],
+        unassignedExampleIndices: [] });
+    }
     return JSON.stringify(Object.fromEntries(keys.map(key => [key, key === "definition" ? badDefinition ?? definition : input.word === "table" ? generatedPaired : generated])));
   },
 } });
@@ -102,7 +114,8 @@ test("REST and MCP worker share English validation, generation, persistence and 
         assert.deepEqual(saved.entry, expected);
         assert.deepEqual(await byId(saved.id), saved);
         assert.deepEqual(await service.execute("get_english_word", { itemId: saved.id }, principal), saved);
-        const requested = [...(!supplied?.trim() ? ["definition"] : []), ...(!sentences?.length ? ["exampleSentences"] : [])];
+        const requested = !supplied?.trim() && sentences?.length ? ["senses", "unassignedExampleIndices"]
+          : [...(!supplied?.trim() ? ["definition"] : []), ...(!sentences?.length ? ["exampleSentences"] : [])];
         assert.deepEqual(calls.slice(previous).map(call => call.keys), requested.length ? [requested] : []);
         if (requested.length) assert.equal(calls.at(-1)?.input.word, word);
         const edit = await operation("update_english_word", {
@@ -121,6 +134,21 @@ test("REST and MCP worker share English validation, generation, persistence and 
         assert.equal((await getWord(saved.id))?.term, word);
       }
     }
+
+    const contextualExamples = ["  I went to the bank. ", "We sat on the river bank.", "The bank approved my loan.", "The river is wide."];
+    const addBank = (operationId: string) => app.inject({ method: "POST", url: base, payload: {
+      entry: { word: "bank", groups: ["home"], exampleSentences: contextualExamples }, operationId,
+    } });
+    const operationId = randomUUID();
+    badAssignment = true;
+    assert.equal((await addBank(operationId)).json().code, "ENGLISH_GENERATION_FAILED");
+    badAssignment = false;
+    const bank = await addBank(operationId);
+    assert.equal(bank.statusCode, 201, bank.body);
+    const bankRecord = await byId(bank.json().id);
+    assert.deepEqual(bankRecord.entry.senses.map((sense: { exampleSentences: string[] }) => sense.exampleSentences),
+      [[contextualExamples[0], contextualExamples[2]], [contextualExamples[1]]]);
+    assert.deepEqual(bankRecord.entry.unassignedExampleSentences, [contextualExamples[3]]);
 
     const repeated = "They tabled the motion.";
     const shared = [repeated, repeated];

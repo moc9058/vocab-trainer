@@ -16,7 +16,8 @@ export interface EnglishEntry extends EnglishContent {
   word: string;
   groups: string[];
 }
-export type EnglishCreate = Pick<EnglishEntry, "word" | "groups" | "senses">;
+export type EnglishCreate = Pick<EnglishEntry, "word" | "groups"> &
+  ({ senses: EnglishSense[] } | { exampleSentences: string[] });
 export interface EnglishRecord { id: string; version: string; entry: EnglishEntry }
 export interface EnglishGroup { id: string; name: string; category?: "A" | "B" }
 export interface EnglishPage { items: EnglishRecord[]; total: number; after: string | null }

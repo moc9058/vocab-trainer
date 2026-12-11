@@ -13,7 +13,7 @@ const button = "inline-flex min-h-11 items-center rounded-lg border border-gray-
 const primary = `${button} border-blue-700 bg-blue-700 font-semibold hover:bg-blue-600`;
 const languages = [["en", "englishMeaningEn"], ["ko", "englishMeaningKo"], ["ja", "englishMeaningJa"], ["zh", "englishMeaningZh"]] as const;
 const blankSense: EnglishSense = { definition: "", exampleSentences: [""] };
-const blank: EnglishEntry = { word: "", groups: [], senses: [blankSense], unassignedExampleSentences: [] };
+const blank: EnglishEntry = { word: "", groups: [], senses: [], unassignedExampleSentences: [] };
 
 function move<T>(items: T[], index: number, offset: number) {
   const reordered = [...items];
@@ -254,6 +254,8 @@ function Editor({ record, initialGroups, back }: { record?: EnglishRecord; initi
   const { t } = useI18n();
   const navigate = useNavigate();
   const [entry, setEntry] = useState(record?.entry ?? blank);
+  const [examples, setExamples] = useState([""]);
+  const [manual, setManual] = useState(false);
   const [groups, setGroups] = useState(initialGroups);
   const [groupName, setGroupName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -284,7 +286,7 @@ function Editor({ record, initialGroups, back }: { record?: EnglishRecord; initi
   async function save(event: FormEvent) {
     event.preventDefault();
     if (running.current || latest) return;
-    const senses = (editing || entry.senses.length ? entry.senses : [blankSense]).map(({ definition, exampleSentences }) => ({
+    const senses = entry.senses.map(({ definition, exampleSentences }) => ({
       definition: typeof definition === "string" ? definition
         : Object.fromEntries(Object.entries(definition).filter(([, value]) => value.trim())),
       exampleSentences,
@@ -297,7 +299,11 @@ function Editor({ record, initialGroups, back }: { record?: EnglishRecord; initi
     }
     const values = { ...entry, senses };
     const patch = Object.fromEntries([...changed].map(key => [key, values[key]])) as Partial<EnglishEntry>;
-    const create = { word: entry.word, groups: entry.groups, senses };
+    const create = {
+      word: entry.word,
+      groups: entry.groups,
+      ...(manual ? { senses } : { exampleSentences: examples.filter(sentence => sentence.trim()) }),
+    };
     const payload = JSON.stringify(base ? [base.version, patch] : create);
     if (pending.current?.payload !== payload) pending.current = { payload, id: crypto.randomUUID() };
     running.current = true;
@@ -340,15 +346,36 @@ function Editor({ record, initialGroups, back }: { record?: EnglishRecord; initi
     </section>}
     <form onSubmit={save}>
       <fieldset disabled={busy || !!latest} className="space-y-5">
-        <label className="block space-y-2"><span>{t("englishWordRequired")}</span>
-          <input className={control} required maxLength={200} value={entry.word} onChange={event => set("word", event.target.value)} />
-        </label>
-        {!editing && entry.senses.length === 1 && <p className="text-sm text-gray-400">{t("englishDefinitionHelp")}</p>}
+        <section className={editing ? "" : "space-y-5 rounded-2xl border border-gray-700 bg-gray-800/60 p-4 sm:p-6"}>
+          <label className="block space-y-2 font-medium"><span>{t("englishWordRequired")}</span>
+            <input className={control} required maxLength={200} value={entry.word} onChange={event => set("word", event.target.value)} />
+          </label>
+          {!editing && !manual && <>
+            <fieldset className="space-y-3">
+              <legend className="pb-2 font-medium">{t("wordAddExamples")}</legend>
+              <p className="text-sm text-gray-400">{t("wordAddExamplesHelp")}</p>
+              {examples.map((sentence, row) => <div key={row} className="flex flex-wrap items-start gap-2">
+                <textarea className={`${control} min-w-0 flex-1`} rows={2} maxLength={8000}
+                  aria-label={`${t("sentence")} ${row + 1}`} value={sentence}
+                  onChange={event => setExamples(examples.map((value, index) => index === row ? event.target.value : value))} />
+                {examples.length > 1 && <button type="button" className={button}
+                  onClick={() => setExamples(examples.filter((_, index) => index !== row))}>{t("englishRemoveRow")}</button>}
+              </div>)}
+              {examples.length < maxEnglishExamples && <button type="button" className={button}
+                onClick={() => setExamples([...examples, ""])}>{t("englishAddRow")}</button>}
+            </fieldset>
+            <button className="text-sm text-blue-300 underline underline-offset-4 hover:text-blue-200" type="button"
+              onClick={() => {
+                set("senses", [{ ...blankSense, exampleSentences: examples }]);
+                setManual(true);
+              }}>{t("englishManualSenses")}</button>
+          </>}
+        </section>
         {entry.senses.map((sense, index) => <SenseEditor key={index} sense={sense} index={index} count={entry.senses.length} editing={editing}
           onChange={value => set("senses", entry.senses.map((item, row) => row === index ? value : item))}
           onMove={offset => set("senses", move(entry.senses, index, offset))}
           onRemove={() => set("senses", entry.senses.filter((_, row) => row !== index))} />)}
-        {entry.senses.length < maxEnglishSenses && <button className={button} type="button"
+        {(editing || manual) && entry.senses.length < maxEnglishSenses && <button className={button} type="button"
           onClick={() => set("senses", [...entry.senses, blankSense])}>{t("englishAddSense")}</button>}
         {!!entry.unassignedExampleSentences.length && <fieldset className="space-y-2">
           <legend className="font-semibold">{t("englishUnassignedExamples")}</legend>
@@ -389,7 +416,7 @@ function Editor({ record, initialGroups, back }: { record?: EnglishRecord; initi
           </label>)}
         </fieldset>
         <div className="flex gap-2">
-          <button className={primary} disabled={busy || (editing && changed.size === 0)}>{t(busy ? "englishSaving" : "save")}</button>
+          <button className={primary} disabled={busy || (editing && changed.size === 0)}>{t(busy ? "englishSaving" : editing ? "save" : "englishAdd")}</button>
           <Link className={button} to={record ? `${home}/${record.id}` : back}>{t("cancel")}</Link>
         </div>
       </fieldset>

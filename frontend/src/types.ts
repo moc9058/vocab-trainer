@@ -40,6 +40,7 @@ export interface QuizScore {
 export interface WordMeaning {
   text: Record<string, string>;
   pinyins?: string[];
+  exampleIds?: string[];
 }
 
 export interface Meaning extends WordMeaning {

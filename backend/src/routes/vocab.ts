@@ -1,13 +1,14 @@
 import { protectEnglishLegacyRoutes } from "../services/english-legacy-guard.js";
 import { prepareWordRegistration, PreparationError } from "../services/word-registration.js";
 import { resolveWordRegistrationGroups, WordRegistrationGroupError } from "../word-registration-groups.js";
-import { normalizeWordDefinitions, normalizeWordRecord } from "../word-format.js";
+import { assignDefinitionExamples, normalizeWordDefinitions, normalizeWordRecord } from "../word-format.js";
 import { contextualDefinitions, sourceContextInstructions } from "../import-definitions.js";
 import type { FastifyBaseLogger, FastifyPluginAsync } from "fastify";
 import {
   languageExists,
   getWords,
   getWord,
+  getRawWord,
   getWordSearchIndex,
   getWordFilters,
   addWord,
@@ -258,7 +259,7 @@ const vocabRoutes: FastifyPluginAsync = async (fastify) => {
       let prepared: Awaited<ReturnType<typeof prepareWordRegistration>>;
       try { prepared = await prepareWordRegistration(language, request.body, fastify.log); }
       catch (error) { if (error instanceof PreparationError) return reply.code(error.statusCode).send({ message: error.message }); throw error; }
-      const { merged, examplesWithSegments, registrationGroups, hanjaReadings } = prepared;
+      const { merged, examplesWithSegments, assignments, registrationGroups, hanjaReadings } = prepared;
       const id = await getNextWordId(language);
 
       // Create example sentence documents.
@@ -356,8 +357,8 @@ const vocabRoutes: FastifyPluginAsync = async (fastify) => {
         id,
         term: merged.term,
         transliteration: merged.transliteration,
-        definitions: merged.definitions,
-        examples: examplesWithSegments,
+        definitions: assignments ? assignDefinitionExamples(merged.definitions, assignments, exampleIds) : merged.definitions,
+        examples: examplesWithSegments.map((example, index) => ({ ...example, id: exampleIds[index] })),
         topics: merged.topics as Word["topics"],
         level: merged.level,
         notes: merged.notes,
@@ -423,11 +424,11 @@ const vocabRoutes: FastifyPluginAsync = async (fastify) => {
       // If the frontend sends examples, resolve them to example sentence docs
       if (Array.isArray(body.examples)) {
         // Fetch existing word to get current exampleIds
-        const existingWord = await getWord(wordId);
+        const existingWord = await getRawWord(wordId, language);
         if (!existingWord) return reply.notFound(`Word '${wordId}' not found`);
 
         // Get current example sentence docs for segment preservation
-        const currentExIds = (existingWord as any).exampleIds as string[] | undefined;
+        const currentExIds = existingWord.exampleIds;
         let oldExSentences: ExampleSentence[] = [];
         if (currentExIds && currentExIds.length > 0) {
           oldExSentences = await getExampleSentencesByIds(currentExIds);

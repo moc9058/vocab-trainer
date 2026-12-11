@@ -19,7 +19,7 @@ const descriptions: Record<ToolName, string> = {
   list_english_word_groups: 'List selectable English word groups with real IDs and categories.',
   search_english_words: 'Search English vocabulary by term. Resolve ambiguous matches with the user and use returned IDs with get_english_word. Omit query to browse.',
   get_english_word: 'Read an English entry with paired definitions and examples under senses, its groups and its current version.',
-  create_english_word: 'Create an English word or phrase in explicitly selected groups. Search first. A duplicate preserves the existing entry. Use entry.senses with a definition and exampleSentences for each sense. Preserve supplied wording. With no definition the server generates one sense. Missing examples are generated for each sense.',
+  create_english_word: 'Create an English word or phrase in explicitly selected groups. Search first. A duplicate preserves the existing entry. Preserve supplied wording. Use entry.exampleSentences alone to infer and assign senses from context, or use entry.senses to supply explicit definition and example pairs. Missing definitions and examples are generated.',
   update_english_word: 'Edit selected fields of an English vocabulary entry using the expectedVersion from get_english_word. When editing senses, send the full revised patch.senses array and preserve untouched definitions, translations and examples.',
   delete_english_word: 'Delete the specified English vocabulary entry using its current version.',
   get_connection_profile: 'Identify the connected Vocab Trainer account and shared library.',

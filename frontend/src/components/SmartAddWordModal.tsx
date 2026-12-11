@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef, Fragment } from "react";
+import { useState, useMemo, useEffect, useId, useRef, Fragment } from "react";
 import { useI18n } from "../i18n/context";
 import { useSettings } from "../settings/context";
 import { LANG_LABEL_MAP, urlLanguageToIsoCode } from "../settings/defaults";
@@ -98,6 +98,7 @@ const ALL_TOPICS = [
 
 export default function SmartAddWordModal({ onSave, onClose, prefill, defaultLanguage, onJumpToWord, onQueue, pendingTerms, succeededTerms, initialItem, initialGroups, initialGroupBIds, draftId, onDraftSave }: Props) {
   const { t } = useI18n();
+  const formId = useId();
   const { settings } = useSettings();
   const LANG_OPTIONS = useMemo(
     () => settings.languageOrder.map((c) => ({ value: c, label: LANG_LABEL_MAP[c] ?? c })),
@@ -497,375 +498,384 @@ export default function SmartAddWordModal({ onSave, onClose, prefill, defaultLan
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 sm:items-center sm:p-6" onClick={saving ? undefined : onClose}>
       <div
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-gray-800 p-6 shadow-lg"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`${formId}-title`}
+        className="flex max-h-[90dvh] w-full max-w-xl flex-col rounded-t-2xl border border-gray-700 bg-gray-800 shadow-xl sm:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="mb-4 text-lg font-semibold text-gray-100">{t("smartAddWord")}</h2>
-
-        {error && <p className="mb-3 text-sm text-red-400">{error}</p>}
-        {success && <p className="mb-3 text-sm text-green-400">{t("wordAddedSuccess")}</p>}
-        {generatedWords.length > 0 && (
-          <div className="mb-3 rounded-lg border border-amber-700 bg-amber-900/30 p-3">
-            <p className="mb-2 text-sm font-medium text-amber-300">
-              {generatedWords.length} word{generatedWords.length > 1 ? "s" : ""} auto-generated from examples:
-            </p>
-            <ul className="space-y-1">
-              {generatedWords.map((w) => (
-                <li key={w.id} className="text-sm text-gray-300">
-                  <span className="font-medium text-gray-100">{w.term}</span>
-                  {w.transliteration && (
-                    <span className="ml-1 text-gray-400">({w.transliteration})</span>
-                  )}
-                  <span className="ml-1 text-gray-500">— {w.definitions.map((m) => Object.entries(m.text || {}).filter(([lang]) => lang !== currentIsoCode).map(([, v]) => v).join("; ")).join(" | ")}</span>
-                </li>
-              ))}
-            </ul>
-            <button
-              type="button"
-              onClick={onClose}
-              className="mt-3 rounded-lg bg-gray-700 px-4 py-1.5 text-sm text-gray-200 hover:bg-gray-600"
-            >
-              OK
-            </button>
-          </div>
-        )}
-
-        <form onSubmit={onDraftSave ? handleDraftSave : handleSubmit} className="flex flex-col gap-4">
-          {/* Term (required) */}
-          <div>
-            <label className="mb-1 block text-sm text-gray-400">{t("term")} *</label>
-            <SearchPreviewInput
-              value={term}
-              onChange={setTerm}
-              entries={previewEntries}
-              onSelect={(entry) => setTerm(entry.label)}
-              onFirstFocus={() => setPreviewEnabled(true)}
-              required
-              autoFocus
-              renderMeta={(entry) =>
-                entry.label === term.trim() ? (
-                  <span className="rounded bg-amber-500/20 px-1.5 text-xs text-amber-300">
-                    {t("previewAlreadyExists")}
-                  </span>
-                ) : null
-              }
-            />
-            {checking && (
-              <p className="mt-1 text-xs text-gray-400">Checking…</p>
-            )}
-            {!checking && !existingWord && pendingTerms?.has(term.trim()) && (
-              <p className="mt-1 text-xs text-amber-400">⏳ Already queued</p>
-            )}
-            {!checking && existingWord && (
-              <p className="mt-1 text-xs text-amber-400 flex items-center gap-1 flex-wrap">
-                <span>
-                  ⚠ Already in DB
-                  {existingWord.transliteration && ` · ${existingWord.transliteration}`}
-                  {existingWord.level && ` · ${existingWord.level}`}
-                </span>
-                {onJumpToWord && (
-                  <button
-                    type="button"
-                    onClick={() => { onJumpToWord(existingWord.id, term.trim()); onClose(); }}
-                    className="rounded-md border border-amber-400 bg-amber-500/20 px-2.5 py-1 text-xs text-amber-300 hover:bg-amber-500/30 cursor-pointer"
-                  >
-                    Edit word →
-                  </button>
-                )}
-              </p>
-            )}
-          </div>
-
-          {/* Transliteration (optional, Chinese only) */}
-          {wordLanguage === "chinese" && (
-            <div>
-              <label className="mb-1 block text-sm text-gray-400">{t("transliteration")}</label>
-              <PinyinInput
-                value={transliteration}
-                onChange={setTransliteration}
-                placeholder="LLM will generate if empty"
-                className="w-full rounded-lg border border-gray-600 bg-gray-700 px-3 py-2 text-sm text-gray-100 placeholder-gray-500 focus:border-blue-400 focus:outline-none"
-              />
-            </div>
-          )}
-
-          {/* Groups (optional) */}
-          {groups.length > 0 && (
-            <div className="order-2">
-              <label className="mb-1 block text-sm text-gray-400">{t("groups")}</label>
-              <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto rounded-lg border border-gray-600 bg-gray-700 p-2">
-                {groups.map((group) => {
-                  const selected = selectedGroupIds.has(group.id);
-                  return (
-                    <button
-                      key={group.id}
-                      type="button"
-                      onClick={() => {
-                        // Single-select: a word belongs to at most ONE category-A
-                        // group and the server enforces it on write, so letting two
-                        // be checked here would only promise what the save cannot keep.
-                        setSelectedGroupIds((prev) =>
-                          prev.has(group.id) ? new Set() : new Set([group.id])
-                        );
-                      }}
-                      className={`rounded-full px-2.5 py-1 text-xs transition-colors ${
-                        selected
-                          ? "bg-indigo-600 text-white"
-                          : "bg-gray-600 text-gray-300 hover:bg-gray-500"
-                      }`}
-                    >
-                      {group.name}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          <div className="order-2">
-            <GroupBSelect
-              kind="word"
-              language={wordLanguage}
-              selectedIds={groupBIds}
-              onChange={setGroupBIds}
-            />
-          </div>
-
-          {/* Definitions (optional) */}
-          <div className="order-2">
-            <div className="mb-1 flex items-center justify-between">
-              <label className="text-sm text-gray-400">{t("definition")}</label>
-              <button
-                type="button"
-                onClick={() => setDefinitions([...definitions, { langSelect: "", text: "" }])}
-                className="text-xs text-blue-400 hover:text-blue-300"
-              >
-                + {t("addDefinition")}
-              </button>
-            </div>
-            {wordLanguage === "chinese" && <p className="mb-2 text-sm text-gray-400">{t("generateDefinitionHelp")}</p>}
-            {definitions.map((def, i) => (
-              <div key={i} className="mb-2 flex gap-2">
-                <select
-                  value={def.langSelect}
-                  onChange={(e) => {
-                    const next = [...definitions];
-                    next[i] = { ...next[i], langSelect: e.target.value };
-                    setDefinitions(next);
-                  }}
-                  className="w-28 rounded-lg border border-gray-600 bg-gray-700 px-2 py-1.5 text-sm text-gray-100 focus:border-blue-400 focus:outline-none"
-                >
-                  <option value="">--</option>
-                  {LANG_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+        <header className="border-b border-gray-700 px-5 py-4 sm:px-6">
+          <h2 id={`${formId}-title`} className="text-xl font-semibold text-gray-100">{t("addWord")}</h2>
+        </header>
+        <form onSubmit={onDraftSave ? handleDraftSave : handleSubmit} className="flex min-h-0 flex-col">
+          <div className="space-y-5 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6">
+            {error && <p className="mb-3 text-sm text-red-400">{error}</p>}
+            {success && <p className="mb-3 text-sm text-green-400">{t("wordAddedSuccess")}</p>}
+            {generatedWords.length > 0 && (
+              <div className="mb-3 rounded-lg border border-amber-700 bg-amber-900/30 p-3">
+                <p className="mb-2 text-sm font-medium text-amber-300">
+                  {generatedWords.length} word{generatedWords.length > 1 ? "s" : ""} auto-generated from examples:
+                </p>
+                <ul className="space-y-1">
+                  {generatedWords.map((w) => (
+                    <li key={w.id} className="text-sm text-gray-300">
+                      <span className="font-medium text-gray-100">{w.term}</span>
+                      {w.transliteration && (
+                        <span className="ml-1 text-gray-400">({w.transliteration})</span>
+                      )}
+                      <span className="ml-1 text-gray-500">— {w.definitions.map((m) => Object.entries(m.text || {}).filter(([lang]) => lang !== currentIsoCode).map(([, v]) => v).join("; ")).join(" | ")}</span>
+                    </li>
                   ))}
-                </select>
-                <textarea
-                  rows={2}
-                  value={def.text}
-                  onChange={(e) => {
-                    const next = [...definitions];
-                    next[i] = { ...next[i], text: e.target.value };
-                    setDefinitions(next);
-                  }}
-                  placeholder={t("definition")}
-                  className="flex-1 resize-y rounded-lg border border-gray-600 bg-gray-700 px-2 py-1.5 text-sm text-gray-100 placeholder-gray-500 focus:border-blue-400 focus:outline-none"
-                />
-                {definitions.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => setDefinitions(definitions.filter((_, j) => j !== i))}
-                    className="text-xs text-red-400 hover:text-red-300"
-                  >
-                    {t("removeDefinition")}
-                  </button>
-                )}
+                </ul>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="mt-3 rounded-lg bg-gray-700 px-4 py-1.5 text-sm text-gray-200 hover:bg-gray-600"
+                >
+                  OK
+                </button>
               </div>
-            ))}
-          </div>
+            )}
 
-          {/* Level (optional, non-English languages with defined levels) */}
-          {LEVEL_OPTIONS[wordLanguage] && (
-            <div className="order-2">
-              <label className="mb-1 block text-sm text-gray-400">{t("levelsColumn")}</label>
-              <select
-                value={level}
-                onChange={(e) => setLevel(e.target.value)}
-                className="w-full rounded-lg border border-gray-600 bg-gray-700 px-3 py-2 text-sm text-gray-100 focus:border-blue-400 focus:outline-none"
-              >
-                <option value="">-- LLM will assign --</option>
-                {level && !LEVEL_OPTIONS[wordLanguage].includes(level) && (
-                  <option value={level}>{level}</option>
-                )}
-                {LEVEL_OPTIONS[wordLanguage].map((lv) => (
-                  <option key={lv} value={lv}>{lv}</option>
-                ))}
-              </select>
+            {/* Term (required) */}
+            <div>
+              <label htmlFor={`${formId}-term`} className="mb-2 block text-sm font-medium text-gray-100">{t("term")} *</label>
+              <SearchPreviewInput
+                id={`${formId}-term`}
+                value={term}
+                onChange={setTerm}
+                entries={previewEntries}
+                onSelect={(entry) => setTerm(entry.label)}
+                onFirstFocus={() => setPreviewEnabled(true)}
+                required
+                autoFocus
+                renderMeta={(entry) =>
+                  entry.label === term.trim() ? (
+                    <span className="rounded bg-amber-500/20 px-1.5 text-xs text-amber-300">
+                      {t("previewAlreadyExists")}
+                    </span>
+                  ) : null
+                }
+              />
+              {checking && (
+                <p className="mt-1 text-xs text-gray-400">Checking…</p>
+              )}
+              {!checking && !existingWord && pendingTerms?.has(term.trim()) && (
+                <p className="mt-1 text-xs text-amber-400">⏳ Already queued</p>
+              )}
+              {!checking && existingWord && (
+                <p className="mt-1 text-xs text-amber-400 flex items-center gap-1 flex-wrap">
+                  <span>
+                    ⚠ Already in DB
+                    {existingWord.transliteration && ` · ${existingWord.transliteration}`}
+                    {existingWord.level && ` · ${existingWord.level}`}
+                  </span>
+                  {onJumpToWord && (
+                    <button
+                      type="button"
+                      onClick={() => { onJumpToWord(existingWord.id, term.trim()); onClose(); }}
+                      className="rounded-md border border-amber-400 bg-amber-500/20 px-2.5 py-1 text-xs text-amber-300 hover:bg-amber-500/30 cursor-pointer"
+                    >
+                      Edit word →
+                    </button>
+                  )}
+                </p>
+              )}
             </div>
-          )}
 
-          {/* Topics (optional, multi-select) */}
-          <div className="order-2">
-            <label className="mb-1 block text-sm text-gray-400">{t("topic")}</label>
-            <div className="flex flex-wrap gap-1.5">
-              {ALL_TOPICS.map((topic) => {
-                const selected = topics.includes(topic);
-                return (
-                  <button
-                    key={topic}
-                    type="button"
-                    onClick={() => setTopics(selected ? topics.filter((t) => t !== topic) : [...topics, topic])}
-                    className={`rounded-full px-2.5 py-1 text-xs transition-colors ${
-                      selected
-                        ? "bg-blue-600 text-white"
-                        : "bg-gray-700 text-gray-400 hover:bg-gray-600"
-                    }`}
-                  >
-                    {topic}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="mt-1 text-xs text-gray-500">LLM will generate if none selected</p>
-          </div>
-
-          {/* Examples (optional) */}
-          <div className="order-1">
-            <div className="mb-1 flex items-center justify-between">
-              <label className="text-sm text-gray-400">{t("examples")}</label>
+            {/* Examples (optional) */}
+            <section aria-labelledby={`${formId}-examples`} className="space-y-3">
+              <h3 id={`${formId}-examples`} className="text-sm font-medium text-gray-100">{t("wordAddExamples")}</h3>
+              <p className="text-sm text-gray-400">{t("wordAddExamplesHelp")}</p>
+              {examples.map((ex, i) => (
+                <div key={i} ref={i === examples.length - 1 ? lastExampleRef : undefined} className="space-y-2 rounded-xl border border-gray-700 bg-gray-900/60 p-3">
+                  <textarea
+                    ref={(el) => {
+                      if (el) {
+                        el.style.height = "auto";
+                        el.style.height = el.scrollHeight + "px";
+                      }
+                    }}
+                    aria-label={`${t("sentence")} ${i + 1}`}
+                    value={ex.sentence}
+                    onChange={(e) => {
+                      const next = [...examples];
+                      next[i] = { ...next[i], sentence: e.target.value };
+                      setExamples(next);
+                    }}
+                    rows={2}
+                    placeholder={wordLanguage === "chinese" ? `${t("sentence")} (use spaces to split)` : t("sentence")}
+                    className="min-h-14 w-full resize-none overflow-hidden rounded-lg border border-gray-600 bg-gray-950 px-3 py-2 text-base text-gray-100 focus:border-blue-400 focus:outline-none"
+                  />
+                  {wordLanguage === "chinese" && sentenceComplete(ex.sentence) && (() => {
+                    const chips = getChipInfo(ex.sentence);
+                    if (chips.length < 2) return null;
+                    return (
+                      <div className="flex flex-wrap items-start gap-1">
+                        {(() => {
+                        const anyDeactivated = chips.some(
+                          (c) =>
+                            c.text.trim().length > 0 &&
+                            !/^\p{P}+$/u.test(c.text) &&
+                            !(term.trim() && c.text === term.trim()) &&
+                            !isAdded(c.text) &&
+                            !pendingTerms?.has(c.text) &&
+                            !busySegments.has(c.text) &&
+                            !checkingTerms
+                        );
+                        return chips.map((chip, pi) => {
+                          const isPunct = /^\p{P}+$/u.test(chip.text) || chip.text.trim().length === 0;
+                          const isSelf  = !isPunct && !!term.trim() && chip.text === term.trim();
+                          // Three authoritative states: added (green ✓) / in-flight
+                          // (amber ⋯) / non-existing (blue +). `inFlight` folds
+                          // queued+processing (`pendingTerms`), a direct add (`busy`),
+                          // and the initial existence poll (`checkingTerms`).
+                          const exists  = isSelf || (!isPunct && isAdded(chip.text));
+                          const inFlight = !isPunct && !isSelf && !exists &&
+                            (!!pendingTerms?.has(chip.text) || busySegments.has(chip.text) || checkingTerms);
+                          return (
+                            <Fragment key={pi}>
+                              <div className="flex flex-col">
+                                <button
+                                  type="button"
+                                  disabled={isPunct || exists || inFlight}
+                                  onClick={() => { if (!isPunct && !exists && !inFlight) handleAddSegment(chip.text, ex.sentence, ex.translation); }}
+                                  className={`rounded-full px-2 py-0.5 text-xs transition-colors ${
+                                    isPunct    ? "text-gray-600 cursor-default"
+                                    : isSelf   ? "border border-gray-500/40 bg-gray-800/40 text-gray-500 cursor-default"
+                                    : exists   ? "border border-green-500/40 bg-green-900/20 text-green-300 cursor-default"
+                                    : inFlight ? "border border-amber-500/40 bg-amber-900/20 text-amber-300 cursor-wait"
+                                    : "border border-blue-500/40 bg-blue-900/20 text-blue-300 hover:bg-blue-800/40"
+                                  }`}
+                                >
+                                  {isPunct || isSelf ? chip.text : exists ? `✓ ${chip.text}` : inFlight ? `⋯ ${chip.text}` : `+ ${chip.text}`}
+                                </button>
+                              </div>
+                              {pi < chips.length - 1 && (
+                                chips[pi + 1].sepIsSpaceOnly ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const next = [...examples];
+                                      next[i] = { ...next[i], sentence: removeSepAt(ex.sentence, pi) };
+                                      setExamples(next);
+                                    }}
+                                    className="self-start mt-0.5 px-0.5 text-xs leading-none text-gray-500 hover:text-red-400"
+                                    title="Remove segment boundary"
+                                  >
+                                    ╱
+                                  </button>
+                                ) : (
+                                  <span className="self-start mt-0.5 text-xs text-gray-600">·</span>
+                                )
+                              )}
+                            </Fragment>
+                          );
+                        });
+                      })()}
+                      </div>
+                    );
+                  })()}
+                  <div className="flex gap-2">
+                    {wordLanguage !== "english" && (
+                      <input
+                        type="text"
+                        aria-label={`${t("translationLabel")} ${i + 1}`}
+                        value={displayTranslation(ex.translation)}
+                        onChange={(e) => {
+                          const next = [...examples];
+                          next[i] = { ...next[i], translation: e.target.value };
+                          setExamples(next);
+                        }}
+                        placeholder={t("translationLabel")}
+                        className="min-w-0 flex-1 rounded border border-gray-600 bg-gray-800 px-2 py-1 text-sm text-gray-100 focus:border-blue-400 focus:outline-none"
+                      />
+                    )}
+                    {examples.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setExamples(examples.filter((_, j) => j !== i))}
+                        className="text-xs text-red-400 hover:text-red-300"
+                      >
+                        {t("removeExample")}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
               <button
                 type="button"
                 onClick={() => setExamples([...examples, { sentence: "", translation: "" }])}
-                className="text-xs text-blue-400 hover:text-blue-300"
+                className="min-h-10 rounded-lg border border-blue-400/30 px-3 text-sm font-medium text-blue-200 hover:bg-blue-400/10"
               >
                 + {t("addExample")}
               </button>
-            </div>
-            {examples.map((ex, i) => (
-              <div key={i} ref={i === examples.length - 1 ? lastExampleRef : undefined} className="mb-2 rounded-lg border border-gray-600 bg-gray-700 p-2 space-y-1">
-                <textarea
-                  ref={(el) => {
-                    if (el) {
-                      el.style.height = "auto";
-                      el.style.height = el.scrollHeight + "px";
-                    }
-                  }}
-                  value={ex.sentence}
-                  onChange={(e) => {
-                    const next = [...examples];
-                    next[i] = { ...next[i], sentence: e.target.value };
-                    setExamples(next);
-                  }}
-                  rows={1}
-                  placeholder={wordLanguage === "chinese" ? `${t("sentence")} (use spaces to split)` : t("sentence")}
-                  className="w-full resize-none overflow-hidden rounded border border-gray-600 bg-gray-800 px-2 py-1 text-sm text-gray-100 focus:border-blue-400 focus:outline-none"
-                />
-                {wordLanguage === "chinese" && sentenceComplete(ex.sentence) && (() => {
-                  const chips = getChipInfo(ex.sentence);
-                  if (chips.length < 2) return null;
-                  return (
-                    <div className="flex flex-wrap items-start gap-1">
-                      {(() => {
-                      const anyDeactivated = chips.some(
-                        (c) =>
-                          c.text.trim().length > 0 &&
-                          !/^\p{P}+$/u.test(c.text) &&
-                          !(term.trim() && c.text === term.trim()) &&
-                          !isAdded(c.text) &&
-                          !pendingTerms?.has(c.text) &&
-                          !busySegments.has(c.text) &&
-                          !checkingTerms
-                      );
-                      return chips.map((chip, pi) => {
-                        const isPunct = /^\p{P}+$/u.test(chip.text) || chip.text.trim().length === 0;
-                        const isSelf  = !isPunct && !!term.trim() && chip.text === term.trim();
-                        // Three authoritative states: added (green ✓) / in-flight
-                        // (amber ⋯) / non-existing (blue +). `inFlight` folds
-                        // queued+processing (`pendingTerms`), a direct add (`busy`),
-                        // and the initial existence poll (`checkingTerms`).
-                        const exists  = isSelf || (!isPunct && isAdded(chip.text));
-                        const inFlight = !isPunct && !isSelf && !exists &&
-                          (!!pendingTerms?.has(chip.text) || busySegments.has(chip.text) || checkingTerms);
-                        return (
-                          <Fragment key={pi}>
-                            <div className="flex flex-col">
-                              <button
-                                type="button"
-                                disabled={isPunct || exists || inFlight}
-                                onClick={() => { if (!isPunct && !exists && !inFlight) handleAddSegment(chip.text, ex.sentence, ex.translation); }}
-                                className={`rounded-full px-2 py-0.5 text-xs transition-colors ${
-                                  isPunct    ? "text-gray-600 cursor-default"
-                                  : isSelf   ? "border border-gray-500/40 bg-gray-800/40 text-gray-500 cursor-default"
-                                  : exists   ? "border border-green-500/40 bg-green-900/20 text-green-300 cursor-default"
-                                  : inFlight ? "border border-amber-500/40 bg-amber-900/20 text-amber-300 cursor-wait"
-                                  : "border border-blue-500/40 bg-blue-900/20 text-blue-300 hover:bg-blue-800/40"
-                                }`}
-                              >
-                                {isPunct || isSelf ? chip.text : exists ? `✓ ${chip.text}` : inFlight ? `⋯ ${chip.text}` : `+ ${chip.text}`}
-                              </button>
-                            </div>
-                            {pi < chips.length - 1 && (
-                              chips[pi + 1].sepIsSpaceOnly ? (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const next = [...examples];
-                                    next[i] = { ...next[i], sentence: removeSepAt(ex.sentence, pi) };
-                                    setExamples(next);
-                                  }}
-                                  className="self-start mt-0.5 px-0.5 text-xs leading-none text-gray-500 hover:text-red-400"
-                                  title="Remove segment boundary"
-                                >
-                                  ╱
-                                </button>
-                              ) : (
-                                <span className="self-start mt-0.5 text-xs text-gray-600">·</span>
-                              )
-                            )}
-                          </Fragment>
-                        );
-                      });
-                    })()}
-                    </div>
-                  );
-                })()}
-                <div className="flex gap-2">
-                  {wordLanguage !== "english" && (
-                    <input
-                      type="text"
-                      value={displayTranslation(ex.translation)}
-                      onChange={(e) => {
-                        const next = [...examples];
-                        next[i] = { ...next[i], translation: e.target.value };
-                        setExamples(next);
-                      }}
-                      placeholder={t("translationLabel")}
-                      className="flex-1 rounded border border-gray-600 bg-gray-800 px-2 py-1 text-sm text-gray-100 focus:border-blue-400 focus:outline-none"
-                    />
-                  )}
-                  {examples.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => setExamples(examples.filter((_, j) => j !== i))}
-                      className="text-xs text-red-400 hover:text-red-300"
-                    >
-                      {t("removeExample")}
-                    </button>
-                  )}
+            </section>
+
+            {/* Groups (optional) */}
+            {groups.length > 0 && (
+              <div>
+                <label className="mb-1 block text-sm text-gray-400">{t("groups")}</label>
+                <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto rounded-lg border border-gray-600 bg-gray-700 p-2">
+                  {groups.map((group) => {
+                    const selected = selectedGroupIds.has(group.id);
+                    return (
+                      <button
+                        key={group.id}
+                        type="button"
+                        onClick={() => {
+                          // Single-select: a word belongs to at most ONE category-A
+                          // group and the server enforces it on write, so letting two
+                          // be checked here would only promise what the save cannot keep.
+                          setSelectedGroupIds((prev) =>
+                            prev.has(group.id) ? new Set() : new Set([group.id])
+                          );
+                        }}
+                        className={`rounded-full px-2.5 py-1 text-xs transition-colors ${
+                          selected
+                            ? "bg-indigo-600 text-white"
+                            : "bg-gray-600 text-gray-300 hover:bg-gray-500"
+                        }`}
+                      >
+                        {group.name}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
-            ))}
-            <p className="text-xs text-gray-500">LLM will generate if empty</p>
+            )}
+
+            <div>
+              <GroupBSelect
+                kind="word"
+                language={wordLanguage}
+                selectedIds={groupBIds}
+                onChange={setGroupBIds}
+              />
+            </div>
+
+            <details open={!!initialItem} className="rounded-xl border border-gray-700 bg-gray-900/60">
+              <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-gray-200">{t("wordAddOptionalDetails")}</summary>
+              <div className="space-y-4 border-t border-gray-700 px-4 py-4">
+                {/* Definitions (optional) */}
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="text-sm text-gray-400">{t("definition")}</label>
+                    <button
+                      type="button"
+                      onClick={() => setDefinitions([...definitions, { langSelect: "", text: "" }])}
+                      className="text-xs text-blue-400 hover:text-blue-300"
+                    >
+                      + {t("addDefinition")}
+                    </button>
+                  </div>
+                  {definitions.map((def, i) => (
+                    <div key={i} className="mb-2 flex gap-2">
+                      <select
+                        value={def.langSelect}
+                        onChange={(e) => {
+                          const next = [...definitions];
+                          next[i] = { ...next[i], langSelect: e.target.value };
+                          setDefinitions(next);
+                        }}
+                        className="w-20 shrink-0 rounded-lg border border-gray-600 bg-gray-700 px-2 py-1.5 text-sm text-gray-100 focus:border-blue-400 focus:outline-none sm:w-28"
+                      >
+                        <option value="">--</option>
+                        {LANG_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
+                      <textarea
+                        rows={2}
+                        value={def.text}
+                        onChange={(e) => {
+                          const next = [...definitions];
+                          next[i] = { ...next[i], text: e.target.value };
+                          setDefinitions(next);
+                        }}
+                        placeholder={t("definition")}
+                        className="min-w-0 flex-1 resize-y rounded-lg border border-gray-600 bg-gray-700 px-2 py-1.5 text-sm text-gray-100 placeholder-gray-500 focus:border-blue-400 focus:outline-none"
+                      />
+                      {definitions.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setDefinitions(definitions.filter((_, j) => j !== i))}
+                          className="text-xs text-red-400 hover:text-red-300"
+                        >
+                          {t("removeDefinition")}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Level (optional, non-English languages with defined levels) */}
+                {LEVEL_OPTIONS[wordLanguage] && (
+                  <div>
+                    <label className="mb-1 block text-sm text-gray-400">{t("levelsColumn")}</label>
+                    <select
+                      value={level}
+                      onChange={(e) => setLevel(e.target.value)}
+                      className="w-full rounded-lg border border-gray-600 bg-gray-700 px-3 py-2 text-sm text-gray-100 focus:border-blue-400 focus:outline-none"
+                    >
+                      <option value="">-- LLM will assign --</option>
+                      {level && !LEVEL_OPTIONS[wordLanguage].includes(level) && (
+                        <option value={level}>{level}</option>
+                      )}
+                      {LEVEL_OPTIONS[wordLanguage].map((lv) => (
+                        <option key={lv} value={lv}>{lv}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {/* Topics (optional, multi-select) */}
+                <div>
+                  <label className="mb-1 block text-sm text-gray-400">{t("topic")}</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {ALL_TOPICS.map((topic) => {
+                      const selected = topics.includes(topic);
+                      return (
+                        <button
+                          key={topic}
+                          type="button"
+                          onClick={() => setTopics(selected ? topics.filter((t) => t !== topic) : [...topics, topic])}
+                          className={`rounded-full px-2.5 py-1 text-xs transition-colors ${
+                            selected
+                              ? "bg-blue-600 text-white"
+                              : "bg-gray-700 text-gray-400 hover:bg-gray-600"
+                          }`}
+                        >
+                          {topic}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-1 text-xs text-gray-500">LLM will generate if none selected</p>
+                </div>
+
+                {/* Transliteration (optional, Chinese only) */}
+                {wordLanguage === "chinese" && (
+                  <div>
+                    <label className="mb-1 block text-sm text-gray-400">{t("transliteration")}</label>
+                    <PinyinInput
+                      value={transliteration}
+                      onChange={setTransliteration}
+                      placeholder="LLM will generate if empty"
+                      className="w-full rounded-lg border border-gray-600 bg-gray-700 px-3 py-2 text-sm text-gray-100 placeholder-gray-500 focus:border-blue-400 focus:outline-none"
+                    />
+                  </div>
+                )}
+              </div>
+            </details>
+
+            {segmentAddError && (
+              <p className="text-xs text-red-400">{segmentAddError}</p>
+            )}
           </div>
-
-          {segmentAddError && (
-            <p className="order-2 text-xs text-red-400">{segmentAddError}</p>
-          )}
-
-          {/* Actions */}
-          <div className="order-2 flex justify-end gap-3 pt-2">
+          <div className="flex flex-wrap justify-end gap-3 border-t border-gray-700 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
             <button
               type="button"
               onClick={onClose}
@@ -879,7 +889,7 @@ export default function SmartAddWordModal({ onSave, onClose, prefill, defaultLan
               disabled={saving || queued || !term.trim() || !!pendingTerms?.has(term.trim())}
               className={`rounded-lg px-4 py-2 text-sm text-white disabled:opacity-50 ${queued ? "bg-green-600 hover:bg-green-500" : "bg-blue-600 hover:bg-blue-500"}`}
             >
-              {saving ? t("addingWord") : queued ? "✓ Queued" : onDraftSave ? t("saveDraft") : t("save")}
+              {saving ? t("addingWord") : queued ? "✓ Queued" : onDraftSave ? t("saveDraft") : t("addWord")}
             </button>
             {/* Draft review mode: promotion is a separate, explicit action. */}
             {onDraftSave && (
