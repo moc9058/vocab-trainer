@@ -161,7 +161,7 @@ test("REST and MCP worker share English validation, generation, persistence and 
     assert.equal((await db.doc(`example_sentences/${pairedDoc.exampleIds[0]}`).get()).exists, true);
     assert.equal((await db.doc(`example_sentences/${pairedDoc.exampleIds[2]}`).get()).exists, false);
 
-    const oldSenses = [{ text: { ko: "의미 1" } }, { text: { ja: "意味 2" } }];
+    const oldSenses = [{ text: { ...definition, zh: "推迟审议。" } }, { text: { ja: "意味 2" } }];
     await db.doc("words/legacy-paired").set({
       language: "english", term: "legacy paired", definitions: oldSenses, exampleIds: [pairedDoc.exampleIds[0]],
     });
@@ -175,6 +175,8 @@ test("REST and MCP worker share English validation, generation, persistence and 
       },
     } });
     assert.equal(oldUpdate.statusCode, 200, oldUpdate.body);
+    assert.deepEqual((await byId("legacy-paired")).entry.senses,
+      [{ ...oldContent[0], exampleSentences: [repeated] }, oldContent[1]]);
     assert.deepEqual(oldUpdate.json().entry.unassignedExampleSentences, []);
     assert.deepEqual((await db.doc("words/legacy-paired").get()).data()?.exampleIds, [pairedDoc.exampleIds[0]]);
 
@@ -189,10 +191,11 @@ test("REST and MCP worker share English validation, generation, persistence and 
     } });
     assert.equal(plain.statusCode, 201, plain.body);
     const plainId = plain.json().id as string;
-    const legacy = { language: "english", term: "legacy", definitions: [{ text: { ko: "유산", ja: "遺産" } }] };
+    const legacyTranslations = { en: "Inheritance", ko: "유산", ja: "遺産", zh: "遗产" };
+    const legacy = { language: "english", term: "legacy", definitions: [{ text: legacyTranslations }] };
     await db.doc("words/legacy").set(legacy);
     await db.doc("words/foreign-quiz-word").set({ ...legacy, language: "chinese" });
-    assert.equal((await byId("legacy")).entry.definition, "유산\n遺産");
+    assert.equal((await byId("legacy")).entry.definition, "Inheritance\n유산\n遺産\n遗产");
     const started = await startQuiz();
     assert.equal(started.statusCode, 201, started.body);
     const ids: string[] = started.json().wordIds;
@@ -210,6 +213,8 @@ test("REST and MCP worker share English validation, generation, persistence and 
     assert.deepEqual(quizQuestions.get(plainId)?.definitions, []);
     assert.equal(quizQuestions.get(plainId)?.examples?.[0].sentence, "They suspended it.");
     assert.deepEqual(quizQuestions.get("legacy")?.definitions, legacy.definitions);
+    assert.deepEqual(quizQuestions.get("legacy")?.englishContent?.senses,
+      [{ definition: legacyTranslations, exampleSentences: [] }]);
     assert.ok([...quizQuestions.values()].some(question => question.definitions[0]?.text.en === definition.en));
     const graded = await app.inject({ method: "POST", url: "/api/quiz/answer",
       payload: { sessionId: "english", wordId: plainId, correct: true },

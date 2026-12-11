@@ -12,7 +12,7 @@ home, ask the user to create one in the app and select it.
 
 Use `create_vocabulary` with `entry.groups` and an ordered `entry.senses` list.
 Each sense contains a `definition` (plain text or translations keyed by `en`,
-`ko`, and `ja`) and its own `exampleSentences`. Preserve supplied wording,
+`ko`, `ja`, and `zh`) and its own `exampleSentences`. Preserve supplied wording,
 order and repeats. If there is no definition, the server generates one sense
 with English, Korean and Japanese meanings. Missing examples generate English
 sentences for each supplied sense. Multiple senses each need a definition.

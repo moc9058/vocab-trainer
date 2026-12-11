@@ -9,7 +9,9 @@ export const englishMeanings = z.strictObject({
   ko: nonblank(8000),
   ja: nonblank(8000),
 });
-const translatedDefinition = englishMeanings.partial().refine(value => Object.keys(value).length > 0);
+const storedEnglishMeanings = englishMeanings.extend({ zh: nonblank(8000).optional() });
+const translatedDefinition = storedEnglishMeanings.partial()
+  .refine(value => Object.keys(value).length > 0);
 const senseDefinition = z.union([nonblank(8000), translatedDefinition]);
 const examples = (limit: number) => z.array(z.string().max(8000)).max(limit)
   .transform(rows => rows.filter(row => Boolean(row.trim())));
@@ -35,7 +37,7 @@ export const englishCreate = z.strictObject({
 }).refine(compatibleFields).refine(input => !input.senses || input.senses.length === 1
   || input.senses.every(sense => typeof sense.definition === "string" ? Boolean(sense.definition.trim()) : Boolean(sense.definition)));
 export const englishPatch = z.strictObject({
-  ...common, ...paired, definition: z.union([z.string().max(8000), englishMeanings]),
+  ...common, ...paired, definition: z.union([z.string().max(8000), storedEnglishMeanings]),
   senses: z.array(editSense).max(maxEnglishSenses),
 }).partial().refine(compatibleFields).refine(patch => Object.keys(patch).length > 0);
 

@@ -3,7 +3,7 @@ import { apiFetch } from "./transport";
 
 export const maxEnglishSenses = 10;
 export const maxEnglishExamples = 10;
-export type EnglishDefinition = string | Partial<Record<"en" | "ko" | "ja", string>>;
+export type EnglishDefinition = string | Partial<Record<"en" | "ko" | "ja" | "zh", string>>;
 export interface EnglishSense {
   definition: EnglishDefinition;
   exampleSentences: string[];

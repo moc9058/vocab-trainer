@@ -6,7 +6,7 @@ home, optional Group B memberships and an ordered list of senses.
 | Field | Behavior |
 | --- | --- |
 | `word` | Required on create. Case, punctuation and surrounding whitespace are preserved. |
-| `senses` | Up to 10 senses. Each `definition` is plain text or a translation object with one or more nonblank `en`, `ko` or `ja` values. Each `exampleSentences` list holds up to 10 ordered English sentences. Blank rows are dropped and repetitions are kept. |
+| `senses` | Up to 10 senses. Each `definition` is plain text or a translation object with one or more nonblank `en`, `ko`, `ja` or `zh` values. Each `exampleSentences` list holds up to 10 ordered English sentences. Blank rows are dropped and repetitions are kept. |
 | `unassignedExampleSentences` | Examples from old entries whose senses are unknown. To assign an example, move it into a sense and replace both lists in one patch. |
 | `groups` | Select at least one existing English group on create. A B-only selection receives the latest A home plus the selected B groups. Supply the whole selection when editing memberships. |
 
@@ -65,7 +65,9 @@ Reopening `/english/quiz` resumes an unfinished quiz or review.
 
 The app and quiz use `config/english_vocabulary.ready` as their availability
 gate. English activation can preserve the existing collection. The library and quiz preserve existing translations and display unassigned
-examples separately. Saving an unrelated field preserves the sense data.
+examples separately. Each translation has its own language label in the library
+and quiz, including Chinese translations from legacy entries. Saving an unrelated
+field preserves the sense data.
 
 ## Optional legacy-data reset and rollback
 

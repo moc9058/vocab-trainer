@@ -11,7 +11,7 @@ const home = "/english/vocabulary";
 const control = "min-h-11 w-full rounded-lg border border-gray-600 bg-gray-950 px-3 py-2 text-gray-100";
 const button = "inline-flex min-h-11 items-center rounded-lg border border-gray-600 px-3 py-2 hover:bg-gray-700 disabled:opacity-50";
 const primary = `${button} border-blue-700 bg-blue-700 font-semibold hover:bg-blue-600`;
-const languages = [["en", "englishMeaningEn"], ["ko", "englishMeaningKo"], ["ja", "englishMeaningJa"]] as const;
+const languages = [["en", "englishMeaningEn"], ["ko", "englishMeaningKo"], ["ja", "englishMeaningJa"], ["zh", "englishMeaningZh"]] as const;
 const blankSense: EnglishSense = { definition: "", exampleSentences: [""] };
 const blank: EnglishEntry = { word: "", groups: [], senses: [blankSense], unassignedExampleSentences: [] };
 
@@ -64,8 +64,8 @@ function Definition({ value }: { value: EnglishDefinition }) {
   }
   return <dl className="grid sm:grid-cols-2">
     {languages.filter(([code]) => value[code]).map(([code, label]) => <div key={code} className={`min-w-0 px-4 py-4 sm:px-6 ${
-      code === "en" ? "sm:col-span-2" : "border-t border-teal-200/15 bg-gray-950/30"
-    } ${code === "ja" ? "sm:border-l" : ""}`}>
+      code === "en" ? "" : "border-t border-teal-200/15 bg-gray-950/30"
+    } ${code === "en" || code === "zh" ? "sm:col-span-2" : ""} ${code === "ja" && value.ko ? "sm:border-l" : ""}`}>
       <dt className="text-sm font-medium text-teal-200/85">{t(label)}</dt>
       <dd lang={code} className={`mt-1 whitespace-pre-wrap [overflow-wrap:anywhere] ${
         code === "en" ? "text-lg/8" : "text-base/7 text-gray-200"

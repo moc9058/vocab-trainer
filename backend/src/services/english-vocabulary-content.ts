@@ -32,12 +32,12 @@ export function readEnglishContent(data: FirebaseFirestore.DocumentData, sentenc
 
   const definitions = normalizeWordDefinitions(data).flatMap(({ text }): EnglishDefinition[] => {
     const translations: EnglishTranslations = {};
-    for (const code of ["en", "ko", "ja"] as const) {
+    for (const code of ["en", "ko", "ja", "zh"] as const) {
       const value = text[code];
       if (typeof value === "string" && value.trim()) translations[code] = value;
     }
     const other = Object.entries(text).flatMap(([code, value]) =>
-      !["en", "ko", "ja"].includes(code) && typeof value === "string" && value.trim() ? [value] : []);
+      !Object.hasOwn(translations, code) && typeof value === "string" && value.trim() ? [value] : []);
     if (other.length) return [[...Object.values(translations), ...other].join("\n")];
     return Object.keys(translations).length ? [translations] : [];
   });
