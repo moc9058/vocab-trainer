@@ -13,13 +13,19 @@ const storedEnglishMeanings = englishMeanings.extend({ zh: nonblank(8000).option
 const translatedDefinition = storedEnglishMeanings.partial()
   .refine(value => Object.keys(value).length > 0);
 const senseDefinition = z.union([nonblank(8000), translatedDefinition]);
+const meaningInput = z.string().max(8000);
+const createDefinition = z.union([
+  meaningInput,
+  z.strictObject({ en: meaningInput, ko: meaningInput, ja: meaningInput, zh: meaningInput }).partial()
+    .transform(values => Object.fromEntries(Object.entries(values).filter(([, value]) => value.trim()))),
+]).transform(value => typeof value === "object" && !Object.keys(value).length ? "" : value);
 const examples = (limit: number) => z.array(z.string().max(8000)).max(limit)
   .transform(rows => rows.filter(row => Boolean(row.trim())));
 const senseExamples = examples(maxEnglishExamples);
 const groups = z.array(englishId).min(1).max(100)
   .refine(ids => new Set(ids).size === ids.length);
 const createSense = z.strictObject({
-  definition: z.union([z.string().max(8000), translatedDefinition]).optional(),
+  definition: createDefinition.optional(),
   exampleSentences: senseExamples.optional(),
 });
 const editSense = z.strictObject({ definition: senseDefinition, exampleSentences: senseExamples });
@@ -32,10 +38,9 @@ function compatibleFields(input: { senses?: unknown; unassignedExampleSentences?
 }
 
 export const englishCreate = z.strictObject({
-  ...common, definition: z.string().max(8000).optional(),
+  ...common, definition: createDefinition.optional(),
   senses: z.array(createSense).min(1).max(maxEnglishSenses).optional(),
-}).refine(compatibleFields).refine(input => !input.senses || input.senses.length === 1
-  || input.senses.every(sense => typeof sense.definition === "string" ? Boolean(sense.definition.trim()) : Boolean(sense.definition)));
+}).refine(compatibleFields);
 export const englishPatch = z.strictObject({
   ...common, ...paired, definition: z.union([z.string().max(8000), storedEnglishMeanings]),
   senses: z.array(editSense).max(maxEnglishSenses),

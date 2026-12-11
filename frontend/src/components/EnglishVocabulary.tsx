@@ -202,6 +202,7 @@ function SenseEditor({ sense, index, count, editing, onChange, onMove, onRemove 
   const setExamples = (exampleSentences: string[]) => onChange({ ...sense, exampleSentences });
   return <fieldset className="space-y-3 rounded-xl border border-gray-700 p-3">
     <legend className="px-1 font-semibold">{label}</legend>
+    {!editing && <p className="text-sm text-gray-400">{t("generateDefinitionHelp")}</p>}
     <div className="flex flex-wrap gap-2">
       {count > 1 && <ReorderButtons label={label} index={index} count={count} onMove={onMove} />}
       {(editing || count > 1) && <button className={button} type="button" onClick={onRemove}>{t("englishRemoveSense")}</button>}
@@ -288,17 +289,15 @@ function Editor({ record, initialGroups, back }: { record?: EnglishRecord; initi
         : Object.fromEntries(Object.entries(definition).filter(([, value]) => value.trim())),
       exampleSentences,
     }));
-    const requiresDefinition = editing || senses.length > 1;
     const needsGroup = !editing || changed.has("groups");
-    if (!entry.word.trim() || (needsGroup && !entry.groups.length) || (requiresDefinition && senses.some(({ definition }) =>
+    if (!entry.word.trim() || (needsGroup && !entry.groups.length) || (editing && senses.some(({ definition }) =>
       typeof definition === "string" ? !definition.trim() : !Object.keys(definition).length))) {
       setError(new ApiError(400, "", { code: "VALIDATION_ERROR" }));
       return;
     }
     const values = { ...entry, senses };
     const patch = Object.fromEntries([...changed].map(key => [key, values[key]])) as Partial<EnglishEntry>;
-    const create = { word: entry.word, groups: entry.groups, senses: senses.map(sense =>
-      typeof sense.definition !== "string" && !Object.keys(sense.definition).length ? { ...sense, definition: "" } : sense) };
+    const create = { word: entry.word, groups: entry.groups, senses };
     const payload = JSON.stringify(base ? [base.version, patch] : create);
     if (pending.current?.payload !== payload) pending.current = { payload, id: crypto.randomUUID() };
     running.current = true;

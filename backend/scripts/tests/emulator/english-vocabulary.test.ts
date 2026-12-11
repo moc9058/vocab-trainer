@@ -145,6 +145,19 @@ test("REST and MCP worker share English validation, generation, persistence and 
     assert.deepEqual(pairedDoc.englishSenses.flatMap((sense: { exampleIds: string[] }) => sense.exampleIds), pairedDoc.exampleIds);
     assert.equal(pairedDoc.exampleIds[0], pairedDoc.exampleIds[1]);
 
+    const sensesWithBlank = [
+      { definition: { en: "A long piece of wood.", ja: " " }, exampleSentences: ["He cut the plank in half."] },
+      { definition: { en: "", ko: " ", ja: "" }, exampleSentences: ["They held the plank for 30 seconds."] },
+    ];
+    const generatedSense = await app.inject({ method: "POST", url: base, payload: {
+      operationId: randomUUID(), entry: { word: "plank", groups: ["home"], senses: sensesWithBlank },
+    } });
+    assert.equal(generatedSense.statusCode, 201, generatedSense.body);
+    const suppliedSense = { ...sensesWithBlank[0], definition: { en: "A long piece of wood." } };
+    assert.deepEqual(generatedSense.json().entry.senses, [suppliedSense, { ...sensesWithBlank[1], definition }]);
+    assert.deepEqual(calls.at(-1)?.keys, ["definition"]);
+    assert.deepEqual(calls.at(-1)?.input.otherSenses, [suppliedSense]);
+
     const patchPaired = (patch: object, expectedVersion = pairedVersion) => app.inject({
       method: "PATCH", url: `${base}/${pairedId}`, payload: { operationId: randomUUID(), expectedVersion, patch },
     });

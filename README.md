@@ -324,6 +324,9 @@ cd backend && FIRESTORE_PROJECT=vocab-trainer-490014 npx tsx scripts/migrate-llm
 
 Reads OpenAI API and model settings from `.env` and writes them to Firestore `config/llm`. The backend will automatically fetch LLM config from Firestore when `.env` is not available (e.g., in deployed environments).
 
+The sample environment uses GPT-6 Luna for the mini tier, GPT-6.2 Sol for
+the full tier, and GPT-6.1 Sol as the availability fallback.
+
 Note this uploads only the API key, the two **tier defaults**, and the optional
 model-unavailable fallback. Per-feature model
 assignment lives in a separate document, `config/llm_models`, which is edited from the
@@ -792,7 +795,14 @@ For Chinese, the LLM also generates word-level pinyin segments for each example 
 }
 ```
 
-Only `term` is required. All other fields are optional and will be filled or supplemented by the LLM if omitted or empty. Any `definitions[].text` entries the user provides are treated as **anchor senses** — kept verbatim and used to disambiguate which lexical entry the user means — but the LLM **always** generates definitions and example translations in all four supported ISO 639-1 codes (`en`, `ja`, `ko`, `zh`), regardless of which subset the client requests. Client-side display filtering happens via the `displayDefinitionLanguages` / `displayExampleTranslationLanguages` settings. For Chinese the response `level` is constrained to one of `HSK1-4`, `HSK5`, `HSK6`, `HSK7-9`, `Advanced`.
+Only `term` is required. The LLM fills or supplements omitted and empty fields.
+Nonblank `definitions[].text` entries are preserved verbatim and used to identify
+the intended senses. A new Chinese entry requires an English, Korean and Japanese
+definition for each sense. The server discards blank definition rows before
+generation and rejects incomplete Chinese definitions before saving the word.
+Client-side display filtering uses `displayDefinitionLanguages` and
+`displayExampleTranslationLanguages`. For Chinese, `level` is one of `HSK1-4`,
+`HSK5`, `HSK6`, `HSK7-9` or `Advanced`.
 
 **Response:** `201` with the created `Word`.
 

@@ -10,14 +10,17 @@ process.env.FIRESTORE_DATABASE_ID = "vocab-database";
 const db = new Firestore({ projectId: process.env.FIRESTORE_PROJECT, databaseId: "vocab-database" });
 const actualLLM = await import("../../../src/llm.js");
 let llmCalls = 0;
-let missingKorean = false;
+let missingLanguage: "ko" | "ja" | undefined;
+let definitionInput: unknown;
 let duringGeneration: (() => Promise<void>) | undefined;
 mock.module("../../../src/llm.js", { namedExports: {
   ...actualLLM,
-  callLLM: async () => {
+  callLLM: async ({ route, user }: { route: string; user: string }) => {
     llmCalls++;
+    if (route === "vocab/smart-add") definitionInput = JSON.parse(user).definitions;
     await duringGeneration?.();
-    return JSON.stringify({ transliteration: "test", definitions: [{ text: { en: "test", ...(missingKorean ? {} : { ko: "테스트" }) } }], examples: [], topics: ["Education"], notes: "" });
+    const text = { en: "test", ja: "試験", ko: "테스트" };
+    return JSON.stringify({ transliteration: "test", definitions: [{ text: { ...text, ...(missingLanguage ? { [missingLanguage]: "" } : {}) } }], examples: [], topics: ["Education"], notes: "" });
   },
 } });
 await db.doc("config/vocabulary").set({ smartAddSchema: {}, smartAddPrompts: { default: "Generate word definitions" }, segmentPrompt: "", segmentSchema: {} });
@@ -48,8 +51,10 @@ test("registration chooses a required A home and atomically attaches requested B
       assert.equal(invalid.statusCode, 400, invalid.body);
       assert.equal(llmCalls, before);
     }
-    const automatic = await create("automatic");
+    const automatic = await create("automatic", { definitions: [{ text: { ja: " ", ko: "" } }, { text: {} }] });
     assert.equal(automatic.statusCode, 201, automatic.body);
+    assert.equal(definitionInput, null);
+    assert.deepEqual(automatic.json().definitions[0].text, { en: "test", ja: "試験", ko: "테스트" });
     assert.ok((await members("new-a")).includes(automatic.json().id));
     assert.equal((await members("old-a")).length, 0);
     const explicit = await create("explicit", { groupIds: ["old-a", "b1"], groupBIds: ["b1", "b2"] });
@@ -84,12 +89,13 @@ test("registration chooses a required A home and atomically attaches requested B
     assert.equal((await db.collection("words").get()).size, beforeWords);
     assert.equal(await storage.lookupWordByTerm("chinese", "deleted-group"), null);
     duringGeneration = undefined;
-    // Missing Korean is rejected before word/index/example writes.
-    missingKorean = true;
-    const missingKo = await create("missing-korean");
-    assert.equal(missingKo.statusCode, 502, missingKo.body);
-    assert.equal(await storage.lookupWordByTerm("chinese", "missing-korean"), null);
-    missingKorean = false;
+    for (const code of ["ko", "ja"] as const) {
+      missingLanguage = code;
+      const missingGloss = await create(`missing-${code}`);
+      assert.equal(missingGloss.statusCode, 502, missingGloss.body);
+      assert.equal(await storage.lookupWordByTerm("chinese", `missing-${code}`), null);
+    }
+    missingLanguage = undefined;
     await storage.createLanguage("korean");
     await seed("korean-a", "2026-11-01", "A", "korean");
     const korean = await app.inject({ method: "POST", url: "/api/vocab/korean/smart-add", payload: { term: "시험" } });

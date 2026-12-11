@@ -94,8 +94,12 @@ const vocabConfig = await getVocabularyConfig();
       if (isChinese) {
         userInput.transliteration = body.transliteration || null;
       }
-      userInput.definitions = (body.definitions && body.definitions.length > 0)
-        ? normalizeWordDefinitions(body) : null;
+      const userDefs = normalizeWordDefinitions(body).flatMap(definition => {
+        const text = Object.fromEntries(Object.entries(definition.text).filter(([, value]) =>
+          typeof value === "string" && value.trim()));
+        return Object.keys(text).length ? [{ ...definition, text }] : [];
+      });
+      userInput.definitions = userDefs.length ? userDefs : null;
       userInput.topics = (body.topics && body.topics.length > 0)
         ? body.topics : null;
       // Empty translations (chip adds send `""`) become null so the LLM
@@ -137,7 +141,6 @@ const vocabConfig = await getVocabularyConfig();
       }
 
       // Merge: user-provided fields take priority; definitions & examples get supplemented
-      const userDefs = normalizeWordDefinitions(body);
       const userDefCount = userDefs.length;
       const generatedDefs = (llmResult.definitions ?? []) as (import("../types.js").WordMeaning & {
         inputDefinitionIndex?: number | null; distinctSenseReason?: string; contrastExample?: string;
@@ -207,6 +210,10 @@ const vocabConfig = await getVocabularyConfig();
         notes: body.notes || (llmResult.notes as string) || "",
       };
 
+      if (isChinese && merged.definitions.some(({ text }) =>
+        ["en", "ko", "ja"].some(code => typeof text[code] !== "string" || !text[code].trim()))) {
+        throw new PreparationError(502, "Generated word meanings must include English, Korean and Japanese. Please retry.");
+      }
       try { requireKoreanDefinitions(merged.definitions); }
       catch { throw new PreparationError(502, "Generated word meanings did not include Korean. Please retry."); }
 

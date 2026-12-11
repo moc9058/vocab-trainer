@@ -645,6 +645,7 @@ export default function SmartAddWordModal({ onSave, onClose, prefill, defaultLan
                 + {t("addDefinition")}
               </button>
             </div>
+            {wordLanguage === "chinese" && <p className="mb-2 text-sm text-gray-400">{t("generateDefinitionHelp")}</p>}
             {definitions.map((def, i) => (
               <div key={i} className="mb-2 flex gap-2">
                 <select
@@ -669,7 +670,7 @@ export default function SmartAddWordModal({ onSave, onClose, prefill, defaultLan
                     next[i] = { ...next[i], text: e.target.value };
                     setDefinitions(next);
                   }}
-                  placeholder="LLM will generate if empty"
+                  placeholder={t("definition")}
                   className="flex-1 resize-y rounded-lg border border-gray-600 bg-gray-700 px-2 py-1.5 text-sm text-gray-100 placeholder-gray-500 focus:border-blue-400 focus:outline-none"
                 />
                 {definitions.length > 1 && (

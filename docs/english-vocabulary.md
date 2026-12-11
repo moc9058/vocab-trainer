@@ -10,10 +10,10 @@ home, optional Group B memberships and an ordered list of senses.
 | `unassignedExampleSentences` | Examples from old entries whose senses are unknown. To assign an example, move it into a sense and replace both lists in one patch. |
 | `groups` | Select at least one existing English group on create. A B-only selection receives the latest A home plus the selected B groups. Supply the whole selection when editing memberships. |
 
-Creating with no definition generates one inferred sense in English, Korean
-and Japanese, using supplied examples as context. When several senses are
-supplied, each needs its own definition. The server generates only missing
-examples for each sense. A generation failure saves no entry. Duplicate
+On create, a blank definition is generated in English, Korean and Japanese.
+The server uses the sense's examples and the entry's other senses as context.
+Creating without any senses supplied generates one sense. The server fills
+empty example lists and preserves supplied sentences. A generation failure saves no entry. Duplicate
 creation returns the existing ID and preserves its content and groups.
 
 Editing replaces the `senses` or unassigned list when supplied and preserves

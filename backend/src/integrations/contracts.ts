@@ -13,6 +13,9 @@ const definition = z.strictObject({
   text: z.partialRecord(z.enum(['en', 'ja', 'ko']), text()).refine(value => Object.keys(value).length > 0),
   pinyins: z.array(text(200)).min(1).max(20).optional(),
 });
+const createDefinition = definition.extend({
+  text: z.partialRecord(z.enum(['en', 'ja', 'ko']), z.string().max(8000)),
+});
 const description = z.strictObject({
   partOfSpeech: z.literal(''),
   text: translations.refine(value => Boolean(value.ko || value.ja), 'A Korean or Japanese anchor is required'),
@@ -31,7 +34,7 @@ const targets = (word: boolean) => z.strictObject({
 const sourceContext = z.strictObject({ sentence: text(), surface: text(), contextualMeaning: text(2000), explanationLanguage: iso });
 const wordData = z.strictObject({
   term: text(200).transform(value => value.trim()), transliteration: text(1000).optional(),
-  definitions: z.array(definition).min(1).max(20).optional(), examples: z.array(example).max(10).optional(),
+  definitions: z.array(createDefinition).max(20).optional(), examples: z.array(example).max(10).optional(),
   topics: z.array(z.enum(TOPICS)).max(TOPICS.length).optional(),
   level: z.enum(['HSK1-4', 'HSK5', 'HSK6', 'HSK7-9', 'Advanced']).optional(),
   notes: z.string().max(8000).optional(), sourceContext: sourceContext.optional(),
