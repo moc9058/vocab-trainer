@@ -16,6 +16,15 @@ Creating without any senses supplied generates one sense. The server fills
 empty example lists and preserves supplied sentences. A generation failure saves no entry. Duplicate
 creation returns the existing ID and preserves its content and groups.
 
+In the app, **Add word** becomes available after you enter a nonblank term and
+select at least one group. After submission, the form clears the term,
+definitions and examples and keeps the selected groups so you can enter the
+next word. Up to four additions save at once, with any additional entries
+waiting for a slot. Each result appears below the form and in the library.
+Retry uses the original input and operation ID. Use **Edit submission** to
+correct a failed entry. Pending and failed submissions stay in memory while
+you navigate within the app, so keep the app open until you finish them.
+
 Editing replaces the `senses` or unassigned list when supplied and preserves
 omitted fields. An empty example list clears that sense's examples. Editing
 never triggers generation.

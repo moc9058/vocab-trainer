@@ -806,6 +806,11 @@ input sentence, it requires a generated example. It stores the original
 wording and generated examples in the existing paired-sense format. Clients
 that send explicit `senses` retain manual pairing.
 
+The English form uses `useEnglishCreateQueue` to run up to four creates in
+parallel. The queue survives route changes, refreshes the library list after a
+successful create, and retains failed payloads for correction or retry. An
+unchanged retry reuses the original operation ID.
+
 ## Word registration A/B targets (2026-11-02)
 
 `POST /api/vocab/:language/smart-add` accepts optional `groupIds` and `groupBIds`

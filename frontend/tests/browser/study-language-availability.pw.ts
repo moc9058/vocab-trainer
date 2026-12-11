@@ -181,9 +181,12 @@ for (const width of [390, 1200]) {
     await page.getByRole('checkbox', { name: 'A · Main' }).check();
     await page.getByRole('button', { name: 'Add word', exact: true }).click();
     await expect(page.getByRole('alert')).toContainText('Generation failed');
+    await page.getByRole('link', { name: 'Edit submission' }).click();
     await expect(page.getByRole('textbox', { name: /Word or phrase/ })).toHaveValue('table');
+    await expect(page.getByRole('textbox', { name: 'Sentence 2', exact: true })).toHaveValue('She tabled an amendment.');
     await expect(page.getByRole('checkbox', { name: 'A · Main' })).toBeChecked();
     await page.getByRole('button', { name: 'Add word', exact: true }).click();
+    await page.getByRole('link', { name: 'Open word', exact: true }).click();
     expect(operationIds[0]).toBe(operationIds[1]);
     await expect(page.getByRole('heading', { name: 'table', exact: true })).toBeVisible();
     for (const value of Object.values(meanings)) await expect(page.getByText(value, { exact: true })).toBeVisible();
@@ -207,6 +210,58 @@ for (const width of [390, 1200]) {
     expect(requests.some(path => path.includes('/quiz/'))).toBe(false);
   });
 }
+
+test('English additions require both fields and save in parallel across navigation', async ({ page }) => {
+  await mockApp(page, true);
+  await page.route('**/api/vocab/english/groups', route =>
+    route.fulfill({ json: [{ id: 'english-a', name: 'Main', category: 'A' }] }));
+  const received: string[] = [];
+  const release = new Map<string, () => void>();
+  const records: { id: string; version: string; entry: { word: string } }[] = [];
+  const root = '/api/english/vocabulary';
+  await page.route(url => url.pathname === root, async route => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({ json: { items: records, total: records.length, after: null } });
+    }
+    const { entry, operationId } = route.request().postDataJSON();
+    received.push(entry.word);
+    expect(entry.groups).toEqual(['english-a']);
+    await new Promise<void>(resolve => release.set(entry.word, resolve));
+    const record = { id: operationId, version: 'version-1', entry };
+    records.push(record);
+    return route.fulfill({ status: 201, json: record });
+  });
+  await page.goto('/english/vocabulary/new');
+  const term = page.getByRole('textbox', { name: /Word or phrase/ });
+  const group = page.getByRole('checkbox', { name: 'A · Main' });
+  const add = page.getByRole('button', { name: 'Add word', exact: true });
+  await expect(add).toBeDisabled();
+  await term.fill('term only');
+  await expect(add).toBeDisabled();
+  await group.check();
+  await term.fill('   ');
+  await expect(add).toBeDisabled();
+  const words = ['first', 'second', 'third', 'fourth', 'fifth'];
+  for (const word of words) {
+    await term.fill(word);
+    await add.click();
+    await expect(term).toHaveValue('');
+    await expect(term).toBeFocused();
+    await expect(group).toBeChecked();
+    await expect(add).toBeDisabled();
+  }
+  await expect.poll(() => [...received].sort()).toEqual(words.slice(0, 4).sort());
+  await expect(page.getByText('fifth · Queued', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Cancel', exact: true }).click();
+  await expect(page.getByText('Your English vocabulary library is empty.', { exact: false })).toBeVisible();
+  release.get('second')!();
+  await expect(page.getByRole('link', { name: 'second', exact: true })).toBeVisible();
+  await expect.poll(() => received.length).toBe(5);
+  await expect(page.getByText('first · Saving…', { exact: true })).toBeVisible();
+  for (const word of words.filter(word => word !== 'second')) release.get(word)!();
+  await expect(page.getByText('5 words', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open word', exact: true })).toHaveCount(5);
+});
 
 test('an existing English entry without a group can pair its legacy examples', async ({ page }) => {
   await mockApp(page, true);

@@ -2,10 +2,11 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import {
-  createEnglishGroup, createEnglishWord, deleteEnglishWord, englishGroups, englishWord, englishWords, updateEnglishWord,
+  createEnglishGroup, deleteEnglishWord, englishGroups, englishWord, englishWords, updateEnglishWord,
   maxEnglishExamples, maxEnglishSenses, type EnglishDefinition, type EnglishEntry, type EnglishGroup, type EnglishPage, type EnglishRecord, type EnglishSense,
 } from "../api/english-vocabulary";
 import { useI18n } from "../i18n/context";
+import { dismissEnglishCreate, enqueueEnglishCreate, retryEnglishCreate, useEnglishCreateQueue, type FailedEnglishCreate } from "../hooks/useEnglishCreateQueue";
 
 const home = "/english/vocabulary";
 const control = "min-h-11 w-full rounded-lg border border-gray-600 bg-gray-950 px-3 py-2 text-gray-100";
@@ -21,7 +22,7 @@ function move<T>(items: T[], index: number, offset: number) {
   return reordered;
 }
 
-function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, key: string) {
+function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, key: string, revision = 0) {
   const [state, setState] = useState<{ key: string; value?: T; error?: unknown }>();
   const [attempt, retry] = useState(0);
   useEffect(() => {
@@ -33,7 +34,7 @@ function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, key: string) {
     });
     return () => controller.abort();
   // The key is the identity of the request.
-  }, [key, attempt]);
+  }, [key, attempt, revision]);
   return { ...(state?.key === key ? state : {}), retry: () => { setState(undefined); retry(value => value + 1); } };
 }
 
@@ -106,14 +107,14 @@ function EntryFields({ entry, groups }: { entry: EnglishEntry; groups: EnglishGr
   </div>;
 }
 
-function VocabularyList() {
+function VocabularyList({ revision }: { revision: number }) {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
   const query = params.get("q") ?? "";
   const after = params.get("after") ?? undefined;
   const [search, setSearch] = useState(query);
   useEffect(() => setSearch(query), [query]);
-  const page = useLoad<EnglishPage>(signal => englishWords(query, after, signal), JSON.stringify([query, after]));
+  const page = useLoad<EnglishPage>(signal => englishWords(query, after, signal), JSON.stringify([query, after]), revision);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setParams(search.trim() ? { q: search.trim() } : {});
@@ -250,12 +251,22 @@ function ReorderButtons({ label, index, count, onMove }: {
   </>;
 }
 
-function Editor({ record, initialGroups, back }: { record?: EnglishRecord; initialGroups: EnglishGroup[]; back: string }) {
+function Editor({ record, initialGroups, back, correction }: {
+  record?: EnglishRecord; initialGroups: EnglishGroup[]; back: string; correction?: FailedEnglishCreate;
+}) {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const [entry, setEntry] = useState(record?.entry ?? blank);
-  const [examples, setExamples] = useState([""]);
-  const [manual, setManual] = useState(false);
+  const [failed, setFailed] = useState(correction);
+  const restored = correction?.entry;
+  const [entry, setEntry] = useState(record?.entry ?? (restored ? {
+    ...blank,
+    word: restored.word,
+    groups: restored.groups.filter(id => initialGroups.some(group => group.id === id)),
+    senses: "senses" in restored ? restored.senses : [],
+  } : blank));
+  const [examples, setExamples] = useState(restored && "exampleSentences" in restored && restored.exampleSentences.length
+    ? restored.exampleSentences : [""]);
+  const [manual, setManual] = useState(Boolean(restored && "senses" in restored));
   const [groups, setGroups] = useState(initialGroups);
   const [groupName, setGroupName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -265,11 +276,13 @@ function Editor({ record, initialGroups, back }: { record?: EnglishRecord; initi
   const [changed, setChanged] = useState(new Set<keyof EnglishEntry>());
   const pending = useRef<{ payload: string; id: string } | null>(null);
   const running = useRef(false);
+  const termInput = useRef<HTMLInputElement>(null);
   const editing = Boolean(record);
+  const hasCreateFields = Boolean(entry.word.trim()) && entry.groups.length > 0;
 
   function set<K extends keyof EnglishEntry>(key: K, value: EnglishEntry[K]) {
     setEntry(current => ({ ...current, [key]: value }));
-    setChanged(fields => new Set([...fields, key]));
+    if (editing) setChanged(fields => new Set([...fields, key]));
   }
   async function addGroup() {
     if (running.current || !groupName.trim()) return;
@@ -286,36 +299,44 @@ function Editor({ record, initialGroups, back }: { record?: EnglishRecord; initi
   async function save(event: FormEvent) {
     event.preventDefault();
     if (running.current || latest) return;
+    if (!base && !hasCreateFields) return;
     const senses = entry.senses.map(({ definition, exampleSentences }) => ({
       definition: typeof definition === "string" ? definition
         : Object.fromEntries(Object.entries(definition).filter(([, value]) => value.trim())),
       exampleSentences,
     }));
-    const needsGroup = !editing || changed.has("groups");
-    if (!entry.word.trim() || (needsGroup && !entry.groups.length) || (editing && senses.some(({ definition }) =>
-      typeof definition === "string" ? !definition.trim() : !Object.keys(definition).length))) {
+    if (!base) {
+      enqueueEnglishCreate({
+        word: entry.word,
+        groups: entry.groups,
+        ...(manual ? { senses } : { exampleSentences: examples.filter(sentence => sentence.trim()) }),
+      }, failed);
+      setFailed(undefined);
+      setEntry({ ...blank, groups: entry.groups });
+      setExamples([""]);
+      setManual(false);
+      setError(undefined);
+      termInput.current?.focus();
+      return;
+    }
+    if (!entry.word.trim() || (changed.has("groups") && !entry.groups.length) || senses.some(({ definition }) =>
+      typeof definition === "string" ? !definition.trim() : !Object.keys(definition).length)) {
       setError(new ApiError(400, "", { code: "VALIDATION_ERROR" }));
       return;
     }
     const values = { ...entry, senses };
     const patch = Object.fromEntries([...changed].map(key => [key, values[key]])) as Partial<EnglishEntry>;
-    const create = {
-      word: entry.word,
-      groups: entry.groups,
-      ...(manual ? { senses } : { exampleSentences: examples.filter(sentence => sentence.trim()) }),
-    };
-    const payload = JSON.stringify(base ? [base.version, patch] : create);
+    const payload = JSON.stringify([base.version, patch]);
     if (pending.current?.payload !== payload) pending.current = { payload, id: crypto.randomUUID() };
     running.current = true;
     setBusy(true);
     setError(undefined);
     try {
-      const result = base ? await updateEnglishWord(base.id, base.version, patch, pending.current.id)
-        : await createEnglishWord(create, pending.current.id);
+      const result = await updateEnglishWord(base.id, base.version, patch, pending.current.id);
       navigate(`${home}/${result.id}`, { replace: true, state: { from: back.split("?")[1] } });
     } catch (error) {
       setError(error);
-      if (base && error instanceof ApiError && error.code === "VERSION_CONFLICT") {
+      if (error instanceof ApiError && error.code === "VERSION_CONFLICT") {
         try {
           const [current, currentGroups] = await Promise.all([englishWord(base.id), englishGroups()]);
           setLatest(current);
@@ -348,7 +369,7 @@ function Editor({ record, initialGroups, back }: { record?: EnglishRecord; initi
       <fieldset disabled={busy || !!latest} className="space-y-5">
         <section className={editing ? "" : "space-y-5 rounded-2xl border border-gray-700 bg-gray-800/60 p-4 sm:p-6"}>
           <label className="block space-y-2 font-medium"><span>{t("englishWordRequired")}</span>
-            <input className={control} required maxLength={200} value={entry.word} onChange={event => set("word", event.target.value)} />
+            <input ref={termInput} className={control} required maxLength={200} value={entry.word} onChange={event => set("word", event.target.value)} />
           </label>
           {!editing && !manual && <>
             <fieldset className="space-y-3">
@@ -416,7 +437,7 @@ function Editor({ record, initialGroups, back }: { record?: EnglishRecord; initi
           </label>)}
         </fieldset>
         <div className="flex gap-2">
-          <button className={primary} disabled={busy || (editing && changed.size === 0)}>{t(busy ? "englishSaving" : editing ? "save" : "englishAdd")}</button>
+          <button className={primary} disabled={busy || (editing ? changed.size === 0 : !hasCreateFields)}>{t(busy ? "englishSaving" : editing ? "save" : "englishAdd")}</button>
           <Link className={button} to={record ? `${home}/${record.id}` : back}>{t("cancel")}</Link>
         </div>
       </fieldset>
@@ -424,25 +445,42 @@ function Editor({ record, initialGroups, back }: { record?: EnglishRecord; initi
   </>;
 }
 
-function VocabularyItem({ id, edit, back }: { id?: string; edit: boolean; back: string }) {
+function VocabularyItem({ id, edit, back, correction }: { id?: string; edit: boolean; back: string; correction?: FailedEnglishCreate }) {
   const { t } = useI18n();
   const load = useLoad(signal => Promise.all([id ? englishWord(id, signal) : Promise.resolve(undefined), englishGroups(signal)]), id ?? "new");
   if (load.error) return <Failure error={load.error} retry={load.retry} />;
   if (!load.value) return <p role="status">{t("englishLoading")}</p>;
   const [record, groups] = load.value;
-  return record ? <EntryView record={record} groups={groups} edit={edit} back={back} /> : <Editor initialGroups={groups} back={back} />;
+  return record ? <EntryView record={record} groups={groups} edit={edit} back={back} /> : <Editor initialGroups={groups} back={back} correction={correction} />;
 }
 
 export default function EnglishVocabulary({ warning }: { warning: ReactNode }) {
   const { t } = useI18n();
-  const { pathname, state } = useLocation();
+  const { pathname, state, key } = useLocation();
+  const { jobs, revision } = useEnglishCreateQueue();
   const [, , , slug, action] = pathname.split("/");
   const back = typeof state?.from === "string" && state.from ? `${home}?${state.from}` : home;
+  const correction = jobs.find((job): job is FailedEnglishCreate => job.status === "failed" && job.id === state?.correctionId);
   return <main className="min-h-screen bg-gray-900 p-4 text-gray-100 sm:p-8">
     <div className="mx-auto max-w-2xl space-y-5">
       <Link className={button} to={slug ? back : "/"}>← {t(slug ? "englishVocabulary" : "languages")}</Link>
       {warning}
-      {slug ? <VocabularyItem key={pathname} id={slug === "new" ? undefined : slug} edit={action === "edit"} back={back} /> : <VocabularyList />}
+      {slug ? <VocabularyItem key={slug === "new" ? key : pathname} id={slug === "new" ? undefined : slug}
+        edit={action === "edit"} back={back} correction={correction} /> : <VocabularyList revision={revision} />}
+      {jobs.length > 0 && <ul aria-label={t("englishAddQueue")} className="divide-y divide-gray-700 rounded-xl border border-gray-700">
+        {jobs.map(job => <li key={job.id} className="space-y-2 p-3">
+          <p role="status" className="break-words">
+            {job.status === "saved" ? job.word : job.entry.word} · {t(job.status === "saved" ? "englishAdded"
+              : job.status === "failed" ? "englishAddFailed" : job.status === "saving" ? "englishSaving" : "englishQueued")}
+          </p>
+          {job.status === "failed" && <Failure error={job.error} retry={() => retryEnglishCreate(job.id)} />}
+          <div className="flex flex-wrap gap-2">
+            {job.status === "saved" && <Link className={button} to={`${home}/${job.wordId}`} state={{ from: state?.from }}>{t("englishOpenWord")}</Link>}
+            {job.status === "failed" && <Link className={button} to={`${home}/new`} state={{ ...state, correctionId: job.id }}>{t("englishEditSubmission")}</Link>}
+            {(job.status === "saved" || job.status === "failed") && <button type="button" className={button} onClick={() => dismissEnglishCreate(job.id)}>{t("englishDismissResult")}</button>}
+          </div>
+        </li>)}
+      </ul>}
     </div>
   </main>;
 }
