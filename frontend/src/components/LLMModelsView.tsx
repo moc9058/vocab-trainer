@@ -251,7 +251,7 @@ export default function LLMModelsView() {
               </datalist>
               <button
                 onClick={() => addModel(newModel)}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-500"
+                className="app-button app-button-primary"
               >
                 Add
               </button>
@@ -409,7 +409,7 @@ export default function LLMModelsView() {
         <button
           onClick={handleSave}
           disabled={saving}
-          className="rounded-lg bg-blue-600 px-5 py-2.5 font-medium text-white transition-colors hover:bg-blue-500 disabled:opacity-50"
+          className="app-button app-button-primary"
         >
           {saving ? "Saving…" : "Save"}
         </button>

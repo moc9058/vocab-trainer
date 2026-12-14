@@ -106,11 +106,11 @@ export default function Panel() {
     if (contextId) await rpc({ type: 'close' });
     if (window.top === window) window.close();
   }
-  const button = 'min-h-11 rounded-lg border border-gray-600 px-3 py-2 text-sm disabled:opacity-40';
+  const button = 'app-button app-button-secondary';
   return <main className="min-h-screen bg-gray-900 text-gray-200 [overflow-wrap:anywhere]">
     <header className="flex flex-wrap items-center gap-2 border-b border-gray-700 p-3">
       <strong className="mr-auto">Vocab Trainer</strong>
-      <select aria-label={t('safariLanguage')} value={language} onChange={e => setLanguage(e.target.value as typeof language)} className="min-h-11 rounded bg-gray-800 p-2">
+      <select aria-label={t('safariLanguage')} value={language} onChange={e => setLanguage(e.target.value as typeof language)} className="app-field">
         <option value="en">English</option><option value="ja">日本語</option><option value="ko">한국어</option>
       </select>
       {contextId && <button className={button} disabled={locked} onClick={() => void importer.prepareAnalysis().then(() => rpc({ type: 'detach' })).catch(report)}>{t('safariTab')}</button>}
@@ -120,7 +120,7 @@ export default function Panel() {
     {locked && <p role="status" className="p-3 text-amber-200">{t('safariPendingWrites')}</p>}
     {!connected ? <section className="space-y-3 p-4"><p>{t('safariPermissionHelp')}</p><p>{t('safariConnectHelp')}</p>
       {code && <p>{t('safariCode')}: <strong className="font-mono">{code}</strong></p>}
-      <button className={button} disabled={!checked || busy} onClick={() => {
+      <button className="app-button app-button-primary" disabled={!checked || busy} onClick={() => {
         setBusy(true); setError(''); void rpc({ type: 'connect' }).then(r => setCode(r.code)).catch(report).finally(() => setBusy(false));
       }}>{t('safariConnect')}</button>
     </section> : <>
@@ -131,22 +131,23 @@ export default function Panel() {
         {selection ? <>
           <p>{t('safariSendNotice')}</p><p>{t('safariChinese')}</p>
           <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded bg-gray-800 p-3">{selection.text ?? (selection.request ? JSON.parse(selection.request).text : '')}</pre>
-          <label className="block">{t('captureSourceLabel')}<input maxLength={100} value={sourceLabel} disabled={!!selection.request} onChange={e => setSourceLabel(e.target.value)} className="mt-1 block w-full rounded bg-gray-800 p-2" /></label>
+          <label className="block">{t('captureSourceLabel')}<input maxLength={100} value={sourceLabel} disabled={!!selection.request} onChange={e => setSourceLabel(e.target.value)} className="app-field mt-1 block w-full" /></label>
           {selection.source.sourceUrl && <label className="block break-all"><input type="checkbox" disabled={!!selection.request} checked={includeUrl} onChange={e => setIncludeUrl(e.target.checked)} /> {selection.source.sourceUrl}</label>}
           <p>{t('captureExplanationLanguage')}: {descriptionLanguage}</p>
           <ImportDestinationRail language="chinese" allWordGroups={groups.wordGroups} allGrammarGroups={groups.grammarGroups} {...destination} onChange={patch => setDestination(d => ({ ...d, ...patch }))} />
-          <button className={button} disabled={busy} onClick={() => void analyze()}>{busy ? t('importAnalyzing') : t('importAnalyze')}</button>
+          <button className="app-button app-button-primary" disabled={busy} onClick={() => void analyze()}>{busy ? t('importAnalyzing') : t('importAnalyze')}</button>
         </> : <p>{t('safariPermissionHelp')}</p>}
       </section>}
       {importer.session && <>
-        {(running || busy || monitor.error) && <section className="p-3"><p>{monitor.reconnecting ? t('importJobReconnecting') : t('importAnalyzing')}</p>
-          <ImportAnalysisProgress job={monitor.job} session={importer.session} />
+        {(running || busy || monitor.error) && <section className="p-3">
+          <ImportAnalysisProgress job={monitor.job} session={importer.session} reconnecting={monitor.reconnecting}>
+            {running && <button className={button} disabled={monitor.job?.pauseRequested} onClick={() => void monitor.pause()}>{t('importJobPause')}</button>}
+          </ImportAnalysisProgress>
           <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-gray-800 p-3">{importer.session.text}</pre>
           <ol className="mt-3 space-y-3">{importer.session.paragraphs.flatMap(p => p.sentences).map(sentence => <li key={sentence.index}>
             <p>{sentence.text}</p><p className="text-sm text-gray-400">{importer.session!.items.filter(i => i.sentenceIndex === sentence.index).map(i => i.kind === 'word' ? i.term : i.statement).join(' · ')}</p>
           </li>)}</ol>
           {monitor.error && <p role="alert">{monitor.error}</p>}
-          {running && <button className={button} onClick={() => void monitor.pause()}>{t('importJobPause')}</button>}
         </section>}
         {!running && !busy && <ImportReview session={importer.session} allWordGroups={groups.wordGroups} allGrammarGroups={groups.grammarGroups}
           membershipOverlay={importer.membershipOverlay} saveStatus={importer.saveStatus} saveError={importer.saveError}

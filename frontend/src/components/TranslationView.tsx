@@ -405,7 +405,7 @@ export default function TranslationView({ mode, language }: Props) {
             <div className="action-row">
               <button
                 onClick={handleTranslate}
-                className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-500 transition-colors"
+                className="app-button app-button-primary"
               >
                 {t("regenerate")}
               </button>
@@ -529,7 +529,7 @@ export default function TranslationView({ mode, language }: Props) {
       <div className="flex items-center gap-2">
         <button
           onClick={handleNewTranslation}
-          className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-500 transition-colors"
+          className="app-button app-button-primary"
         >
           {t("newTranslation")}
         </button>

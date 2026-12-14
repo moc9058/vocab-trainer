@@ -46,3 +46,24 @@ Use the following as the starting brief for Product Design. Settle the exact pal
 - Require 44 × 44 px standalone targets, 48 px primary quiz controls, 8 px between adjacent actions, legible text at 200% zoom and no page-wide horizontal overflow. Preserve inline reading annotations and image hit regions at their content dimensions. Target at least 4.5:1 contrast for normal text and 3:1 for large text, focus indicators and essential control boundaries. Verify the complete edit and grade flows by keyboard and spot-check VoiceOver labels, focus return and sync announcements on iPhone.
 - Extend the existing [browser specs](../frontend/tests/browser) where a slice introduces a new regression risk. Run `(cd frontend && npx tsc --noEmit)`, `npm test --prefix frontend`, affected browser specs and `npm run build --prefix frontend` per slice. Before release run `npm run test:browser --prefix frontend`, `npm run build:extension --prefix frontend` and the relevant local emulator journeys. Include `npm run test:mixed --prefix backend` for mixed-quiz changes.
 - Land the foundation and pilot together, then commit each migrated surface separately so a failing surface can be reverted independently. Compare the selected references against the pilot before expanding the rollout. After deployment, verify subject selection and a study flow on the web, then install the signed bundle and repeat the flow on MOON_iPhone. Follow the [repository delivery instructions](../AGENTS.md) and [iPhone procedure](../docs/ios-personal-app.md).
+
+## Selected direction and implementation references
+
+The compact study rows treatment puts the session name and progress beside Resume,
+with Start New as an outlined action. On a narrow screen the controls wrap within
+the row. The revealed quiz uses an enlarged prompt, a slate answer surface and two
+equally weighted grading controls.
+
+- [Phone study home, 390 px, Japanese](visual-redesign/study-home-phone.png)
+- [Desktop study home, 1280 px, English](visual-redesign/study-home-desktop.png)
+
+Both references use the populated [study-session fixture](../frontend/tests/browser/study-language-availability.pw.ts).
+The [library fixture](../frontend/tests/browser/responsive-library.pw.ts) covers
+long A and B destination labels, independent editor actions and focus return.
+The [quiz fixture](../frontend/tests/browser/quiz.pw.ts) covers multiline answers,
+keyboard grading and queued operations. The [import fixture](../frontend/tests/browser/import.pw.ts)
+covers inline annotations, reader details and live progress while analysis is pending.
+
+The standalone Group A home controls remain gated by the legacy quiz flag.
+The two article quiz buttons are available in Imports and use the existing article
+pools and routes.

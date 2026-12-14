@@ -1,12 +1,12 @@
 .math-page {
-  max-width: 1120px;
+  max-width: var(--study-workspace);
   margin: 0 auto;
   padding: 32px 24px 48px;
-  color: #e5e7eb;
-  --math-muted: #9ca3af;
-  --math-border: #2b374b;
-  --math-panel: #151f30;
-  --math-accent: #93c5fd;
+  color: var(--study-text);
+  --math-muted: var(--study-muted);
+  --math-border: var(--study-divider);
+  --math-panel: var(--study-surface);
+  --math-accent: var(--study-accent);
 }
 .math-page h1 {
   font-size: clamp(1.8rem, 4vw, 2.25rem);
@@ -49,7 +49,7 @@
 }
 .math-panel {
   border: 1px solid var(--math-border);
-  border-radius: 18px;
+  border-radius: var(--study-dialog-radius);
   background: var(--math-panel);
   padding: 26px;
 }
@@ -91,24 +91,24 @@
 .math-field {
   display: block;
   width: 100%;
-  background: #101827;
-  color: #f3f4f6;
-  border: 1px solid #40516b;
-  border-radius: 10px;
+  background: var(--study-recess);
+  color: var(--study-text);
+  border: 1px solid var(--study-control-border);
+  border-radius: var(--study-radius);
   padding: 12px 14px;
   font-size: 1rem;
   font-weight: 400;
   line-height: 1.6;
 }
 .math-field:focus-visible {
-  outline: 2px solid #60a5fa;
+  outline: 2px solid var(--focus-color);
   outline-offset: 3px;
 }
 .math-page button:focus-visible,
 .math-page a:focus-visible,
 .math-page summary:focus-visible,
 .math-dialog button:focus-visible {
-  outline: 2px solid #93c5fd;
+  outline: 2px solid var(--focus-color);
   outline-offset: 3px;
 }
 .math-selection-tools {
@@ -251,7 +251,7 @@
   gap: 12px;
   min-height: var(--primary-control-size);
   padding: 11px 18px;
-  border-radius: 10px;
+  border-radius: var(--study-radius);
   font-size: 0.9rem;
   font-weight: 600;
   line-height: 1.45;
@@ -259,21 +259,20 @@
   text-decoration: none;
 }
 .math-button-primary {
-  background: #3775cc;
-  color: white;
-  border: 1px solid #548fe0;
-  box-shadow: 0 4px 12px #0002;
+  background: var(--study-accent);
+  color: var(--study-on-accent);
+  border: 1px solid var(--study-accent);
 }
 .math-button-primary:hover {
-  background: #4283dc;
+  background: var(--study-accent-hover);
 }
 .math-button-secondary {
-  border: 1px solid #40516b;
-  background: #1b283d;
-  color: #d5e3f5;
+  border: 1px solid var(--study-control-border);
+  background: var(--study-surface);
+  color: var(--study-secondary);
 }
 .math-button-secondary:hover {
-  background: #25354c;
+  background: var(--study-hover);
 }
 .math-button-quiet {
   color: #a9b8cc;
@@ -365,7 +364,7 @@
 }
 .math-progress-row strong {
   font-size: 1.35rem;
-  color: #e5e7eb;
+  color: var(--study-text);
   font-variant-numeric: tabular-nums;
 }
 .math-question-card {
@@ -598,16 +597,16 @@
   padding: 30px 0;
 }
 .math-dialog {
-  --math-muted: #9ca3af;
-  --math-border: #2b374b;
+  --math-muted: var(--study-muted);
+  --math-border: var(--study-divider);
   width: min(880px, calc(100vw - 32px));
   max-height: calc(100dvh - 48px);
   padding: 0;
   margin: auto;
   border: 1px solid #40516b;
-  border-radius: 18px;
-  background: #151f30;
-  color: #e5e7eb;
+  border-radius: var(--study-dialog-radius);
+  background: var(--study-surface);
+  color: var(--study-text);
   box-shadow: 0 20px 80px #0008;
   overflow: hidden;
 }
@@ -631,7 +630,7 @@
   min-width: 44px;
   min-height: 44px;
   border: 1px solid #40516b;
-  border-radius: 10px;
+  border-radius: var(--study-radius);
   background: #1b283d;
   color: #d5e3f5;
   cursor: pointer;
