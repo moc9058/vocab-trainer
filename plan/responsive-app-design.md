@@ -42,6 +42,13 @@ below are measured from the rendered buttons.
 | Show Answer | 48 / 40 px | 48 px |
 | Remove from Group B | 42 / 30 px | 44 px |
 | Correct and Wrong | 48 / 48 px | 48 px |
+| Merge example segments | 18 / 18 px | 44 px |
+| Pinyin tone key | 20 / 20 px | 44 px |
+| Save and Cancel in the example editor | 22 / 22 px | 44 px |
+
+With the long group name in the test fixture, the expanded example editor
+previously added 1041 px of page overflow at 320 px and 93 px at 1280 px. The
+same fixture fits both viewport widths after the changes.
 
 The browser tests attach collapsed and expanded library screenshots and revealed
 quiz screenshots at 320, 390, 768 and 1280 CSS px. They check clipped controls,

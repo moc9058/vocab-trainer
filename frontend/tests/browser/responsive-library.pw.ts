@@ -162,3 +162,16 @@ test("worksheet controls reflow on screen and disappear in print", async ({ page
   await expect(page.locator(".ws-rows")).toHaveCSS("column-count", "2");
   await expect(page.locator(".ws-rows > li")).toHaveCount(2);
 });
+
+test("Google sign-in keeps its target size and readable desktop width", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.route("**/api/auth/me", route =>
+    route.fulfill({ json: { authEnabled: true, authenticated: false, user: null } }),
+  );
+  await page.goto("/");
+  const signIn = page.getByRole("button", { name: /Sign in with Google/i });
+  expect((await bounds(signIn)).width).toBeLessThanOrEqual(384);
+  await page.setViewportSize({ width: 320, height: 650 });
+  expect((await bounds(signIn)).width).toBeLessThanOrEqual(320);
+  await noPageOverflow(page);
+});

@@ -30,11 +30,16 @@ body {
   --control-text-size: 0.875rem;
 }
 
+@layer base {
+  :where(button, summary, a[data-action], input, select, textarea) {
+    max-inline-size: 100%;
+  }
+}
+
 /* Reading annotations and image regions follow the geometry of their content. */
 :where(button, summary, a[data-action], input[type="button"], input[type="submit"]):not(:where([data-inline-action], [data-image-region])) {
   min-inline-size: var(--control-size);
   min-block-size: var(--control-size);
-  max-inline-size: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -82,7 +87,6 @@ body {
 
 :where(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
   min-inline-size: 0;
-  max-inline-size: min(100%, var(--field-limit, 100%));
 }
 
 .action-row {
@@ -244,7 +248,7 @@ body {
 }
 
 .library-toolbar select {
-  --field-limit: 20rem;
+  max-inline-size: min(100%, 20rem);
 }
 
 .library-toolbar > * {
