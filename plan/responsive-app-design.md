@@ -30,3 +30,22 @@ A learner on a phone should be able to find a word, edit it, and grade a quiz an
 - Use keyboard-only navigation and 200% browser zoom for a complete edit and quiz flow. On the iPhone check portrait, landscape, the home indicator, and saving the last field with the keyboard open. Verify that sticky controls do not cover the focused field or the final line of a question.
 - For each implementation slice run the frontend type check, unit tests, affected browser specs and production build. Run the complete browser suite before release. Exercise writes against the local emulator. Compare the final screenshots and measurements to the baseline and resolve failed targets before rollout.
 - Deliver the verified interface to Cloud Run and the bundled iPhone app through the repository's [deployment instructions](../README.md) and [iPhone update procedure](../docs/ios-personal-app.md). Verify the browser and installed app separately.
+
+## Browser verification
+
+The baseline used the library and mixed quiz at 320 and 1280 CSS px. Heights
+below are measured from the rendered buttons.
+
+| Control | Baseline at 320 / 1280 px | Implemented minimum |
+| --- | ---: | ---: |
+| Edit Word | 36 / 24 px | 44 px |
+| Show Answer | 48 / 40 px | 48 px |
+| Remove from Group B | 42 / 30 px | 44 px |
+| Correct and Wrong | 48 / 48 px | 48 px |
+
+The browser tests attach collapsed and expanded library screenshots and revealed
+quiz screenshots at 320, 390, 768 and 1280 CSS px. They check clipped controls,
+independent edge taps, the gap between grading buttons, and access to the final
+answer line. The short-viewport form test checks the final field, keyboard save,
+and return focus on save and Escape. Print preview checks that the worksheet
+uses two columns and hides its controls when printed.

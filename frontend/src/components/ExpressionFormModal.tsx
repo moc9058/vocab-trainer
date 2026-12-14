@@ -1,3 +1,4 @@
+import AppDialog from "./AppDialog";
 import { useState, useEffect } from "react";
 import { useI18n } from "../i18n/context";
 import {
@@ -106,21 +107,16 @@ export default function ExpressionFormModal({ language, editItem, onSave, onClos
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
-      onClick={onClose}
-    >
-      <div
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-gray-800 p-6 shadow-lg"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 className="mb-4 text-lg font-semibold text-gray-100">
+    <AppDialog label={t(isEdit ? "editExpression" : "addExpression")} onClose={onClose}>
+      <div className="dialog-panel shadow-lg">
+        <h2 className="mb-2 text-lg font-semibold text-gray-100">
           {t(isEdit ? "editExpression" : "addExpression")}
         </h2>
 
         {error && <p className="mb-3 text-sm text-red-400">{error}</p>}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="dialog-form">
+          <div className="dialog-body space-y-4">
           {/* Phrase */}
           <div>
             <label className="mb-1 block text-sm text-gray-400">
@@ -222,11 +218,12 @@ export default function ExpressionFormModal({ language, editItem, onSave, onClos
           )}
 
           {/* Actions */}
-          <div className="flex gap-3 pt-2">
+          </div>
+          <div className="dialog-footer">
             <button
               type="submit"
               disabled={saving || !phrase.trim() || !context.trim()}
-              className="flex-1 rounded-lg bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-500 disabled:opacity-50 transition-colors"
+              className="app-button app-button-primary"
             >
               {saving ? "…" : t("save")}
             </button>
@@ -240,6 +237,6 @@ export default function ExpressionFormModal({ language, editItem, onSave, onClos
           </div>
         </form>
       </div>
-    </div>
+    </AppDialog>
   );
 }

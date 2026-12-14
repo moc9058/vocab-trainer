@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import AppDialog from "./AppDialog";
+import { useId, useState, useEffect } from "react";
 import { useI18n } from "../i18n/context";
 import { getFilters, smartAddWord, getGroups } from "../api/vocab";
 import { categoryGroups, displayTranslation, type Word, type WordMeaning, type WordGroup } from "../types";
@@ -27,6 +28,7 @@ interface Props {
 
 export default function WordFormModal({ language, word, onSave, onClose, onQueue, onQueueEdit, pendingTerms, succeededTerms, refreshSignal }: Props) {
   const { t } = useI18n();
+  const formId = useId();
   const [term, setTerm] = useState(word?.term ?? "");
   const [transliteration, setTransliteration] = useState(word?.transliteration ?? "");
   const [meanings, setMeanings] = useState<MeaningFormState[]>(() => {
@@ -193,21 +195,16 @@ export default function WordFormModal({ language, word, onSave, onClose, onQueue
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
-      onClick={chipsInFlight ? undefined : onClose}
-    >
-      <div
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-gray-800 p-6 shadow-lg"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 className="mb-4 text-lg font-semibold text-gray-100">
+    <AppDialog label={t(word ? "editWord" : "addWord")} onClose={chipsInFlight ? undefined : onClose}>
+      <div className="dialog-panel shadow-lg">
+        <h2 className="mb-2 text-lg font-semibold text-gray-100">
           {word ? t("editWord") : t("addWord")}
         </h2>
 
         {error && <p className="mb-3 text-sm text-red-400">{error}</p>}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="dialog-form">
+          <div className="dialog-body space-y-4">
           {/* Term */}
           <div>
             <label className="mb-1 block text-sm text-gray-400">{t("term")} *</label>
@@ -443,8 +440,9 @@ export default function WordFormModal({ language, word, onSave, onClose, onQueue
 
           {/* Notes */}
           <div>
-            <label className="mb-1 block text-sm text-gray-400">{t("notes")}</label>
+            <label htmlFor={`${formId}-notes`} className="mb-1 block text-sm text-gray-400">{t("notes")}</label>
             <textarea
+              id={`${formId}-notes`}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={2}
@@ -453,7 +451,8 @@ export default function WordFormModal({ language, word, onSave, onClose, onQueue
           </div>
 
           {/* Actions */}
-          <div className="flex justify-end gap-3 pt-2">
+          </div>
+          <div className="dialog-footer">
             <button
               type="button"
               disabled={chipsInFlight}
@@ -470,13 +469,13 @@ export default function WordFormModal({ language, word, onSave, onClose, onQueue
             <button
               type="submit"
               disabled={saving || !term.trim() || buildDefinitions().length === 0}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-500 disabled:opacity-50"
+              className="app-button app-button-primary"
             >
               {saving ? "..." : t("save")}
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </AppDialog>
   );
 }

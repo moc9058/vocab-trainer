@@ -1,3 +1,4 @@
+import QuizActions from "./QuizActions";
 import type { EnglishContent } from "../api/english-vocabulary";
 import { useSessionReview } from "../hooks/useSessionReview";
 import SessionReviewStatus from "./SessionReviewStatus";
@@ -314,7 +315,7 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
     if (!reviewQuestion) {
       const sessionCorrect = sessionLog.filter((q) => q.userCorrect).length;
       return (
-        <div className="flex min-h-full flex-col items-center justify-center gap-6 p-4 sm:p-8">
+        <div className="quiz-content flex min-h-full flex-col items-center justify-center gap-6 p-4 sm:p-8">
           <SessionReviewSyncStatus syncing={review.syncing} complete />
           <h2 className="text-xl sm:text-2xl font-bold text-gray-100">{t("sessionReviewComplete")}</h2>
           <p className="text-2xl sm:text-4xl font-semibold text-blue-400">
@@ -354,7 +355,7 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
     const reviewExamples = reviewQuestion.examples ?? [];
 
     return (
-      <div className="flex min-h-full flex-col items-center justify-center gap-6 p-4 sm:p-8">
+      <div className="quiz-content flex min-h-full flex-col items-center justify-center gap-6 p-4 sm:p-8">
         <SessionReviewSyncStatus syncing={review.syncing} />
         <p className="text-sm text-gray-400">
           {sessionReviewIndex + 1} / {sessionLog.length}
@@ -444,7 +445,7 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
   if (isComplete || (!question && currentIndex >= orderedQuestions.length)) {
     const { correct } = currentSession.score;
     return (
-      <div className="flex min-h-full flex-col items-center justify-center gap-6 p-4 sm:p-8">
+      <div className="quiz-content flex min-h-full flex-col items-center justify-center gap-6 p-4 sm:p-8">
         {/* The likeliest moment to close the tab — surface any answers still in flight. */}
         <QuizSyncBadge
           prefetch={prefetch}
@@ -503,7 +504,7 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
   }
 
   return (
-    <div className="flex min-h-full flex-col items-center justify-center gap-6 p-4 sm:p-8">
+    <div className="quiz-content flex min-h-full flex-col items-center justify-center gap-6 p-4 sm:p-8">
       <QuizSyncBadge
         prefetch={prefetch}
         pending={outbox.pending}
@@ -511,7 +512,7 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
         onFlush={outbox.flush}
         onAcknowledgeFailed={outbox.acknowledgeFailed}
       />
-      <div className="sticky top-0 z-10 flex w-full items-center justify-center gap-3 bg-gray-900/95 py-2 sm:static sm:w-auto sm:bg-transparent sm:py-0">
+      <div className="sticky top-0 z-10 action-row w-full justify-center bg-gray-900/95 py-2 sm:static sm:w-auto sm:bg-transparent sm:py-0">
         <p className="text-sm text-gray-400">
           {currentSession.score.correct} / {originalTotal}
         </p>
@@ -631,14 +632,7 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
       <RecentWordGroupBadges groupAddedAt={question!.groupAddedAt} />
       <h2 className="max-w-full break-words px-2 text-center text-xl sm:text-3xl font-bold text-gray-100">{question!.term}</h2>
 
-      {!showingAnswer ? (
-        <button
-          onClick={revealAnswer}
-          className="rounded-lg bg-gray-700 px-6 py-2 text-gray-300 hover:bg-gray-600"
-        >
-          {t("showAnswer")}
-        </button>
-      ) : (
+      {showingAnswer && (
         <>
           {settings.showKoreanHanja && question!.hanjaReadings && (
             <div className="w-full max-w-lg rounded-lg bg-gray-700 p-4">
@@ -730,24 +724,9 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
             )}
           </>}
 
-          <div className="sticky bottom-0 z-10 flex w-full flex-col gap-3 bg-gray-900/95 py-2 sm:static sm:w-auto sm:flex-row sm:gap-4 sm:bg-transparent sm:py-0">
-            <button
-              onClick={() => handleGrade(false)}
-              disabled={applyingWeights}
-              className="w-full sm:w-auto rounded-lg bg-red-600 px-6 py-3 sm:py-2 text-white hover:bg-red-700 disabled:opacity-50"
-            >
-              {t("iWasWrong")}
-            </button>
-            <button
-              onClick={() => handleGrade(true)}
-              disabled={applyingWeights}
-              className="w-full sm:w-auto rounded-lg bg-green-600 px-6 py-3 sm:py-2 text-white hover:bg-green-700 disabled:opacity-50"
-            >
-              {t("iWasCorrect")}
-            </button>
-          </div>
         </>
       )}
+      <QuizActions revealed={showingAnswer} busy={applyingWeights} onReveal={revealAnswer} onGrade={handleGrade} />
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import AppDialog from "./AppDialog";
 import { useEffect, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n/context";
 import { getGroups } from "../api/vocab";
@@ -39,6 +40,7 @@ export interface CombinedQuizFilters {
 }
 
 interface Props {
+  embedded?: boolean;
   language: string;
   onStart: (filters: CombinedQuizFilters) => void;
   onClose: () => void;
@@ -243,6 +245,7 @@ function DomainBlock({
 }
 
 export default function CombinedQuizFilterModal({
+  embedded = false,
   language,
   onStart,
   onClose,
@@ -495,236 +498,233 @@ export default function CombinedQuizFilterModal({
     !hasInvalidGrammarGroupWeight &&
     !correctWeightInvalid;
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-4xl rounded-xl bg-gray-800 p-4 sm:p-6 shadow-xl max-h-[85dvh] flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold text-gray-100">
-            {t(
-              groupCategory === "B"
-                ? "selectGroupBFilters"
-                : isMixed
-                  ? "selectMixedFilters"
-                  : "selectCombinedFilters"
-            )}
-          </h2>
-          <label className="flex items-center gap-1.5 text-xs text-gray-300" title={t("alreadyCorrectHint")}>
-            <span className="whitespace-nowrap">✅ {t("alreadyCorrect")}</span>
-            <input
-              type="number"
-              min={0}
-              placeholder="—"
-              value={correctWeightDraft}
-              aria-label={t("alreadyCorrect")}
-              onChange={(e) => setCorrectWeightDraft(e.target.value)}
-              className={`w-16 rounded border bg-gray-700 px-1.5 py-1 text-base text-gray-100 focus:outline-none sm:w-14 sm:py-0.5 sm:text-xs ${
-                correctWeightInvalid ? "border-red-500 focus:border-red-400" : "border-gray-600 focus:border-indigo-400"
-              }`}
-            />
-          </label>
-        </div>
-        <p className="mb-3 text-xs text-gray-500">
-          {isMixed ? t("categoryDomainWeightHint") : t("domainWeightHint")}
-        </p>
+  const panel = (
+    <div className="w-full max-w-4xl rounded-xl bg-gray-800 p-3 sm:p-4 shadow-xl flex min-h-0 flex-col">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold text-gray-100">
+          {t(
+            groupCategory === "B"
+              ? "selectGroupBFilters"
+              : isMixed
+                ? "selectMixedFilters"
+                : "selectCombinedFilters"
+          )}
+        </h2>
+        <label className="flex items-center gap-1.5 text-xs text-gray-300" title={t("alreadyCorrectHint")}>
+          <span className="min-w-0">✅ {t("alreadyCorrect")}</span>
+          <input
+            type="number"
+            min={0}
+            placeholder="—"
+            value={correctWeightDraft}
+            aria-label={t("alreadyCorrect")}
+            onChange={(e) => setCorrectWeightDraft(e.target.value)}
+            className={`w-16 rounded border bg-gray-700 px-1.5 py-1 text-base text-gray-100 focus:outline-none sm:w-14 sm:py-0.5 sm:text-xs ${
+              correctWeightInvalid ? "border-red-500 focus:border-red-400" : "border-gray-600 focus:border-indigo-400"
+            }`}
+          />
+        </label>
+      </div>
+      <p className="mb-3 text-xs text-gray-500">
+        {isMixed ? t("categoryDomainWeightHint") : t("domainWeightHint")}
+      </p>
 
-        {loading ? (
-          <p className="text-gray-400">Loading...</p>
-        ) : (
-          <div className="flex-1 space-y-4 overflow-y-auto">
-            {isMixed ? (
-              /* ===== Mixed A+B: category first, then each category's own word/grammar split =====
-                 The hierarchy on screen matches the one being configured (category → domain →
-                 groups), which is the only reading under which a per-group number is guessable.
-                 NOTE the render order (A above B) is presentation only — `orderedIds` still emits
-                 `allWordGroups` order, which `scopedGroups` returns B-FIRST so that a word sitting
-                 in both categories counts against B in the backend's first-wins membership. */
-              CATEGORY_KEYS.map((cat) => {
-                const catWeight = cat === "A" ? categoryAWeight : categoryBWeight;
-                const setCatWeight = cat === "A" ? setCategoryAWeight : setCategoryBWeight;
-                const catActive = (parseWeightInput(catWeight) ?? 0) > 0;
-                return (
-                  <details
-                    key={cat}
-                    open
-                    className={`rounded-lg border bg-gray-800/60 ${
-                      cat === "B" ? "border-amber-900/60" : "border-indigo-900/60"
-                    }`}
-                  >
-                    <summary className="flex cursor-pointer select-none items-center gap-3 p-3">
-                      <h3
-                        className={`text-sm font-semibold ${
-                          cat === "B" ? "text-amber-300" : "text-indigo-300"
-                        }`}
-                      >
-                        {t(cat === "B" ? "categoryBLabel" : "categoryALabel")}
-                      </h3>
-                      {/* stopPropagation, not preventDefault: the click must not reach the
-                          <summary> (which would fold the section), but the input keeps its own
-                          default behaviour — preventDefault would disable the spinner arrows. */}
-                      <span title={t("categoryWeightHint")} onClick={(e) => e.stopPropagation()}>
-                        <DomainWeightInput
-                          value={catWeight}
-                          onChange={setCatWeight}
-                          label={`${t(cat === "B" ? "categoryBLabel" : "categoryALabel")} ${t("groupWeight")}`}
-                          invalid={!isWeightValid(catWeight, 0)}
-                        />
-                      </span>
-                    </summary>
-                    <div className="space-y-3 px-3 pb-3">
-                      {!catActive ? (
-                        <p className="px-1 text-xs text-gray-500">—</p>
-                      ) : (
-                        DOMAIN_KEYS.map((k) => (
-                          <DomainBlock
-                            key={k}
-                            label={t(k === "word" ? "sectionVocabulary" : "sectionGrammar")}
-                            accent={k === "word" ? "blue" : "emerald"}
-                            weight={mixDomain[cat][k]}
-                            onWeightChange={(v) =>
-                              setMixDomain((prev) => ({ ...prev, [cat]: { ...prev[cat], [k]: v } }))
-                            }
-                            active={bucketActive(cat, k)}
-                          >
-                            {cat === "B" ? <p className="text-xs text-gray-500">{t("liveGroupBScope")}</p> : k === "word" ? (
-                              <GroupChecklist
-                                title={t("groups")}
-                                groups={categoryGroups(allWordGroups, cat)}
-                                selected={selectedWordGroupIds}
-                                onToggle={(id) => toggle(selectedWordGroupIds, setSelectedWordGroupIds, id)}
-                                onToggleAll={(ids) =>
-                                  toggleAllIn(ids, selectedWordGroupIds, setSelectedWordGroupIds)
-                                }
-                                weights={wordGroupWeights}
-                                onWeightChange={(id, v) =>
-                                  setWordGroupWeights((prev) => ({ ...prev, [id]: v }))
-                                }
-                                countOf={wordGroupCount}
-                                accent="blue"
-                                defaultOpen={wideViewport}
-                                emptyHint={t("noGroupsHint")}
-                              />
-                            ) : (
-                              <GroupChecklist
-                                title={t("grammarGroups")}
-                                groups={categoryGroups(allGrammarGroups, cat)}
-                                selected={selectedGrammarGroupIds}
-                                onToggle={(id) =>
-                                  toggle(selectedGrammarGroupIds, setSelectedGrammarGroupIds, id)
-                                }
-                                onToggleAll={(ids) =>
-                                  toggleAllIn(ids, selectedGrammarGroupIds, setSelectedGrammarGroupIds)
-                                }
-                                weights={grammarGroupWeights}
-                                onWeightChange={(id, v) =>
-                                  setGrammarGroupWeights((prev) => ({ ...prev, [id]: v }))
-                                }
-                                countOf={(g) => g.grammarIds.length}
-                                accent="emerald"
-                                defaultOpen={wideViewport}
-                                emptyHint={t("noGrammarGroupsHint")}
-                              />
-                            )}
-                          </DomainBlock>
-                        ))
-                      )}
-                    </div>
-                  </details>
-                );
-              })
-            ) : (
-              /* ===== Single category (Group A quiz / Group B quiz): domain first, as before ===== */
-              <>
-                <section className={`rounded-lg border ${ACCENT.blue.section} bg-gray-800/60 p-3`}>
-                  <DomainBlock
-                    label={t("sectionVocabulary")}
+      {loading ? (
+        <p className="text-gray-400">Loading...</p>
+      ) : (
+        <div className="dialog-body flex-1 space-y-4">
+          {isMixed ? (
+            /* ===== Mixed A+B: category first, then each category's own word/grammar split =====
+               The hierarchy on screen matches the one being configured (category → domain →
+               groups), which is the only reading under which a per-group number is guessable.
+               NOTE the render order (A above B) is presentation only — `orderedIds` still emits
+               `allWordGroups` order, which `scopedGroups` returns B-FIRST so that a word sitting
+               in both categories counts against B in the backend's first-wins membership. */
+            CATEGORY_KEYS.map((cat) => {
+              const catWeight = cat === "A" ? categoryAWeight : categoryBWeight;
+              const setCatWeight = cat === "A" ? setCategoryAWeight : setCategoryBWeight;
+              const catActive = (parseWeightInput(catWeight) ?? 0) > 0;
+              return (
+                <details
+                  key={cat}
+                  open
+                  className={`rounded-lg border bg-gray-800/60 ${
+                    cat === "B" ? "border-amber-900/60" : "border-indigo-900/60"
+                  }`}
+                >
+                  <summary className="flex cursor-pointer select-none items-center gap-3 p-3">
+                    <h3
+                      className={`text-sm font-semibold ${
+                        cat === "B" ? "text-amber-300" : "text-indigo-300"
+                      }`}
+                    >
+                      {t(cat === "B" ? "categoryBLabel" : "categoryALabel")}
+                    </h3>
+                    {/* stopPropagation, not preventDefault: the click must not reach the
+                        <summary> (which would fold the section), but the input keeps its own
+                        default behaviour — preventDefault would disable the spinner arrows. */}
+                    <span title={t("categoryWeightHint")} onClick={(e) => e.stopPropagation()}>
+                      <DomainWeightInput
+                        value={catWeight}
+                        onChange={setCatWeight}
+                        label={`${t(cat === "B" ? "categoryBLabel" : "categoryALabel")} ${t("groupWeight")}`}
+                        invalid={!isWeightValid(catWeight, 0)}
+                      />
+                    </span>
+                  </summary>
+                  <div className="space-y-3 px-3 pb-3">
+                    {!catActive ? (
+                      <p className="px-1 text-xs text-gray-500">—</p>
+                    ) : (
+                      DOMAIN_KEYS.map((k) => (
+                        <DomainBlock
+                          key={k}
+                          label={t(k === "word" ? "sectionVocabulary" : "sectionGrammar")}
+                          accent={k === "word" ? "blue" : "emerald"}
+                          weight={mixDomain[cat][k]}
+                          onWeightChange={(v) =>
+                            setMixDomain((prev) => ({ ...prev, [cat]: { ...prev[cat], [k]: v } }))
+                          }
+                          active={bucketActive(cat, k)}
+                        >
+                          {cat === "B" ? <p className="text-xs text-gray-500">{t("liveGroupBScope")}</p> : k === "word" ? (
+                            <GroupChecklist
+                              title={t("groups")}
+                              groups={categoryGroups(allWordGroups, cat)}
+                              selected={selectedWordGroupIds}
+                              onToggle={(id) => toggle(selectedWordGroupIds, setSelectedWordGroupIds, id)}
+                              onToggleAll={(ids) =>
+                                toggleAllIn(ids, selectedWordGroupIds, setSelectedWordGroupIds)
+                              }
+                              weights={wordGroupWeights}
+                              onWeightChange={(id, v) =>
+                                setWordGroupWeights((prev) => ({ ...prev, [id]: v }))
+                              }
+                              countOf={wordGroupCount}
+                              accent="blue"
+                              defaultOpen={wideViewport}
+                              emptyHint={t("noGroupsHint")}
+                            />
+                          ) : (
+                            <GroupChecklist
+                              title={t("grammarGroups")}
+                              groups={categoryGroups(allGrammarGroups, cat)}
+                              selected={selectedGrammarGroupIds}
+                              onToggle={(id) =>
+                                toggle(selectedGrammarGroupIds, setSelectedGrammarGroupIds, id)
+                              }
+                              onToggleAll={(ids) =>
+                                toggleAllIn(ids, selectedGrammarGroupIds, setSelectedGrammarGroupIds)
+                              }
+                              weights={grammarGroupWeights}
+                              onWeightChange={(id, v) =>
+                                setGrammarGroupWeights((prev) => ({ ...prev, [id]: v }))
+                              }
+                              countOf={(g) => g.grammarIds.length}
+                              accent="emerald"
+                              defaultOpen={wideViewport}
+                              emptyHint={t("noGrammarGroupsHint")}
+                            />
+                          )}
+                        </DomainBlock>
+                      ))
+                    )}
+                  </div>
+                </details>
+              );
+            })
+          ) : (
+            /* ===== Single category (Group A quiz / Group B quiz): domain first, as before ===== */
+            <>
+              <section className={`rounded-lg border ${ACCENT.blue.section} bg-gray-800/60 p-3`}>
+                <DomainBlock
+                  label={t("sectionVocabulary")}
+                  accent="blue"
+                  weight={wordWeight}
+                  onWeightChange={setWordWeight}
+                  active={wordDomainActive}
+                >
+                  <GroupChecklist
+                    title={t("groups")}
+                    groups={allWordGroups}
+                    selected={selectedWordGroupIds}
+                    onToggle={(id) => toggle(selectedWordGroupIds, setSelectedWordGroupIds, id)}
+                    onToggleAll={(ids) => toggleAllIn(ids, selectedWordGroupIds, setSelectedWordGroupIds)}
+                    weights={wordGroupWeights}
+                    onWeightChange={(id, v) => setWordGroupWeights((prev) => ({ ...prev, [id]: v }))}
+                    countOf={wordGroupCount}
                     accent="blue"
-                    weight={wordWeight}
-                    onWeightChange={setWordWeight}
-                    active={wordDomainActive}
-                  >
-                    <GroupChecklist
-                      title={t("groups")}
-                      groups={allWordGroups}
-                      selected={selectedWordGroupIds}
-                      onToggle={(id) => toggle(selectedWordGroupIds, setSelectedWordGroupIds, id)}
-                      onToggleAll={(ids) => toggleAllIn(ids, selectedWordGroupIds, setSelectedWordGroupIds)}
-                      weights={wordGroupWeights}
-                      onWeightChange={(id, v) => setWordGroupWeights((prev) => ({ ...prev, [id]: v }))}
-                      countOf={wordGroupCount}
-                      accent="blue"
-                      defaultOpen={wideViewport}
-                      emptyHint={t("noGroupsHint")}
-                    />
-                  </DomainBlock>
-                </section>
+                    defaultOpen={wideViewport}
+                    emptyHint={t("noGroupsHint")}
+                  />
+                </DomainBlock>
+              </section>
 
-                <section className={`rounded-lg border ${ACCENT.emerald.section} bg-gray-800/60 p-3`}>
-                  <DomainBlock
-                    label={t("sectionGrammar")}
+              <section className={`rounded-lg border ${ACCENT.emerald.section} bg-gray-800/60 p-3`}>
+                <DomainBlock
+                  label={t("sectionGrammar")}
+                  accent="emerald"
+                  weight={grammarWeight}
+                  onWeightChange={setGrammarWeight}
+                  active={grammarDomainActive}
+                >
+                  <GroupChecklist
+                    title={t("grammarGroups")}
+                    groups={allGrammarGroups}
+                    selected={selectedGrammarGroupIds}
+                    onToggle={(id) => toggle(selectedGrammarGroupIds, setSelectedGrammarGroupIds, id)}
+                    onToggleAll={(ids) =>
+                      toggleAllIn(ids, selectedGrammarGroupIds, setSelectedGrammarGroupIds)
+                    }
+                    weights={grammarGroupWeights}
+                    onWeightChange={(id, v) => setGrammarGroupWeights((prev) => ({ ...prev, [id]: v }))}
+                    countOf={(g) => g.grammarIds.length}
                     accent="emerald"
-                    weight={grammarWeight}
-                    onWeightChange={setGrammarWeight}
-                    active={grammarDomainActive}
-                  >
-                    <GroupChecklist
-                      title={t("grammarGroups")}
-                      groups={allGrammarGroups}
-                      selected={selectedGrammarGroupIds}
-                      onToggle={(id) => toggle(selectedGrammarGroupIds, setSelectedGrammarGroupIds, id)}
-                      onToggleAll={(ids) =>
-                        toggleAllIn(ids, selectedGrammarGroupIds, setSelectedGrammarGroupIds)
-                      }
-                      weights={grammarGroupWeights}
-                      onWeightChange={(id, v) => setGrammarGroupWeights((prev) => ({ ...prev, [id]: v }))}
-                      countOf={(g) => g.grammarIds.length}
-                      accent="emerald"
-                      defaultOpen={wideViewport}
-                      emptyHint={t("noGrammarGroupsHint")}
-                    />
-                  </DomainBlock>
-                </section>
-              </>
-            )}
-          </div>
-        )}
-
-        {(hasInvalidDomainWeight || hasInvalidWordGroupWeight || hasInvalidGrammarGroupWeight || correctWeightInvalid) && (
-          <p className="mt-1 text-xs text-red-400">{t("groupWeightRequiredHint")}</p>
-        )}
-        {missingGroupSelection && (
-          <p className="mt-1 text-xs text-amber-400">{t("groupBNeedsGroup")}</p>
-        )}
-        {categoryWeightsInvalid && (
-          <p className="mt-1 text-xs text-red-400">{t("categoryWeightRequiredHint")}</p>
-        )}
-        <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-          <button
-            onClick={onClose}
-            className="w-full rounded-lg border border-gray-600 px-4 py-2.5 text-sm text-gray-300 hover:bg-gray-700 sm:w-auto sm:border-transparent sm:py-1.5"
-          >
-            {t("cancel")}
-          </button>
-          <button
-            onClick={() => onStart(buildFilters())}
-            disabled={loading || !canStart}
-            className="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm text-white hover:bg-indigo-500 disabled:opacity-50 sm:w-auto sm:py-1.5"
-          >
-            {t(
-              groupCategory === "B"
-                ? "startGroupBQuiz"
-                : isMixed
-                  ? "startMixedQuiz"
-                  : "startCombinedQuiz"
-            )}
-          </button>
+                    defaultOpen={wideViewport}
+                    emptyHint={t("noGrammarGroupsHint")}
+                  />
+                </DomainBlock>
+              </section>
+            </>
+          )}
         </div>
+      )}
+
+      {(hasInvalidDomainWeight || hasInvalidWordGroupWeight || hasInvalidGrammarGroupWeight || correctWeightInvalid) && (
+        <p className="mt-1 text-xs text-red-400">{t("groupWeightRequiredHint")}</p>
+      )}
+      {missingGroupSelection && (
+        <p className="mt-1 text-xs text-amber-400">{t("groupBNeedsGroup")}</p>
+      )}
+      {categoryWeightsInvalid && (
+        <p className="mt-1 text-xs text-red-400">{t("categoryWeightRequiredHint")}</p>
+      )}
+      <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+        <button
+          onClick={onClose}
+          className="w-full rounded-lg border border-gray-600 px-4 py-2.5 text-sm text-gray-300 hover:bg-gray-700 sm:w-auto sm:border-transparent sm:py-1.5"
+        >
+          {t("cancel")}
+        </button>
+        <button
+          onClick={() => onStart(buildFilters())}
+          disabled={loading || !canStart}
+          className="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm text-white hover:bg-indigo-500 disabled:opacity-50 sm:w-auto sm:py-1.5"
+        >
+          {t(
+            groupCategory === "B"
+              ? "startGroupBQuiz"
+              : isMixed
+                ? "startMixedQuiz"
+                : "startCombinedQuiz"
+          )}
+        </button>
       </div>
     </div>
+  );
+  return embedded ? panel : (
+    <AppDialog label={t(groupCategory === "B" ? "selectGroupBFilters" : isMixed ? "selectMixedFilters" : "selectCombinedFilters")} onClose={onClose}>
+      {panel}
+    </AppDialog>
   );
 }

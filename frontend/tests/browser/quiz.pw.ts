@@ -172,3 +172,37 @@ for (const kind of ['word', 'grammar'] as const) {
     await expect.poll(() => weightCalls).toBe(1);
   });
 }
+
+for (const width of [320, 390, 768, 1280]) {
+  test(`mixed quiz has equal grades with an eight-pixel gap at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 700 });
+    const calls = await loadQuiz(page);
+    const actions = page.getByTestId("quiz-actions");
+    const reveal = actions.getByRole("button", { name: "Show Answer", exact: true });
+    expect((await reveal.boundingBox())?.height).toBeGreaterThanOrEqual(48);
+    await reveal.press("Enter");
+    const wrong = actions.getByRole("button", { name: "Wrong", exact: true });
+    const correct = actions.getByRole("button", { name: "Correct", exact: true });
+    await expect(wrong).toBeFocused();
+    const left = (await wrong.boundingBox())!;
+    const right = (await correct.boundingBox())!;
+    expect(left.width).toBeGreaterThanOrEqual(44);
+    expect(left.height).toBeGreaterThanOrEqual(48);
+    expect(left.width).toBe(right.width);
+    expect(left.height).toBe(right.height);
+    expect(left.y).toBe(right.y);
+    expect(right.x - left.x - left.width).toBeGreaterThanOrEqual(8);
+    const lastLine = page.getByText("The president speaks.", { exact: false });
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(lastLine).toBeInViewport();
+    expect((await lastLine.boundingBox())!.y + (await lastLine.boundingBox())!.height).toBeLessThanOrEqual((await actions.boundingBox())!.y);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await testInfo.attach("revealed quiz", { body: await page.screenshot(), contentType: "image/png" });
+    await correct.click({ position: { x: 2, y: 2 }, clickCount: 2 });
+    await expect.poll(() => calls.length).toBe(1);
+    expect(calls[0]).toMatchObject({ correct: true, removeFromGroupB: false });
+    await page.getByRole("button", { name: /Review Session/ }).press("Enter");
+    await page.getByRole("button", { name: "Next", exact: true }).press("Enter");
+    await expect(page.getByRole("button", { name: "Start New", exact: true })).toBeVisible();
+  });
+}

@@ -99,10 +99,17 @@ export default function PrintWorksheet({ language, filters, count, onBack }: Pro
         .ws-key .defs { color: #111; }
         .ws-key .defs span + span::before { content: "; "; color: #888; }
         .page-break { page-break-before: always; }
-        .ws-controls { position: sticky; top: 0; z-index: 10; background: #f3f4f6; border-bottom: 1px solid #d1d5db; padding: 10px 16px; display: flex; gap: 8px; }
+        .ws-controls { position: sticky; top: 0; z-index: 10; background: #f3f4f6; border-bottom: 1px solid #d1d5db; padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px; }
         .ws-controls button { padding: 6px 12px; border-radius: 6px; border: 1px solid #9ca3af; background: white; cursor: pointer; font-size: 13px; }
         .ws-controls button.primary { background: #2563eb; color: white; border-color: #2563eb; }
         .ws-controls .spacer { flex: 1; }
+        @media screen and (max-width: 40rem) {
+          .worksheet { padding: 16px 12px; }
+          .ws-header { flex-wrap: wrap; gap: 8px; }
+          .ws-rows, .ws-key { columns: 1; }
+          .ws-row { flex-wrap: wrap; }
+          .ws-term { max-width: 100%; overflow-wrap: anywhere; }
+        }
         @media print {
           .no-print { display: none !important; }
           body { background: white !important; color: black !important; }

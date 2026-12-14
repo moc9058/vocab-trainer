@@ -69,9 +69,10 @@ export default function BrowseView({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex gap-1 border-b border-gray-700 bg-gray-800 px-3 sm:px-6 pt-3">
+      <div className="action-row border-b border-gray-700 bg-gray-800 px-3 sm:px-6 pt-3">
         <button
           onClick={() => selectTab("word")}
+          aria-pressed={tab === "word"}
           className={`shrink-0 rounded-t-lg px-3 py-2 text-sm font-medium transition-colors sm:px-4 ${
             tab === "word" ? "bg-gray-900 text-blue-400" : "text-gray-400 hover:text-gray-200"
           }`}
@@ -80,25 +81,23 @@ export default function BrowseView({
         </button>
         <button
           onClick={() => selectTab("grammar")}
+          aria-pressed={tab === "grammar"}
           className={`shrink-0 rounded-t-lg px-3 py-2 text-sm font-medium transition-colors sm:px-4 ${
             tab === "grammar" ? "bg-gray-900 text-emerald-400" : "text-gray-400 hover:text-gray-200"
           }`}
         >
           {t("sectionGrammar")}
         </button>
-        {/* Set apart from the two reading tabs: this is where new material enters,
-            not another list to browse. The label is shortened on a phone — with the
-            two tabs beside it the full one pushes the bar past a 375px viewport. */}
         <button
           onClick={() => selectTab("import")}
-          className={`ml-auto mb-1 shrink-0 self-center whitespace-nowrap rounded-full border px-3 py-1 text-xs transition-colors ${
+          aria-pressed={tab === "import"}
+          className={`mb-1 self-center sm:ml-auto rounded-full border px-3 py-1 text-xs transition-colors ${
             tab === "import"
               ? "border-indigo-500 bg-indigo-500/20 text-indigo-200"
               : "border-gray-600 text-gray-400 hover:border-indigo-500/60 hover:text-indigo-300"
           }`}
         >
-          <span className="sm:hidden">{t("importFromSourceShort")}</span>
-          <span className="hidden sm:inline">{t("importFromSource")}</span>
+          {t("importFromSource")}
         </button>
       </div>
       <div className="min-h-0 flex-1">

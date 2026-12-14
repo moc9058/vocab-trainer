@@ -1,3 +1,4 @@
+import QuizActions from "./QuizActions";
 import { useSessionReview } from "../hooks/useSessionReview";
 import SessionReviewStatus from "./SessionReviewStatus";
 import SessionReviewSyncStatus from "./SessionReviewSyncStatus";
@@ -180,7 +181,7 @@ export default function ExpressionRecallTaking({
     if (!reviewQuestion) {
       const sessionCorrect = sessionLog.filter((q) => q.userCorrect).length;
       return (
-        <div className="flex min-h-full flex-col items-center justify-center gap-6 p-4 sm:p-8">
+        <div className="quiz-content flex min-h-full flex-col items-center justify-center gap-6 p-4 sm:p-8">
           <SessionReviewSyncStatus syncing={review.syncing} complete />
           <h2 className="text-xl font-bold text-gray-100 sm:text-2xl">
             {t("sessionReviewComplete")}
@@ -203,7 +204,7 @@ export default function ExpressionRecallTaking({
       return <QuizLoadState error={loadError} loaded={payloads.size + missing.size} total={neededIds.length} onRetry={retryLoad} />;
     }
     return (
-      <div className="flex min-h-full flex-col items-center justify-center gap-6 p-4 sm:p-8">
+      <div className="quiz-content flex min-h-full flex-col items-center justify-center gap-6 p-4 sm:p-8">
         <SessionReviewSyncStatus syncing={review.syncing} />
         <p className="text-sm text-gray-400">
           {sessionReviewIndex + 1} / {sessionLog.length}
@@ -227,7 +228,7 @@ export default function ExpressionRecallTaking({
   if (isComplete || (!question && currentIndex >= orderedQuestions.length)) {
     const { correct } = currentSession.score;
     return (
-      <div className="flex min-h-full flex-col items-center justify-center gap-6 p-4 sm:p-8">
+      <div className="quiz-content flex min-h-full flex-col items-center justify-center gap-6 p-4 sm:p-8">
         {/* The likeliest moment to close the tab — surface anything still in flight. */}
         <QuizSyncBadge
           prefetch={prefetchStatus}
@@ -286,7 +287,7 @@ export default function ExpressionRecallTaking({
   }
 
   return (
-    <div className="flex min-h-full flex-col items-center justify-center gap-6 p-4 sm:p-8">
+    <div className="quiz-content flex min-h-full flex-col items-center justify-center gap-6 p-4 sm:p-8">
       <QuizSyncBadge
         prefetch={prefetchStatus}
         pending={outbox.pending}
@@ -294,7 +295,7 @@ export default function ExpressionRecallTaking({
         onFlush={outbox.flush}
         onAcknowledgeFailed={outbox.acknowledgeFailed}
       />
-      <div className="sticky top-0 z-10 flex w-full items-center justify-center gap-3 bg-gray-900/95 py-2 sm:static sm:w-auto sm:bg-transparent sm:py-0">
+      <div className="sticky top-0 z-10 action-row w-full justify-center bg-gray-900/95 py-2 sm:static sm:w-auto sm:bg-transparent sm:py-0">
         <p className="text-sm text-gray-400">
           {currentSession.score.correct} / {originalTotal}
         </p>
@@ -315,32 +316,12 @@ export default function ExpressionRecallTaking({
         {question!.prompt}
       </h2>
 
-      {!showingAnswer ? (
-        <button
-          onClick={() => setShowingAnswer(true)}
-          className="rounded-lg bg-gray-700 px-6 py-2 text-gray-300 hover:bg-gray-600"
-        >
-          {t("showAnswer")}
-        </button>
-      ) : (
+      {showingAnswer && (
         <>
           <AnswerBody expr={expression ?? undefined} />
-          <div className="sticky bottom-0 z-10 flex w-full flex-col gap-3 bg-gray-900/95 py-2 sm:static sm:w-auto sm:flex-row sm:gap-4 sm:bg-transparent sm:py-0">
-            <button
-              onClick={() => handleGrade(true)}
-              className="w-full rounded-lg bg-green-600 px-6 py-3 text-white hover:bg-green-700 sm:w-auto sm:py-2"
-            >
-              {t("iWasCorrect")}
-            </button>
-            <button
-              onClick={() => handleGrade(false)}
-              className="w-full rounded-lg bg-red-600 px-6 py-3 text-white hover:bg-red-700 sm:w-auto sm:py-2"
-            >
-              {t("iWasWrong")}
-            </button>
-          </div>
         </>
       )}
+      <QuizActions revealed={showingAnswer} onReveal={() => setShowingAnswer(true)} onGrade={handleGrade} />
     </div>
   );
 }

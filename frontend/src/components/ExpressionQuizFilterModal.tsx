@@ -1,3 +1,4 @@
+import AppDialog from "./AppDialog";
 import { useEffect, useState } from "react";
 import { useI18n } from "../i18n/context";
 import { getExpressionGroups } from "../api/expressions";
@@ -44,19 +45,13 @@ export default function ExpressionQuizFilterModal({ language, onStart, onClose }
   ];
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-md rounded-xl bg-gray-800 p-4 sm:p-6 shadow-xl max-h-[85vh] flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <AppDialog label={t("startExpressionQuiz")} onClose={onClose}>
+      <div className="w-full max-w-md rounded-xl bg-gray-800 p-3 sm:p-6 shadow-xl flex flex-col">
         <h2 className="mb-4 text-lg font-semibold text-gray-100">
           {t("startExpressionQuiz")}
         </h2>
 
-        <div className="flex-1 overflow-y-auto space-y-5">
+        <div className="dialog-body flex-1 space-y-5">
           {/* Purpose filter */}
           <div>
             <p className="text-sm font-medium text-gray-300 mb-2">{t("expressionPurpose")}</p>
@@ -124,7 +119,7 @@ export default function ExpressionQuizFilterModal({ language, onStart, onClose }
           )}
         </div>
 
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="dialog-footer">
           <button
             onClick={onClose}
             className="rounded-lg px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
@@ -142,6 +137,6 @@ export default function ExpressionQuizFilterModal({ language, onStart, onClose }
           </button>
         </div>
       </div>
-    </div>
+    </AppDialog>
   );
 }

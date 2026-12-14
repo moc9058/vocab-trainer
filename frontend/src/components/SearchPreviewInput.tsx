@@ -148,7 +148,7 @@ export default function SearchPreviewInput({
 
   return (
     <div ref={rootRef} className={`relative ${className ?? ""}`}>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2">
         <input
           id={id}
           type="text"
@@ -174,8 +174,8 @@ export default function SearchPreviewInput({
           className={DEFAULT_INPUT_CLASS}
         />
         {allowMeaningToggle && (
-          <div className="flex shrink-0 items-center gap-2 text-xs text-gray-300">
-            <label className="flex items-center gap-1">
+          <div className="action-row text-sm text-gray-300">
+            <label className="flex items-center gap-2">
               <input
                 type="checkbox"
                 checked={searchIn !== "meaning"}
@@ -183,7 +183,7 @@ export default function SearchPreviewInput({
               />
               {t("searchByTerm")}
             </label>
-            <label className="flex items-center gap-1">
+            <label className="flex items-center gap-2">
               <input
                 type="checkbox"
                 checked={searchIn !== "term"}
@@ -217,11 +217,11 @@ export default function SearchPreviewInput({
                     selectEntry(m.entry);
                   }}
                   onMouseEnter={() => setHighlighted(i)}
-                  className={`cursor-pointer px-3 py-1.5 text-sm ${
+                  className={`min-h-11 cursor-pointer break-words px-3 py-2 text-sm ${
                     i === highlighted ? "bg-gray-700" : ""
                   }`}
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="action-row">
                     <span className="text-gray-100">
                       {highlightLabel(m.entry.label, m.labelSpan)}
                     </span>
@@ -234,7 +234,7 @@ export default function SearchPreviewInput({
                     {renderMeta?.(m.entry)}
                   </div>
                   {(m.matchedMeaning ?? m.entry.meanings[0]) && (
-                    <div className="truncate text-xs text-gray-400">
+                    <div className="break-words text-xs text-gray-400">
                       {m.matchedMeaning ?? m.entry.meanings[0]}
                     </div>
                   )}

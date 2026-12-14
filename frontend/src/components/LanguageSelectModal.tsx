@@ -1,3 +1,4 @@
+import AppDialog from "./AppDialog";
 import { useEffect, useState } from "react";
 import { useI18n } from "../i18n/context";
 import { useSettings } from "../settings/context";
@@ -32,14 +33,8 @@ export default function LanguageSelectModal({ onSelect, onClose }: Props) {
   }, []);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-md rounded-xl bg-gray-800 p-4 sm:p-6 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <AppDialog label={t("selectQuizLanguage")} onClose={onClose}>
+      <div className="w-full max-w-md rounded-xl bg-gray-800 p-4 sm:p-6 shadow-xl overflow-y-auto">
         <h2 className="mb-4 text-lg font-semibold text-gray-100">
           {t("selectQuizLanguage")}
         </h2>
@@ -81,6 +76,6 @@ export default function LanguageSelectModal({ onSelect, onClose }: Props) {
           </button>
         </div>
       </div>
-    </div>
+    </AppDialog>
   );
 }

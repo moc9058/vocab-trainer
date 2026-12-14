@@ -100,7 +100,7 @@ export default function ExpressionList({ language, onBack }: Props) {
     <div className="mx-auto max-w-4xl p-4 sm:p-6">
       <div className="mb-4 flex items-center justify-between">
         <h2 className="text-lg font-semibold text-gray-100">{t("browseExpressions")}</h2>
-        <div className="flex gap-2">
+        <div className="action-row">
           <button
             onClick={() => setShowAddModal(true)}
             className="rounded-lg bg-orange-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-orange-500 transition-colors"
@@ -163,7 +163,7 @@ export default function ExpressionList({ language, onBack }: Props) {
                 </>
               ) : (
                 <>
-                  <span className="flex-1 text-sm text-gray-300">{g.name}</span>
+                  <span className="min-w-0 basis-full text-sm text-gray-300 [overflow-wrap:anywhere] sm:basis-auto sm:flex-1">{g.name}</span>
                   <span className="text-xs text-gray-500">{g.expressionIds.length}</span>
                   <button onClick={() => setRenamingGroup({ id: g.id, name: g.name })} className="text-xs text-gray-400 hover:text-gray-200">{t("editWord")}</button>
                   <button onClick={() => handleDeleteGroup(g.id)} className="text-xs text-red-400 hover:text-red-300">{t("deleteWord")}</button>
@@ -171,7 +171,7 @@ export default function ExpressionList({ language, onBack }: Props) {
               )}
             </div>
           ))}
-          <div className="flex gap-2">
+          <div className="action-row">
             <input
               type="text"
               value={newGroupName}
@@ -204,12 +204,13 @@ export default function ExpressionList({ language, onBack }: Props) {
             <div key={item.id} className="rounded-lg border border-gray-700 bg-gray-800/60">
               <button
                 className="w-full px-4 py-3 text-left"
+                aria-expanded={expandedId === item.id}
                 onClick={() => setExpandedId(expandedId === item.id ? null : item.id)}
               >
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
                   <div className="flex-1 min-w-0">
                     <p className="font-medium text-gray-100">{item.phrase}</p>
-                    <p className="text-sm text-gray-400 truncate">{item.context}</p>
+                    <p className="text-sm text-gray-400 [overflow-wrap:anywhere]">{item.context}</p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     {purposeLabel(item.purpose) && (
@@ -217,7 +218,7 @@ export default function ExpressionList({ language, onBack }: Props) {
                         {purposeLabel(item.purpose)}
                       </span>
                     )}
-                    <span className="text-gray-500 text-sm">{expandedId === item.id ? "▲" : "▼"}</span>
+                    <span aria-hidden="true" className="text-gray-500 text-sm">{expandedId === item.id ? "▲" : "▼"}</span>
                   </div>
                 </div>
               </button>
@@ -234,7 +235,7 @@ export default function ExpressionList({ language, onBack }: Props) {
                       <p className="text-sm text-gray-300 whitespace-pre-wrap">{item.description}</p>
                     </div>
                   )}
-                  <div className="flex gap-2 pt-1">
+                  <div className="action-row pt-1">
                     <button
                       onClick={() => setEditingItem(item)}
                       className="rounded bg-gray-700 px-3 py-1 text-xs text-gray-300 hover:bg-gray-600"
@@ -265,7 +266,7 @@ export default function ExpressionList({ language, onBack }: Props) {
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="mt-4 flex items-center justify-center gap-3">
+        <div className="action-row mt-4 justify-center">
           <button
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={page === 1}

@@ -21,3 +21,232 @@ body {
 }
 .native-ios input, .native-ios textarea, .native-ios select { font-size: max(16px, 1em); }
 .native-sync-status { position: sticky; top: 0; z-index: 100; }
+
+:root {
+  --control-size: 44px;
+  --primary-control-size: 48px;
+  --action-gap: 8px;
+  --focus-color: #93c5fd;
+  --control-text-size: 0.875rem;
+}
+
+/* Reading annotations and image regions follow the geometry of their content. */
+:where(button, summary, a[data-action], input[type="button"], input[type="submit"]):not(:where([data-inline-action], [data-image-region])) {
+  min-inline-size: var(--control-size);
+  min-block-size: var(--control-size);
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+:where(button, summary, a[data-action]):not(:where(.touch-none, [data-inline-action], [data-image-region])) {
+  touch-action: manipulation;
+}
+
+:where(label:has(input:is([type="checkbox"], [type="radio"]))) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--action-gap);
+  min-inline-size: var(--control-size);
+  min-block-size: var(--control-size);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+:where(label) > :where(input:is([type="checkbox"], [type="radio"])) {
+  flex-shrink: 0;
+}
+
+:where(button, a, summary, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+
+:where(label:has(input:is([type="checkbox"], [type="radio"]):focus-visible)) {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+
+:where(button, summary, a[data-action]):active:not(:disabled) {
+  filter: brightness(0.8);
+}
+
+:where(button, input, select, textarea):disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+:where(button)[aria-busy="true"] {
+  cursor: progress;
+}
+
+:where(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
+  min-inline-size: 0;
+  max-inline-size: min(100%, var(--field-limit, 100%));
+}
+
+.action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--action-gap);
+}
+
+.app-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5em 0.85em;
+  border-radius: 0.5rem;
+  font-size: var(--control-text-size);
+  font-weight: 600;
+  text-align: center;
+  color: white;
+}
+
+.app-button-primary {
+  background: #1d4ed8;
+}
+.app-button-primary:hover {
+  background: #245ce7;
+}
+.app-button-secondary {
+  border: 1px solid #6b7280;
+  background: #374151;
+}
+.app-button-secondary:hover {
+  background: #4b5563;
+}
+.app-button-danger {
+  border: 1px solid #a94747;
+  color: #fecaca;
+}
+.app-button-danger:hover {
+  background: #7f1d1d;
+}
+
+.quiz-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  display: grid;
+  gap: var(--action-gap);
+  width: min(100%, 32rem);
+  margin-inline: auto;
+  padding-block: 8px;
+  border-top: 1px solid #374151;
+  background: #111827f7;
+  overflow-wrap: anywhere;
+}
+.quiz-actions .app-button {
+  min-block-size: var(--primary-control-size);
+}
+.quiz-grade {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--action-gap);
+}
+.quiz-content {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 64rem) and (min-height: 38rem) {
+  .quiz-actions {
+    position: static;
+    border-top: 0;
+    background: transparent;
+  }
+}
+
+.app-dialog {
+  --dialog-inset-top: 0px;
+  --dialog-inset-bottom: 0px;
+  position: fixed;
+  inset: calc(var(--dialog-top, 0px) + var(--dialog-inset-top)) 0 auto;
+  width: 100%;
+  max-width: none;
+  height: calc(var(--dialog-height, 100dvh) - var(--dialog-inset-top) - var(--dialog-inset-bottom));
+  max-height: none;
+  padding: 8px max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left));
+  margin: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: transparent;
+  color: inherit;
+}
+.native-ios .app-dialog {
+  --dialog-inset-top: env(safe-area-inset-top);
+  --dialog-inset-bottom: env(safe-area-inset-bottom);
+}
+.app-dialog[open] {
+  display: flex;
+}
+.app-dialog::backdrop {
+  background: #000a;
+}
+.app-dialog > * {
+  margin: auto;
+  min-width: 0;
+  max-height: 100%;
+  overflow-wrap: anywhere;
+}
+.dialog-panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 32rem;
+  padding: clamp(0.75rem, 3vw, 1.5rem);
+  background: #1f2937;
+  border-radius: 0.75rem;
+}
+.dialog-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.dialog-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  scroll-padding-block: 8px;
+}
+.dialog-footer {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--action-gap);
+  padding-top: 8px;
+}
+.selection-target {
+  display: inline-flex;
+  justify-content: center;
+  flex: none;
+}
+
+@media (max-width: 40rem) {
+  :where(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
+    font-size: max(1rem, 1em);
+  }
+}
+
+@media (max-height: 250px) {
+  .app-dialog > .dialog-panel {
+    max-height: none;
+  }
+  .quiz-actions {
+    position: static;
+  }
+}
+
+.library-toolbar select {
+  --field-limit: 20rem;
+}
+
+.library-toolbar > * {
+  max-width: 100%;
+}

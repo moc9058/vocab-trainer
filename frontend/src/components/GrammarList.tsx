@@ -199,7 +199,7 @@ function GrammarDetail({ item, onEdit, onDelete, onAddToGroup, onRemoveFromGroup
 
       {groupBNames && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="min-w-0 max-w-full truncate rounded border border-amber-600/60 bg-amber-900/30 px-1.5 py-0.5 text-xs font-medium text-amber-300">
+          <span className="min-w-0 max-w-full [overflow-wrap:anywhere] rounded border border-amber-600/60 bg-amber-900/30 px-1.5 py-0.5 text-xs font-medium text-amber-300">
             ✓ {t("importInGroupB")}: {groupBNames.join(", ")}
           </span>
           <button
@@ -225,71 +225,80 @@ function GrammarDetail({ item, onEdit, onDelete, onAddToGroup, onRemoveFromGroup
 }
 
 function GrammarCard(props: ItemProps) {
+  const { t } = useI18n();
   const { item, expanded, onToggle, selected, onToggleSelect } = props;
   return (
     <div className="rounded-lg border border-gray-700 bg-gray-800 p-3 hover:border-gray-500">
       <div className="flex items-start gap-3">
-        <input
-          type="checkbox"
-          checked={selected}
-          onChange={(e) => { e.stopPropagation(); onToggleSelect(); }}
-          onClick={(e) => e.stopPropagation()}
-          className="mt-1 accent-red-500"
-        />
-        <div className="min-w-0 flex-1 cursor-pointer" onClick={onToggle}>
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-gray-100 truncate">
+        <label className="selection-target">
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={onToggleSelect}
+            aria-label={`${t("selectLibraryItem")}: ${item.statement}`}
+            className="accent-red-500"
+          />
+        </label>
+        <button type="button" aria-expanded={expanded} className="min-w-0 flex-1 rounded text-left hover:bg-gray-700/60" onClick={onToggle}>
+          <span className="block">
+            <span className="block min-w-0">
+              <span className="block text-sm font-medium text-gray-100">
                 {props.groupBNames && (
                   <span className="mr-2 rounded-full bg-amber-900/40 px-2 py-0.5 text-xs font-medium text-amber-300">
                     B
                   </span>
                 )}
                 {item.statement}
-              </p>
+              </span>
               {item.transliteration && (
-                <p className="text-xs text-gray-500 truncate">{item.transliteration}</p>
+                <span className="block text-xs text-gray-400">{item.transliteration}</span>
               )}
               {(item.level || item.descriptions?.[0]?.partOfSpeech) && (
-                <p className="text-xs text-gray-400">
+                <span className="block text-xs text-gray-400">
                   {item.descriptions?.[0]?.partOfSpeech ?? ""}
                   {item.descriptions?.[0]?.partOfSpeech && item.level ? " · " : ""}
                   {item.level ?? ""}
-                </p>
+                </span>
               )}
-            </div>
+            </span>
             {item.tags && item.tags.length > 0 && (
-              <div className="flex flex-wrap gap-1">
+              <span className="flex flex-wrap gap-1">
                 {item.tags.map((tag) => (
                   <span key={tag} className="rounded bg-gray-700 px-2 py-0.5 text-xs text-gray-400">
                     {tag}
                   </span>
                 ))}
-              </div>
+              </span>
             )}
-          </div>
-          {expanded && <GrammarDetail {...props} />}
-        </div>
+          </span>
+        </button>
       </div>
+      {expanded && <GrammarDetail {...props} />}
     </div>
   );
 }
 
 function GrammarRow(props: ItemProps) {
+  const { t } = useI18n();
   const { item, expanded, onToggle, selected, onToggleSelect } = props;
   return (
     <>
       <tr className="cursor-pointer border-b border-gray-700 hover:bg-gray-700/40" onClick={onToggle}>
-        <td className="py-2 pr-3">
+        <td className="py-2 pr-3" onClick={event => event.stopPropagation()}>
+          <label className="selection-target">
           <input
             type="checkbox"
             checked={selected}
             onChange={(e) => { e.stopPropagation(); onToggleSelect(); }}
             onClick={(e) => e.stopPropagation()}
+            aria-label={`${t("selectLibraryItem")}: ${item.statement}`}
             className="accent-red-500"
           />
+          </label>
         </td>
         <td className="py-2 pr-4 text-sm text-gray-100">
+          <button type="button" aria-expanded={expanded} className="rounded text-left"
+            onClick={event => { event.stopPropagation(); onToggle(); }}>
           {item.statement}
           {item.transliteration && <span className="ml-2 text-xs text-gray-500">{item.transliteration}</span>}
           {props.groupBNames && (
@@ -297,6 +306,7 @@ function GrammarRow(props: ItemProps) {
               B
             </span>
           )}
+          </button>
         </td>
         <td className="py-2 pr-4 text-sm text-gray-300">{item.descriptions?.[0]?.partOfSpeech ?? ""}</td>
         <td className="py-2 pr-4 text-sm text-gray-300">{item.level ?? ""}</td>
@@ -797,7 +807,7 @@ export default function GrammarList({ language, onBack, onQueue, onGrammarQueue,
                 return (
                   <div
                     key={draft.id}
-                    className="flex items-center gap-3 rounded border border-gray-700 bg-gray-800/80 px-3 py-2"
+                    className="flex flex-wrap items-center gap-3 rounded border border-gray-700 bg-gray-800/80 px-3 py-2"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm text-gray-100">
@@ -860,7 +870,7 @@ export default function GrammarList({ language, onBack, onQueue, onGrammarQueue,
           <span className="text-sm text-gray-300">
             {selectedIds.size} {t("selectedCount")}
           </span>
-          <div className="flex gap-2">
+          <div className="action-row">
             <button
               onClick={() => setSelectedIds(new Set())}
               className="rounded-lg border border-gray-600 px-3 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
@@ -913,20 +923,22 @@ export default function GrammarList({ language, onBack, onQueue, onGrammarQueue,
             ))}
           </div>
           {/* Desktop table layout */}
-          <table className="hidden md:table w-full text-left text-sm">
+          <table className="hidden md:table w-full table-fixed text-left text-sm [overflow-wrap:anywhere]">
             <thead>
               <tr className="border-b border-gray-700 text-gray-400">
-                <th className="pb-2 pr-3 font-medium w-8">
-                  <input
-                    type="checkbox"
-                    aria-label="Select all on page"
-                    checked={allPageSelected}
-                    ref={(el) => {
-                      if (el) el.indeterminate = !allPageSelected && somePageSelected;
-                    }}
-                    onChange={toggleSelectAllOnPage}
-                    className="accent-red-500"
-                  />
+                <th className="w-14 pb-2 pr-2 font-medium">
+                  <label className="selection-target">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all on page"
+                      checked={allPageSelected}
+                      ref={(el) => {
+                        if (el) el.indeterminate = !allPageSelected && somePageSelected;
+                      }}
+                      onChange={toggleSelectAllOnPage}
+                      className="accent-red-500"
+                    />
+                  </label>
                 </th>
                 <th className="pb-2 pr-4 font-medium">{t("grammarStatement")}</th>
                 <th className="pb-2 pr-4 font-medium">{t("grammarDescriptions")}</th>

@@ -1,3 +1,4 @@
+import QuizActions from "./QuizActions";
 import { combinedQuizBase } from "../api/combined-quiz";
 import { useSessionReview } from "../hooks/useSessionReview";
 import SessionReviewStatus from "./SessionReviewStatus";
@@ -720,7 +721,7 @@ export default function CombinedQuizTaking({ session, onComplete, onBrowse, onSt
   }
 
   // Group B: the keyboard mark as a clickable control. Removed cards have no receipt.
-  function GroupBExcludeControl({ refId, kind }: { refId: string; kind: "word" | "grammar" }) {
+  function renderGroupBExcludeControl(refId: string, kind: "word" | "grammar") {
     if (!usesGroupBControls) return null;
     const key = bKey(kind, refId);
     if (removedFromBIds.has(key) || !isInGroupB(refId, kind)) return null;
@@ -1121,7 +1122,7 @@ export default function CombinedQuizTaking({ session, onComplete, onBrowse, onSt
   }
 
   return (
-    <div className="flex min-h-full flex-col items-center justify-center gap-6 p-4 pb-44 lg:p-8">
+    <div className="quiz-content flex min-h-full flex-col items-center justify-center gap-6 p-4 lg:p-8">
       <QuizSyncBadge
         prefetch={prefetch}
         pending={outbox.pending}
@@ -1129,7 +1130,7 @@ export default function CombinedQuizTaking({ session, onComplete, onBrowse, onSt
         onFlush={outbox.flush}
         onAcknowledgeFailed={outbox.acknowledgeFailed}
       />
-      <div className="sticky top-0 z-10 -mx-4 flex w-[calc(100%+2rem)] items-center justify-center gap-3 bg-gray-900/95 px-4 py-2 sm:static sm:mx-0 sm:w-auto sm:bg-transparent sm:px-0 sm:py-0">
+      <div className="sticky top-0 z-10 -mx-4 action-row w-[calc(100%+2rem)] justify-center bg-gray-900/95 px-4 py-2 sm:static sm:mx-0 sm:w-auto sm:bg-transparent sm:px-0 sm:py-0">
         <p className="text-sm text-gray-400">
           {currentSession.score.correct} / {originalTotal}
         </p>
@@ -1689,19 +1690,14 @@ export default function CombinedQuizTaking({ session, onComplete, onBrowse, onSt
 
         </>
       )}
-      <div data-testid="quiz-actions" className="fixed inset-x-0 bottom-0 z-20 flex flex-col items-center gap-2 border-t border-gray-700 bg-gray-900/95 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:static lg:w-full lg:max-w-lg lg:border-0 lg:bg-transparent lg:p-0">
-        {question && <GroupBExcludeControl refId={question.kind === "word" ? question.wordId : question.grammarId} kind={question.kind} />}
-        {!showingAnswer ? (
-          <button onClick={revealAnswer} className="w-full max-w-lg rounded-lg bg-gray-700 px-6 py-3 text-gray-300 hover:bg-gray-600 sm:py-2">
-            {wordQuestion ? t("showAnswer") : t("showGrammarAnswer")}
-          </button>
-        ) : (
-          <div className="flex w-full max-w-lg gap-3">
-            <button onClick={() => handleGrade(false)} disabled={applyingWeights} className="min-h-11 flex-1 rounded-lg bg-red-600 px-3 py-3 text-white hover:bg-red-700 disabled:opacity-50">{t("iWasWrong")}</button>
-            <button onClick={() => handleGrade(true)} disabled={applyingWeights} className="min-h-11 flex-1 rounded-lg bg-green-600 px-3 py-3 text-white hover:bg-green-700 disabled:opacity-50">{t("iWasCorrect")}</button>
-          </div>
-        )}
-      </div>
+      <QuizActions
+        revealed={showingAnswer}
+        grammar={!wordQuestion}
+        busy={applyingWeights}
+        onReveal={revealAnswer}
+        onGrade={handleGrade}
+        secondary={question && renderGroupBExcludeControl(question.kind === "word" ? question.wordId : question.grammarId, question.kind)}
+      />
     </div>
   );
 }

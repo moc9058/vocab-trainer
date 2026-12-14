@@ -1357,6 +1357,10 @@ Returns the speaking/writing session for the given language, or `null` (200) if 
 
 ## Frontend
 
+Study controls use 44 px minimum targets, with 48 px Reveal and grade buttons.
+Library cards and action rows wrap at narrow widths. Forms keep their actions below
+scrollable fields, and quiz actions stay within reach while you read a long answer.
+
 React 19 single-page application for taking vocabulary and grammar quizzes. Built with Vite 6 and styled with Tailwind CSS 4. Supports Japanese, English, and Korean UI (default English) via a custom i18n context (no external library). App-wide settings — language display order, active UI languages, displayed definition/example translation languages, smart-add defaults (`defaultAddWordLanguage`, `defaultDefinitionLanguage`), speaking/writing defaults (`defaultCorrectionMode`, `defaultSpeakingUseCase`, `defaultWritingUseCase`), translation defaults (`defaultTranslationSourceLanguage`, `defaultTranslationTargetLanguages`), and `showKoreanHanja` (Chinese-only toggle for the 🀄 Korean hanja section) — are managed via a SettingsContext persisted to localStorage.
 
 The English study card opens the vocabulary library at `/english/vocabulary`.

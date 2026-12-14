@@ -1,3 +1,4 @@
+import AppDialog from "./AppDialog";
 import { useState, useEffect } from "react";
 import { useI18n } from "../i18n/context";
 import {
@@ -437,21 +438,16 @@ export default function GrammarFormModal({ language, editItem, onSave, onClose, 
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
-      onClick={chipsInFlight ? undefined : onClose}
-    >
-      <div
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-gray-800 p-6 shadow-lg"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 className="mb-4 text-lg font-semibold text-gray-100">
+    <AppDialog label={t(isEdit ? "editGrammar" : "addGrammar")} onClose={chipsInFlight ? undefined : onClose}>
+      <div className="dialog-panel shadow-lg">
+        <h2 className="mb-2 text-lg font-semibold text-gray-100">
           {t(isEdit ? "editGrammar" : "addGrammar")}
         </h2>
 
         {error && <p className="mb-3 text-sm text-red-400">{error}</p>}
 
-        <form onSubmit={onDraftSave ? handleDraftSave : handleSubmit} className="space-y-4">
+        <form onSubmit={onDraftSave ? handleDraftSave : handleSubmit} className="dialog-form">
+          <div className="dialog-body space-y-4">
           {/* Statement */}
           <div>
             <label className="mb-1 block text-sm text-gray-400">{t("grammarStatement")} *</label>
@@ -724,7 +720,8 @@ export default function GrammarFormModal({ language, editItem, onSave, onClose, 
           </div>
 
           {/* Actions */}
-          <div className="flex justify-end gap-3 pt-2">
+          </div>
+          <div className="dialog-footer">
             <button
               type="button"
               disabled={chipsInFlight}
@@ -759,6 +756,6 @@ export default function GrammarFormModal({ language, editItem, onSave, onClose, 
           </div>
         </form>
       </div>
-    </div>
+    </AppDialog>
   );
 }

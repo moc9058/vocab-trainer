@@ -53,7 +53,7 @@ export default function GroupBSelect({ kind, language, selectedIds, onChange, la
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-2">
       <span className="text-xs text-amber-300/80">{label ?? "Group B"}:</span>
       {groups.map((g) => (
         <button

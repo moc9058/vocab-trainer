@@ -1,4 +1,5 @@
-import { useState } from "react";
+import QuizActions from "./QuizActions";
+import { useRef, useState } from "react";
 import { useI18n } from "../i18n/context";
 import { submitExpressionAnswer, gradeExpressionQuestion } from "../api/expressions";
 import type { ExpressionQuizSubsession, ExpressionQuizQuestion, CorrectionItem } from "../types";
@@ -17,6 +18,8 @@ export default function ExpressionQuizTaking({ language, expressionQuiz: initial
     initial.status === "completed" ? "complete" : "question"
   );
   const [userInput, setUserInput] = useState("");
+  const gradingInFlight = useRef(false);
+  const [grading, setGrading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const currentQuestion: ExpressionQuizQuestion | undefined = quiz.questions.find(
@@ -47,7 +50,10 @@ export default function ExpressionQuizTaking({ language, expressionQuiz: initial
 
   async function handleGrade(correct: boolean) {
     const question = answeredPendingGrade ?? currentQuestion;
-    if (!question) return;
+    if (!question || gradingInFlight.current) return;
+    gradingInFlight.current = true;
+    setGrading(true);
+    setError(null);
     try {
       const result = await gradeExpressionQuestion({
         language,
@@ -63,6 +69,9 @@ export default function ExpressionQuizTaking({ language, expressionQuiz: initial
       }
     } catch (err) {
       setError(String(err));
+    } finally {
+      gradingInFlight.current = false;
+      setGrading(false);
     }
   }
 
@@ -218,23 +227,7 @@ export default function ExpressionQuizTaking({ language, expressionQuiz: initial
         </div>
       )}
 
-      <div className="rounded-lg border border-gray-700 p-4 space-y-2">
-        <p className="text-sm text-gray-400 text-center">{t("grade")}</p>
-        <div className="flex gap-3">
-          <button
-            onClick={() => handleGrade(true)}
-            className="flex-1 rounded-lg bg-green-600 px-4 py-3 font-medium text-white hover:bg-green-500 transition-colors"
-          >
-            {t("iWasCorrect")}
-          </button>
-          <button
-            onClick={() => handleGrade(false)}
-            className="flex-1 rounded-lg bg-red-700 px-4 py-3 font-medium text-white hover:bg-red-600 transition-colors"
-          >
-            {t("iWasWrong")}
-          </button>
-        </div>
-      </div>
+      <QuizActions revealed busy={grading} onGrade={handleGrade} />
     </div>
   );
 }

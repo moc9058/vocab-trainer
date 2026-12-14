@@ -188,7 +188,7 @@ export default function ImportFullTextReader({ session, sourceView, openSentence
       className="mb-5 rounded-lg border border-gray-700 px-3 py-2 text-xs text-indigo-200">
       {showPinyin ? t("importHideFullTextPinyin") : t("importShowFullTextPinyin")}
     </button>}
-    {sourceView ?? <article className="space-y-6 break-words text-[17px] leading-[2.3] text-gray-100 sm:text-lg"
+    {sourceView ?? <article className="max-w-prose space-y-6 [overflow-wrap:anywhere] text-[17px] leading-[2.3] text-gray-100 sm:text-lg"
       onPointerDown={event => { gestureRef.current = { x: event.clientX, y: event.clientY }; movedRef.current = false; }}
       onPointerMove={event => { if (gestureRef.current && Math.hypot(event.clientX - gestureRef.current.x, event.clientY - gestureRef.current.y) > 8) movedRef.current = true; }}
       onPointerUp={() => { gestureRef.current = null; }}>
@@ -204,7 +204,7 @@ export default function ImportFullTextReader({ session, sourceView, openSentence
             if (token.range.start > cursor) parts.push(value.text.slice(cursor, token.range.start));
             const part = active ? partAt(token.range.start, token.range.end) : undefined;
             const isGrammar = grammarIds.has(token.id);
-            parts.push(<button key={token.id} type="button" aria-label={token.surface}
+            parts.push(<button key={token.id} type="button" data-inline-action aria-label={token.surface}
               title={`${part ? `${part.label} · ` : ""}${t(isGrammar ? "importReaderGrammarElement" : "importReaderWord")}: ${token.surface}`}
               data-construction-part={part?.label} data-part-kind={part ? part.fixed ? "fixed" : "slot" : undefined}
               data-reading-kind={isGrammar ? "grammar" : "word"}
@@ -218,10 +218,10 @@ export default function ImportFullTextReader({ session, sourceView, openSentence
           return <span key={value.index} tabIndex={-1} className={selected?.sentenceIndex === value.index ? "rounded bg-gray-800/40" : ""}
             onClick={event => select(event, { sentenceIndex: value.index })}>
             {sentenceIndex > 0 && " "}{parts}
-            <button type="button" aria-label={`${t("importSentenceExplanation")} ${value.index + 1}`}
+            <button type="button" data-inline-action aria-label={`${t("importSentenceExplanation")} ${value.index + 1}`}
               onClick={event => select(event, { sentenceIndex: value.index })}
               className="mx-1 inline-flex min-h-8 items-center rounded px-1.5 align-middle text-xs text-gray-500 hover:bg-gray-800 hover:text-indigo-200">↗<span className="sr-only">{t("importSentenceExplanation")}</span></button>
-            {points.length > 0 && <button type="button"
+            {points.length > 0 && <button type="button" data-inline-action
               onClick={event => select(event, { sentenceIndex: value.index, constructionId: points[0].id })}
               className="mx-1 inline-flex min-h-8 items-center rounded border border-emerald-900/80 px-2 align-middle text-xs text-emerald-300 hover:bg-emerald-950/50 focus-visible:outline-2 focus-visible:outline-emerald-400">
               {t("importReaderGrammar")} {points.length}

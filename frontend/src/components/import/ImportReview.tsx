@@ -234,7 +234,7 @@ export default function ImportReview({
       <div className="mx-auto max-w-5xl px-3 pb-2 pt-4 sm:p-6">
         <header className="mb-4 flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-base font-bold text-gray-100 sm:text-lg">
+            <h2 className="[overflow-wrap:anywhere] text-base font-bold text-gray-100 sm:text-lg">
               {session.sourceOrigin?.sourceLabel ? `${session.sourceOrigin.sourceLabel} · ${t("importReview")}` : t("importReview")}
             </h2>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
@@ -350,7 +350,7 @@ export default function ImportReview({
         {/* Grid placement is explicit so the destination can lead on a phone —
             where it is unreachable at the bottom — and still be the right-hand
             sidebar from `lg`. */}
-        <div className="grid gap-4 lg:grid-cols-[1fr_19rem] lg:gap-5">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-5">
           <div className="lg:col-start-2 lg:row-start-1 lg:sticky lg:top-4 lg:self-start">
             <ImportDestinationRail
               language={session.language}
@@ -368,7 +368,7 @@ export default function ImportReview({
           </div>
 
           {/* The article, with the focused sentence opened into its editor. */}
-          <div className="space-y-5 lg:col-start-1 lg:row-start-1 lg:space-y-6">
+          <div className="min-w-0 space-y-5 [overflow-wrap:anywhere] lg:col-start-1 lg:row-start-1 lg:space-y-6">
             {session.paragraphs.map((paragraph, pIndex) => (
               <section key={pIndex} className="sm:flex sm:gap-3">
                 {/* The number is a gutter column from `sm`; on a phone it sits above
@@ -512,7 +512,7 @@ export default function ImportReview({
 
         {/* Sentence navigation, pinned on a phone: the focused card is taller than
             the viewport, so inline controls scroll out of reach while editing. */}
-        <div className="sticky bottom-0 z-20 -mx-3 mt-3 flex items-center gap-2 border-t border-gray-800 bg-gray-900/95 px-3 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:hidden">
+        <div className="sticky bottom-0 z-20 -mx-3 mt-3 action-row border-t border-gray-800 bg-gray-900/95 px-3 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:hidden">
           <button
             onClick={() => step(-1)}
             disabled={position <= 0}

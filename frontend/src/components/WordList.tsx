@@ -304,6 +304,7 @@ export default function WordList({ language, onBack, initialExpandId, initialSea
         );
       }
     }
+    silentRefreshRef.current = true;
     await fetchData();
     if (expandedId === id) {
       refreshExistingTerms(updatedWord);
@@ -670,9 +671,8 @@ export default function WordList({ language, onBack, initialExpandId, initialSea
     setEditSegments((prev) => prev.map((s, i) => (i === segIndex ? { ...s, transliteration: value || undefined } : s)));
   }
 
-  function handleInsertToneChar(char: string) {
+  function handleInsertToneChar(char: string, input: HTMLInputElement | null) {
     if (editPinyinIndex === null) return;
-    const input = document.getElementById("pinyin-edit-input") as HTMLInputElement | null;
     const cur = editSegments[editPinyinIndex]?.transliteration ?? "";
     const start = input?.selectionStart ?? cur.length;
     const end = input?.selectionEnd ?? cur.length;
@@ -680,8 +680,10 @@ export default function WordList({ language, onBack, initialExpandId, initialSea
     const newPos = start + char.length;
     handleEditPinyinChange(editPinyinIndex, newValue);
     requestAnimationFrame(() => {
-      const inp = document.getElementById("pinyin-edit-input") as HTMLInputElement | null;
-      if (inp) { inp.focus(); inp.selectionStart = inp.selectionEnd = newPos; }
+      if (input?.isConnected) {
+        input.focus();
+        input.setSelectionRange(newPos, newPos);
+      }
     });
   }
 
@@ -829,7 +831,8 @@ export default function WordList({ language, onBack, initialExpandId, initialSea
     if (!expandedId || loading || !scrollToExpandedRef.current) return;
     scrollToExpandedRef.current = false;
     requestAnimationFrame(() => {
-      const el = document.getElementById(`word-${expandedId}`);
+      const el = [...document.querySelectorAll<HTMLElement>(`[data-word-id="${CSS.escape(expandedId)}"]`)]
+        .find(row => row.getClientRects().length > 0);
       el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     });
   }, [expandedId, loading]);
@@ -858,7 +861,7 @@ export default function WordList({ language, onBack, initialExpandId, initialSea
           </h2>
           <button
             onClick={() => setShowSmartAdd(true)}
-            className="ml-auto rounded-lg bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-500"
+            className="app-button app-button-primary sm:ml-auto"
           >
             + {t("addWord")}
           </button>
@@ -894,7 +897,7 @@ export default function WordList({ language, onBack, initialExpandId, initialSea
         )}
 
         {/* Search & Filters */}
-        <div className="flex flex-col sm:flex-row flex-wrap gap-2">
+        <div className="library-toolbar flex flex-col flex-wrap gap-2 sm:flex-row">
           <SearchPreviewInput
             value={search}
             onChange={setSearch}
@@ -908,14 +911,14 @@ export default function WordList({ language, onBack, initialExpandId, initialSea
             searchIn={searchIn}
             onSearchInChange={setSearchIn}
             placeholder={t("searchPlaceholder")}
-            className="w-full sm:w-80"
+            className="w-full lg:w-[26rem]"
           />
           {filterOptions && (
             <>
               <select
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
-                className="rounded-lg border border-gray-600 bg-gray-700 px-3 py-1.5 text-sm text-gray-100 focus:border-blue-400 focus:outline-none"
+                className="min-h-11 max-w-full rounded-lg border border-gray-600 bg-gray-700 px-3 py-1.5 text-sm text-gray-100 focus:border-blue-400 focus:outline-none md:max-w-xs"
               >
                 <option value="">{t("topic")}</option>
                 {filterOptions.topics.map((t) => (
@@ -925,7 +928,7 @@ export default function WordList({ language, onBack, initialExpandId, initialSea
               <select
                 value={level}
                 onChange={(e) => setLevel(e.target.value)}
-                className="rounded-lg border border-gray-600 bg-gray-700 px-3 py-1.5 text-sm text-gray-100 focus:border-blue-400 focus:outline-none"
+                className="min-h-11 max-w-full rounded-lg border border-gray-600 bg-gray-700 px-3 py-1.5 text-sm text-gray-100 focus:border-blue-400 focus:outline-none md:max-w-xs"
               >
                 <option value="">{t("level")}</option>
                 {filterOptions.levels.map((l) => (
@@ -935,11 +938,11 @@ export default function WordList({ language, onBack, initialExpandId, initialSea
             </>
           )}
           {groups.length > 0 && (
-            <div className="flex items-center gap-1">
+            <div className="action-row min-w-0">
               <select
                 value={groupId}
                 onChange={(e) => setGroupId(e.target.value)}
-                className="rounded-lg border border-gray-600 bg-gray-700 px-3 py-1.5 text-sm text-gray-100 focus:border-blue-400 focus:outline-none"
+                className="min-h-11 max-w-full rounded-lg border border-gray-600 bg-gray-700 px-3 py-1.5 text-sm text-gray-100 focus:border-blue-400 focus:outline-none md:max-w-xs"
               >
                 <option value="">{t("groups")}: {t("noGroupFilter")}</option>
                 {groups.map((g) => (
@@ -975,11 +978,11 @@ export default function WordList({ language, onBack, initialExpandId, initialSea
 
       {/* Bulk action bar */}
       {selectedIds.size > 0 && (
-        <div className="flex items-center justify-between gap-3 border-b border-gray-700 bg-gray-800/80 px-3 sm:px-6 py-2">
+        <div className="action-row justify-between border-b border-gray-700 bg-gray-800/80 px-3 sm:px-6 py-2">
           <span className="text-sm text-gray-300">
             {selectedIds.size} {t("selectedCount")}
           </span>
-          <div className="flex gap-2">
+          <div className="action-row">
             <button
               onClick={() => setSelectedIds(new Set())}
               className="rounded-lg border border-gray-600 px-3 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
@@ -1056,7 +1059,7 @@ export default function WordList({ language, onBack, initialExpandId, initialSea
                   return (
                     <div
                       key={draft.id}
-                      className="flex items-center gap-3 rounded border border-gray-700 bg-gray-800/80 px-3 py-2"
+                      className="flex flex-wrap items-center gap-3 rounded border border-gray-700 bg-gray-800/80 px-3 py-2"
                     >
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm text-gray-100">
@@ -1180,24 +1183,26 @@ export default function WordList({ language, onBack, initialExpandId, initialSea
                     ))}
                   </div>
                   {/* Desktop table layout */}
-                  <table className="hidden md:table w-full text-left text-sm">
+                  <table className="hidden md:table w-full table-fixed text-left text-sm [overflow-wrap:anywhere]">
                     <thead>
                       <tr className="border-b border-gray-700 text-gray-400">
-                        <th className="pb-2 pr-3 font-medium w-8">
-                          <input
-                            type="checkbox"
-                            aria-label="Select all on page"
-                            checked={allPageSelected}
-                            ref={(el) => {
-                              if (el) el.indeterminate = !allPageSelected && somePageSelected;
-                            }}
-                            onChange={toggleSelectAllOnPage}
-                            className="accent-red-500"
-                          />
+                        <th className="w-14 pb-2 pr-2 font-medium">
+                          <label className="selection-target">
+                            <input
+                              type="checkbox"
+                              aria-label="Select all on page"
+                              checked={allPageSelected}
+                              ref={(el) => {
+                                if (el) el.indeterminate = !allPageSelected && somePageSelected;
+                              }}
+                              onChange={toggleSelectAllOnPage}
+                              className="accent-red-500"
+                            />
+                          </label>
                         </th>
-                        <th className="pb-2 pr-4 font-medium">{t("term")}</th>
+                        <th className="w-1/3 pb-2 pr-4 font-medium">{t("term")}</th>
                         <th className="pb-2 pr-4 font-medium">{t("definition")}</th>
-                        <th className="pb-2 font-medium">{t("level")}</th>
+                        <th className="w-16 pb-2 font-medium">{t("level")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1438,7 +1443,7 @@ export default function WordList({ language, onBack, initialExpandId, initialSea
 
       {/* Pagination */}
       {result && result.totalPages > 1 && (
-        <div className="flex items-center justify-center gap-1 border-t border-gray-700 bg-gray-800 px-3 sm:px-6 py-3">
+        <div className="action-row justify-center border-t border-gray-700 bg-gray-800 px-3 sm:px-6 py-3">
           <button
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={page <= 1}
@@ -1446,7 +1451,7 @@ export default function WordList({ language, onBack, initialExpandId, initialSea
           >
             {t("previous")}
           </button>
-          <div className="flex items-center gap-1 mx-2">
+          <div className="action-row justify-center">
             {getPageNumbers(page, result.totalPages).map((p, i) =>
               p === "..." ? (
                 <span key={`ellipsis-${i}`} className="px-1 text-sm text-gray-500">…</span>
@@ -1454,6 +1459,7 @@ export default function WordList({ language, onBack, initialExpandId, initialSea
                 <button
                   key={p}
                   onClick={() => setPage(p)}
+                  aria-current={p === page ? "page" : undefined}
                   className={`rounded-lg px-3 py-1.5 text-sm ${p === page ? "bg-blue-600 text-white" : "text-gray-300 hover:bg-gray-700"}`}
                 >
                   {p}
@@ -1495,6 +1501,158 @@ export default function WordList({ language, onBack, initialExpandId, initialSea
         />
       )}
     </div>
+  );
+}
+
+type WordSegmentEdit = {
+  key: string | null;
+  segments: Array<{ text: string; transliteration?: string; id?: string }>;
+  knownTerms: Map<string, string>;
+  pinyinIndex: number | null;
+  onStart: (word: Word, exampleIndex: number) => void;
+  onCancel: () => void;
+  onSplit: (segIndex: number) => void;
+  onMerge: (segIndex: number) => void;
+  onToggleActive: (segIndex: number) => void;
+  onPinyinChange: (segIndex: number, value: string) => void;
+  onTogglePinyin: (segIndex: number) => void;
+  onInsertToneChar: (char: string, input: HTMLInputElement | null) => void;
+  onSave: () => Promise<void>;
+};
+
+function WordSegmentEditor({ editMode }: { editMode: WordSegmentEdit }) {
+  const { t } = useI18n();
+  const pinyinInput = useRef<HTMLInputElement>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string>();
+
+  async function save() {
+    if (saving) return;
+    setSaving(true);
+    setError(undefined);
+    try {
+      await editMode.onSave();
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <fieldset className="mt-2 min-w-0 space-y-2" disabled={saving} aria-busy={saving} onClick={event => event.stopPropagation()}>
+      <div className="action-row">
+        {editMode.segments.flatMap((seg, j) => {
+          const isActivated = !!seg.id;
+          const isKnown = editMode.knownTerms.has(seg.text);
+          const isPunct = /^\p{P}+$/u.test(seg.text) || seg.text.trim().length === 0;
+          const canSplit = !isActivated && !isPunct && Array.from(seg.text).length > 1;
+          const prev = j > 0 ? editMode.segments[j - 1] : null;
+          // Merge is allowed across an activated (DB-linked) boundary too.
+          // `handleMergeSegments` discards both segments' `id`s — the
+          // resulting combined chip is unactivated and can be (re)linked
+          // via the "activate" button if the new text matches a known
+          // word. The underlying DB Word docs are never modified here.
+          const prevMergeable = prev && !/^\p{P}+$/u.test(prev.text) && prev.text.trim().length > 0;
+          const thisMergeable = !isPunct;
+          const els: React.ReactNode[] = [];
+          if (prevMergeable && thisMergeable) {
+            els.push(
+              <button key={`m${j}`} onClick={(e) => { e.stopPropagation(); editMode.onMerge(j - 1); }} className="rounded bg-yellow-800/30 border border-yellow-500/40 text-yellow-400 hover:bg-yellow-700/40 hover:text-yellow-300 text-[10px] px-1 py-0 leading-4 self-center" aria-label={t("mergeExampleSegments")}>+</button>
+            );
+          }
+          els.push(
+            <div key={`s${j}`} className="flex min-w-0 max-w-full flex-col items-center gap-2 rounded border border-gray-600 p-2">
+              <span
+                className={`rounded px-1.5 py-0.5 text-xs transition-colors ${
+                  isPunct ? "text-gray-600 cursor-default"
+                  : isActivated ? "border border-green-500/40 bg-green-900/20 text-green-300"
+                  : isKnown ? "border border-blue-500/40 bg-blue-900/20 text-blue-300"
+                  : canSplit ? "border border-yellow-500/40 bg-yellow-900/20 text-yellow-300"
+                  : "border border-gray-500/40 bg-gray-800/30 text-gray-300"
+                }`}
+                title={isActivated ? "Activated" : isKnown ? "Known inactive" : canSplit ? "Unknown" : undefined}
+              >
+                {seg.text}
+              </span>
+              {!isPunct && (
+                <div className="action-row">
+                  {isActivated ? (
+                    <button
+                      onClick={(e) => { e.stopPropagation(); editMode.onToggleActive(j); }}
+                      className="text-xs text-red-300 hover:text-red-200"
+                      title={t("deactivateExampleSegment")}
+                    >
+                      {t("deactivateExampleSegment")}
+                    </button>
+                  ) : isKnown ? (
+                    <button
+                      onClick={(e) => { e.stopPropagation(); editMode.onToggleActive(j); }}
+                      className="text-xs text-green-300 hover:text-green-200"
+                      title={t("activateExampleSegment")}
+                    >
+                      {t("activateExampleSegment")}
+                    </button>
+                  ) : null}
+                  {canSplit && (
+                    <button
+                      onClick={(e) => { e.stopPropagation(); editMode.onSplit(j); }}
+                      className="text-xs text-yellow-400 hover:text-yellow-300"
+                      title={t("splitExampleSegment")}
+                    >
+                      {t("splitExampleSegment")}
+                    </button>
+                  )}
+                </div>
+              )}
+              {!isPunct && (
+                <button
+                  disabled={isActivated}
+                  onClick={(e) => { e.stopPropagation(); if (!isActivated) editMode.onTogglePinyin(j); }}
+                  aria-label={`${t("editExamplePinyin")}: ${seg.text}`}
+                  aria-expanded={editMode.pinyinIndex === j}
+                  className={`text-xs ${
+                    isActivated ? "text-gray-600 cursor-default"
+                    : editMode.pinyinIndex === j ? "text-blue-400"
+                    : "text-gray-500 hover:text-gray-300 cursor-pointer"
+                  }`}
+                >
+                  {seg.transliteration || "—"}
+                </button>
+              )}
+            </div>
+          );
+          return els;
+        })}
+      </div>
+      {editMode.pinyinIndex !== null && (() => {
+        const ps = editMode.segments[editMode.pinyinIndex];
+        if (!ps || ps.id) return null;
+        return (
+          <div className="flex flex-col gap-1 pl-1" onClick={(e) => e.stopPropagation()}>
+            <input
+              ref={pinyinInput}
+              aria-label={t("editExamplePinyin")}
+              type="text"
+              value={ps.transliteration ?? ""}
+              onChange={(e) => editMode.onPinyinChange(editMode.pinyinIndex!, e.target.value)}
+              className="w-40 rounded bg-gray-800 border border-gray-600 px-2 py-0.5 text-xs text-gray-200 focus:outline-none focus:border-blue-500"
+              autoFocus
+            />
+            <div className="action-row">
+              {"āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ".split("").map((ch) => (
+                <button key={ch} onMouseDown={(e) => e.preventDefault()} onClick={() => editMode.onInsertToneChar(ch, pinyinInput.current)} className="rounded bg-gray-700 px-1.5 py-0.5 text-xs text-gray-300 hover:bg-gray-600">{ch}</button>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+      {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+      <div className="action-row">
+        <button type="button" className="app-button app-button-secondary" onClick={editMode.onCancel}>{t("cancel")}</button>
+        <button type="button" className="app-button app-button-primary" onClick={() => void save()}>{saving ? `${t("save")}…` : t("save")}</button>
+      </div>
+    </fieldset>
   );
 }
 
@@ -1544,21 +1702,7 @@ function WordCard({
   wordGroups: WordGroup[];
   getChipGroupId: (chipText: string) => string;
   setChipGroupId: (chipText: string, groupId: string) => void;
-  editMode: {
-    key: string | null;
-    segments: Array<{ text: string; transliteration?: string; id?: string }>;
-    knownTerms: Map<string, string>;
-    pinyinIndex: number | null;
-    onStart: (word: Word, exampleIndex: number) => void;
-    onCancel: () => void;
-    onSplit: (segIndex: number) => void;
-    onMerge: (segIndex: number) => void;
-    onToggleActive: (segIndex: number) => void;
-    onPinyinChange: (segIndex: number, value: string) => void;
-    onTogglePinyin: (segIndex: number) => void;
-    onInsertToneChar: (char: string) => void;
-    onSave: () => void;
-  };
+  editMode: WordSegmentEdit;
   selected: boolean;
   onToggleSelect: () => void;
 }) {
@@ -1570,73 +1714,33 @@ function WordCard({
 
   return (
     <div
-      id={`word-${word.id}`}
-      onClick={onToggle}
-      className={`cursor-pointer rounded-lg border bg-gray-800 p-3 ${selected ? "border-red-500/60 ring-1 ring-red-500/40" : "border-gray-700"}`}
+      data-word-id={word.id}
+      className={`rounded-lg border bg-gray-800 p-3 [overflow-wrap:anywhere] ${selected ? "border-red-500/60 ring-1 ring-red-500/40" : "border-gray-700"}`}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-start gap-2">
-          <input
-            type="checkbox"
-            checked={selected}
-            onClick={(e) => e.stopPropagation()}
-            onChange={onToggleSelect}
-            aria-label="Select word"
-            className="mt-1 accent-red-500"
-          />
-          <div>
-            <span className="font-medium text-gray-100">{word.term}</span>
-            {word.transliteration && (
-              <span className="ml-1 text-sm text-gray-400">
-                ({word.transliteration})
-              </span>
-            )}
-          </div>
-        </div>
-        <div className="flex gap-2 shrink-0">
-          {groupBNames && (
-            <span className="rounded-full bg-amber-900/40 px-2 py-0.5 text-xs font-medium text-amber-300">
-              B
-            </span>
-          )}
-          {word.level && (
-            <span className="rounded-full bg-blue-900/40 px-2 py-0.5 text-xs text-blue-300">
-              {word.level}
-            </span>
-          )}
-        </div>
+      <div className="flex items-start gap-2">
+        <label className="selection-target">
+          <input type="checkbox" checked={selected} onChange={onToggleSelect}
+            aria-label={`${t("selectLibraryItem")}: ${word.term}`} className="accent-red-500" />
+        </label>
+        <button type="button" aria-expanded={expanded} onClick={onToggle}
+          className="min-w-0 flex-1 rounded py-1 text-left hover:bg-gray-700/60">
+          <span className="font-medium text-gray-100">{word.term}</span>
+          {word.transliteration && <span className="ml-1 text-sm text-gray-400">({word.transliteration})</span>}
+          {groupBNames && <span className="ml-2 rounded-full bg-amber-900/40 px-2 py-0.5 text-xs text-amber-300">B</span>}
+          {word.level && <span className="ml-2 rounded-full bg-blue-900/40 px-2 py-0.5 text-xs text-blue-300">{word.level}</span>}
+          {defText && <span className="block text-sm text-gray-300">{defText}</span>}
+        </button>
       </div>
-      <p className="mt-1 text-sm text-gray-300">{defText}</p>
       {expanded && (
         <div className="mt-2 rounded bg-gray-700 p-3">
-          {/* Actions first: this card only renders below `md`, and the panel for a Chinese
-              word runs several screens tall — at the bottom, delete was effectively
-              unreachable on a phone. Targets are phone-sized for the same reason. */}
-          <div className="mb-3 flex flex-wrap gap-2">
-            {onAddToGroup && (
-              <button
-                onClick={(e) => { e.stopPropagation(); onAddToGroup(); }}
-                className="rounded bg-indigo-700 px-3 py-2 text-sm text-gray-200 hover:bg-indigo-600"
-              >
-                {t("addToGroup")}
-              </button>
-            )}
-            <button
-              onClick={(e) => { e.stopPropagation(); onEdit(); }}
-              className="rounded bg-gray-600 px-3 py-2 text-sm text-gray-200 hover:bg-gray-500"
-            >
-              {t("editWord")}
-            </button>
-            <button
-              onClick={(e) => { e.stopPropagation(); onDelete(); }}
-              className="rounded bg-red-700 px-3 py-2 text-sm text-gray-200 hover:bg-red-600"
-            >
-              {t("deleteWord")}
-            </button>
+          <div className="action-row mb-3">
+            <button type="button" onClick={onEdit} className="app-button app-button-primary">{t("editWord")}</button>
+            {onAddToGroup && <button type="button" onClick={onAddToGroup} className="app-button app-button-secondary">{t("addToGroup")}</button>}
+            <button type="button" onClick={onDelete} className="app-button app-button-danger">{t("deleteWord")}</button>
           </div>
           {groupBNames && (
             <div className="mb-3 flex flex-wrap items-center gap-2">
-              <span className="min-w-0 max-w-full truncate rounded border border-amber-600/60 bg-amber-900/30 px-1.5 py-0.5 text-xs font-medium text-amber-300">
+              <span className="min-w-0 max-w-full [overflow-wrap:anywhere] rounded border border-amber-600/60 bg-amber-900/30 px-1.5 py-0.5 text-xs font-medium text-amber-300">
                 ✓ {t("importInGroupB")}: {groupBNames.join(", ")}
               </span>
               <button
@@ -1751,116 +1855,10 @@ function WordCard({
                         </div>
                       )}
                       {editMode.key === `${word.id}:${i}` ? (
-                        <div className="mt-1 space-y-2">
-                          <div className="flex flex-wrap gap-0.5 items-end">
-                            {editMode.segments.flatMap((seg, j) => {
-                              const isActivated = !!seg.id;
-                              const isKnown = editMode.knownTerms.has(seg.text);
-                              const isPunct = /^\p{P}+$/u.test(seg.text) || seg.text.trim().length === 0;
-                              const canSplit = !isActivated && !isPunct && Array.from(seg.text).length > 1;
-                              const prev = j > 0 ? editMode.segments[j - 1] : null;
-                              // Merge is allowed across an activated (DB-linked) boundary too.
-                              // `handleMergeSegments` discards both segments' `id`s — the
-                              // resulting combined chip is unactivated and can be (re)linked
-                              // via the "activate" button if the new text matches a known
-                              // word. The underlying DB Word docs are never modified here.
-                              const prevMergeable = prev && !/^\p{P}+$/u.test(prev.text) && prev.text.trim().length > 0;
-                              const thisMergeable = !isPunct;
-                              const els: React.ReactNode[] = [];
-                              if (prevMergeable && thisMergeable) {
-                                els.push(
-                                  <button key={`m${j}`} onClick={(e) => { e.stopPropagation(); editMode.onMerge(j - 1); }} className="rounded bg-yellow-800/30 border border-yellow-500/40 text-yellow-400 hover:bg-yellow-700/40 hover:text-yellow-300 text-[10px] px-1 py-0 leading-4 self-center" title="Merge (deactivates link)">+</button>
-                                );
-                              }
-                              els.push(
-                                <div key={`s${j}`} className="flex flex-col items-center">
-                                  <span
-                                    className={`rounded px-1.5 py-0.5 text-xs transition-colors ${
-                                      isPunct ? "text-gray-600 cursor-default"
-                                      : isActivated ? "border border-green-500/40 bg-green-900/20 text-green-300"
-                                      : isKnown ? "border border-blue-500/40 bg-blue-900/20 text-blue-300"
-                                      : canSplit ? "border border-yellow-500/40 bg-yellow-900/20 text-yellow-300"
-                                      : "border border-gray-500/40 bg-gray-800/30 text-gray-300"
-                                    }`}
-                                    title={isActivated ? "Activated" : isKnown ? "Known inactive" : canSplit ? "Unknown" : undefined}
-                                  >
-                                    {seg.text}
-                                  </span>
-                                  {!isPunct && (
-                                    <div className="mt-0.5 flex gap-1">
-                                      {isActivated ? (
-                                        <button
-                                          onClick={(e) => { e.stopPropagation(); editMode.onToggleActive(j); }}
-                                          className="text-[10px] text-red-300 hover:text-red-200"
-                                          title="Deactivate"
-                                        >
-                                          deactivate
-                                        </button>
-                                      ) : isKnown ? (
-                                        <button
-                                          onClick={(e) => { e.stopPropagation(); editMode.onToggleActive(j); }}
-                                          className="text-[10px] text-green-300 hover:text-green-200"
-                                          title="Activate"
-                                        >
-                                          activate
-                                        </button>
-                                      ) : null}
-                                      {canSplit && (
-                                        <button
-                                          onClick={(e) => { e.stopPropagation(); editMode.onSplit(j); }}
-                                          className="text-[10px] text-yellow-400 hover:text-yellow-300"
-                                          title="Split"
-                                        >
-                                          split
-                                        </button>
-                                      )}
-                                    </div>
-                                  )}
-                                  {!isPunct && (
-                                    <button
-                                      disabled={isActivated}
-                                      onClick={(e) => { e.stopPropagation(); if (!isActivated) editMode.onTogglePinyin(j); }}
-                                      className={`text-[10px] mt-0.5 ${
-                                        isActivated ? "text-gray-600 cursor-default"
-                                        : editMode.pinyinIndex === j ? "text-blue-400"
-                                        : "text-gray-500 hover:text-gray-300 cursor-pointer"
-                                      }`}
-                                    >
-                                      {seg.transliteration || "—"}
-                                    </button>
-                                  )}
-                                </div>
-                              );
-                              return els;
-                            })}
-                            <button onClick={(e) => { e.stopPropagation(); editMode.onSave(); }} className="ml-2 rounded px-2 py-0.5 text-xs border border-green-500/40 text-green-400 hover:bg-green-900/30 self-center" title="Save">✓</button>
-                            <button onClick={(e) => { e.stopPropagation(); editMode.onCancel(); }} className="rounded px-2 py-0.5 text-xs border border-gray-500/40 text-gray-400 hover:bg-gray-700/30 self-center" title="Cancel">✗</button>
-                          </div>
-                          {editMode.pinyinIndex !== null && (() => {
-                            const ps = editMode.segments[editMode.pinyinIndex];
-                            if (!ps || ps.id) return null;
-                            return (
-                              <div className="flex flex-col gap-1 pl-1" onClick={(e) => e.stopPropagation()}>
-                                <input
-                                  id="pinyin-edit-input"
-                                  type="text"
-                                  value={ps.transliteration ?? ""}
-                                  onChange={(e) => editMode.onPinyinChange(editMode.pinyinIndex!, e.target.value)}
-                                  className="w-40 rounded bg-gray-800 border border-gray-600 px-2 py-0.5 text-xs text-gray-200 focus:outline-none focus:border-blue-500"
-                                  autoFocus
-                                />
-                                <div className="flex flex-wrap gap-0.5">
-                                  {"āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ".split("").map((ch) => (
-                                    <button key={ch} onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); editMode.onInsertToneChar(ch); }} className="rounded bg-gray-700 px-1.5 py-0.5 text-xs text-gray-300 hover:bg-gray-600">{ch}</button>
-                                  ))}
-                                </div>
-                              </div>
-                            );
-                          })()}
-                        </div>
+                        <WordSegmentEditor editMode={editMode} />
                       ) : onToggleSegment && segs.length > 0 ? (
                         <div className="mt-1">
-                          <div className="flex flex-wrap gap-1 items-start">
+                          <div className="flex flex-wrap gap-2 items-start">
                             {segs.map((seg, j) => {
                               const isSelf = seg.text === word.term;
                               const exists = isSelf || existingTerms.has(seg.text) || !!succeededTerms?.has(seg.text);
@@ -1910,7 +1908,7 @@ function WordCard({
                             <button
                               onClick={(e) => { e.stopPropagation(); editMode.onStart(word, i); }}
                               className="rounded-full px-2 py-0.5 text-xs border border-gray-500/40 text-gray-400 hover:bg-gray-700/40 transition-colors self-start"
-                              title="Edit segments"
+                              aria-label={t("editExampleSegments")}
                             >
                               ✎
                             </button>
@@ -1921,7 +1919,7 @@ function WordCard({
                           <button
                             onClick={(e) => { e.stopPropagation(); editMode.onStart(word, i); }}
                             className="rounded-full px-2 py-0.5 text-xs border border-gray-500/40 text-gray-400 hover:bg-gray-700/40 transition-colors"
-                            title="Edit segments"
+                            aria-label={t("editExampleSegments")}
                           >
                             ✎
                           </button>
@@ -2022,21 +2020,7 @@ function WordRow({
   wordGroups: WordGroup[];
   getChipGroupId: (chipText: string) => string;
   setChipGroupId: (chipText: string, groupId: string) => void;
-  editMode: {
-    key: string | null;
-    segments: Array<{ text: string; transliteration?: string; id?: string }>;
-    knownTerms: Map<string, string>;
-    pinyinIndex: number | null;
-    onStart: (word: Word, exampleIndex: number) => void;
-    onCancel: () => void;
-    onSplit: (segIndex: number) => void;
-    onMerge: (segIndex: number) => void;
-    onToggleActive: (segIndex: number) => void;
-    onPinyinChange: (segIndex: number, value: string) => void;
-    onTogglePinyin: (segIndex: number) => void;
-    onInsertToneChar: (char: string) => void;
-    onSave: () => void;
-  };
+  editMode: WordSegmentEdit;
   selected: boolean;
   onToggleSelect: () => void;
 }) {
@@ -2049,20 +2033,24 @@ function WordRow({
   return (
     <>
       <tr
-        id={`word-${word.id}`}
+        data-word-id={word.id}
         onClick={onToggle}
         className={`cursor-pointer border-b border-gray-700 hover:bg-gray-700 ${selected ? "bg-red-900/20" : ""}`}
       >
-        <td className="py-2 pr-3 w-8" onClick={(e) => e.stopPropagation()}>
-          <input
-            type="checkbox"
-            checked={selected}
-            onChange={onToggleSelect}
-            aria-label="Select word"
-            className="accent-red-500"
-          />
+        <td className="py-2 pr-2" onClick={(e) => e.stopPropagation()}>
+          <label className="selection-target">
+            <input
+              type="checkbox"
+              checked={selected}
+              onChange={onToggleSelect}
+              aria-label="Select word"
+              className="accent-red-500"
+            />
+          </label>
         </td>
         <td className="py-2 pr-4">
+          <button type="button" aria-expanded={expanded} onClick={event => { event.stopPropagation(); onToggle(); }}
+            className="rounded text-left hover:text-white">
           <span className="font-medium text-gray-100">{word.term}</span>
           {word.transliteration && (
             <span className="ml-1 text-sm text-gray-400">
@@ -2074,6 +2062,7 @@ function WordRow({
               B
             </span>
           )}
+          </button>
         </td>
         <td className="py-2 pr-4 text-gray-300">{defText}</td>
         <td className="py-2 text-gray-400">{word.level ?? "—"}</td>
@@ -2183,115 +2172,10 @@ function WordRow({
                           </div>
                         )}
                         {editMode.key === `${word.id}:${i}` ? (
-                          <div className="mt-1 space-y-2">
-                            <div className="flex flex-wrap gap-0.5 items-end">
-                            {editMode.segments.flatMap((seg, j) => {
-                                const isActivated = !!seg.id;
-                                const isKnown = editMode.knownTerms.has(seg.text);
-                                const isPunct = /^\p{P}+$/u.test(seg.text) || seg.text.trim().length === 0;
-                                const canSplit = !isActivated && !isPunct && Array.from(seg.text).length > 1;
-                                const prev = j > 0 ? editMode.segments[j - 1] : null;
-                                // See sibling render block for rationale: merging across an
-                                // activated chip just drops the segment-level id; the DB
-                                // Word doc is preserved and can be re-linked to the merged
-                                // chip if its combined text matches a known term.
-                                const prevMergeable = prev && !/^\p{P}+$/u.test(prev.text) && prev.text.trim().length > 0;
-                                const thisMergeable = !isPunct;
-                                const els: React.ReactNode[] = [];
-                                if (prevMergeable && thisMergeable) {
-                                  els.push(
-                                    <button key={`m${j}`} onClick={(e) => { e.stopPropagation(); editMode.onMerge(j - 1); }} className="rounded bg-yellow-800/30 border border-yellow-500/40 text-yellow-400 hover:bg-yellow-700/40 hover:text-yellow-300 text-[10px] px-1 py-0 leading-4 self-center" title="Merge (deactivates link)">+</button>
-                                  );
-                                }
-                                els.push(
-                                  <div key={`s${j}`} className="flex flex-col items-center">
-                                    <span
-                                      className={`rounded px-1.5 py-0.5 text-xs transition-colors ${
-                                        isPunct ? "text-gray-600 cursor-default"
-                                        : isActivated ? "border border-green-500/40 bg-green-900/20 text-green-300"
-                                        : isKnown ? "border border-blue-500/40 bg-blue-900/20 text-blue-300"
-                                        : canSplit ? "border border-yellow-500/40 bg-yellow-900/20 text-yellow-300"
-                                        : "border border-gray-500/40 bg-gray-800/30 text-gray-300"
-                                      }`}
-                                      title={isActivated ? "Activated" : isKnown ? "Known inactive" : canSplit ? "Unknown" : undefined}
-                                    >
-                                      {seg.text}
-                                    </span>
-                                    {!isPunct && (
-                                      <div className="mt-0.5 flex gap-1">
-                                        {isActivated ? (
-                                          <button
-                                            onClick={(e) => { e.stopPropagation(); editMode.onToggleActive(j); }}
-                                            className="text-[10px] text-red-300 hover:text-red-200"
-                                            title="Deactivate"
-                                          >
-                                            deactivate
-                                          </button>
-                                        ) : isKnown ? (
-                                          <button
-                                            onClick={(e) => { e.stopPropagation(); editMode.onToggleActive(j); }}
-                                            className="text-[10px] text-green-300 hover:text-green-200"
-                                            title="Activate"
-                                          >
-                                            activate
-                                          </button>
-                                        ) : null}
-                                        {canSplit && (
-                                          <button
-                                            onClick={(e) => { e.stopPropagation(); editMode.onSplit(j); }}
-                                            className="text-[10px] text-yellow-400 hover:text-yellow-300"
-                                            title="Split"
-                                          >
-                                            split
-                                          </button>
-                                        )}
-                                      </div>
-                                    )}
-                                    {!isPunct && (
-                                      <button
-                                        disabled={isActivated}
-                                        onClick={(e) => { e.stopPropagation(); if (!isActivated) editMode.onTogglePinyin(j); }}
-                                        className={`text-[10px] mt-0.5 ${
-                                          isActivated ? "text-gray-600 cursor-default"
-                                          : editMode.pinyinIndex === j ? "text-blue-400"
-                                          : "text-gray-500 hover:text-gray-300 cursor-pointer"
-                                        }`}
-                                      >
-                                        {seg.transliteration || "—"}
-                                      </button>
-                                    )}
-                                  </div>
-                                );
-                                return els;
-                              })}
-                              <button onClick={(e) => { e.stopPropagation(); editMode.onSave(); }} className="ml-2 rounded px-2 py-0.5 text-xs border border-green-500/40 text-green-400 hover:bg-green-900/30 self-center" title="Save">✓</button>
-                              <button onClick={(e) => { e.stopPropagation(); editMode.onCancel(); }} className="rounded px-2 py-0.5 text-xs border border-gray-500/40 text-gray-400 hover:bg-gray-700/30 self-center" title="Cancel">✗</button>
-                            </div>
-                            {editMode.pinyinIndex !== null && (() => {
-                              const ps = editMode.segments[editMode.pinyinIndex];
-                              if (!ps || ps.id) return null;
-                              return (
-                                <div className="flex flex-col gap-1 pl-1" onClick={(e) => e.stopPropagation()}>
-                                  <input
-                                    id="pinyin-edit-input"
-                                    type="text"
-                                    value={ps.transliteration ?? ""}
-                                    onChange={(e) => editMode.onPinyinChange(editMode.pinyinIndex!, e.target.value)}
-                                    className="w-40 rounded bg-gray-800 border border-gray-600 px-2 py-0.5 text-xs text-gray-200 focus:outline-none focus:border-blue-500"
-                                    autoFocus
-                                  />
-                                  <div className="flex flex-wrap gap-0.5">
-                                    {"āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ".split("").map((ch) => (
-                                      <button key={ch} onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); editMode.onInsertToneChar(ch); }} className="rounded bg-gray-700 px-1.5 py-0.5 text-xs text-gray-300 hover:bg-gray-600">{ch}</button>
-                                    ))}
-                                  </div>
-                                </div>
-                              );
-                            })()}
-                          </div>
+                          <WordSegmentEditor editMode={editMode} />
                         ) : onToggleSegment && segs.length > 0 ? (
                           <div className="mt-1">
-                            <div className="flex flex-wrap gap-1 items-start">
+                            <div className="flex flex-wrap gap-2 items-start">
                               {segs.map((seg, j) => {
                                 const isSelf = seg.text === word.term;
                                 const exists = isSelf || existingTerms.has(seg.text) || !!succeededTerms?.has(seg.text);
@@ -2341,7 +2225,7 @@ function WordRow({
                               <button
                                 onClick={(e) => { e.stopPropagation(); editMode.onStart(word, i); }}
                                 className="rounded-full px-2 py-0.5 text-xs border border-gray-500/40 text-gray-400 hover:bg-gray-700/40 transition-colors self-start"
-                                title="Edit segments"
+                                aria-label={t("editExampleSegments")}
                               >
                                 ✎
                               </button>
@@ -2352,7 +2236,7 @@ function WordRow({
                             <button
                               onClick={(e) => { e.stopPropagation(); editMode.onStart(word, i); }}
                               className="rounded-full px-2 py-0.5 text-xs border border-gray-500/40 text-gray-400 hover:bg-gray-700/40 transition-colors"
-                              title="Edit segments"
+                              aria-label={t("editExampleSegments")}
                             >
                               ✎
                             </button>
@@ -2408,7 +2292,7 @@ function WordRow({
             </div>
             {groupBNames && (
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <span className="min-w-0 max-w-full truncate rounded border border-amber-600/60 bg-amber-900/30 px-1.5 py-0.5 text-xs font-medium text-amber-300">
+                <span className="min-w-0 max-w-full [overflow-wrap:anywhere] rounded border border-amber-600/60 bg-amber-900/30 px-1.5 py-0.5 text-xs font-medium text-amber-300">
                   ✓ {t("importInGroupB")}: {groupBNames.join(", ")}
                 </span>
                 <button

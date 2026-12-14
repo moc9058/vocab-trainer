@@ -164,7 +164,7 @@ export default function EmptyState({ language, deferSessionLoad = false, onResum
                   </>
                 )}
               </div>
-              <div className="mb-3 flex gap-1 rounded-lg bg-gray-900/60 p-1">
+              <div className="mb-3 action-row rounded-lg bg-gray-900/60 p-1">
                 <button
                   onClick={() => setWordGrammarTab("word")}
                   className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${wordGrammarTab === "word" ? "bg-blue-600 text-white" : "text-gray-400 hover:text-gray-200"}`}

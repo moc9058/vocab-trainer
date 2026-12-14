@@ -191,7 +191,7 @@ export default function SpeakingWritingView({ mode, language }: Props) {
 
         {/* Speaking / Writing mode toggle */}
         <div>
-          <div className="flex gap-2">
+          <div className="action-row">
             <button
               onClick={() => { setSelectedMode("speaking"); setSelectedUseCase(settings.defaultSpeakingUseCase); }}
               className={`flex-1 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
@@ -272,7 +272,7 @@ export default function SpeakingWritingView({ mode, language }: Props) {
         {error ? (
           <div className="rounded-lg bg-red-900/30 border border-red-700 p-4 space-y-3">
             <p className="text-sm text-red-300">{error}</p>
-            <div className="flex gap-2">
+            <div className="action-row">
               <button
                 onClick={handleSubmit}
                 className="rounded-lg bg-teal-600 px-4 py-2 text-sm font-medium text-white hover:bg-teal-500 transition-colors"

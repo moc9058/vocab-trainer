@@ -75,7 +75,7 @@ export default function GroupBUnifiedSelect({ language, selectedNames, onChange 
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-1.5">
+      <div className="action-row">
         {groups.map((g) => {
           const isSelected = selected.has(g.name);
           return (
@@ -97,7 +97,7 @@ export default function GroupBUnifiedSelect({ language, selectedNames, onChange 
         })}
 
         {creating ? (
-          <span className="inline-flex w-full items-center gap-1 sm:w-auto">
+          <span className="inline-flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <input
               autoFocus
               value={draftName}

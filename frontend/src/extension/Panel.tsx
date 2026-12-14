@@ -107,10 +107,10 @@ export default function Panel() {
     if (window.top === window) window.close();
   }
   const button = 'min-h-11 rounded-lg border border-gray-600 px-3 py-2 text-sm disabled:opacity-40';
-  return <main className="min-h-screen bg-gray-900 text-gray-200">
+  return <main className="min-h-screen bg-gray-900 text-gray-200 [overflow-wrap:anywhere]">
     <header className="flex flex-wrap items-center gap-2 border-b border-gray-700 p-3">
       <strong className="mr-auto">Vocab Trainer</strong>
-      <select aria-label={t('safariLanguage')} value={language} onChange={e => setLanguage(e.target.value as typeof language)} className="rounded bg-gray-800 p-2">
+      <select aria-label={t('safariLanguage')} value={language} onChange={e => setLanguage(e.target.value as typeof language)} className="min-h-11 rounded bg-gray-800 p-2">
         <option value="en">English</option><option value="ja">日本語</option><option value="ko">한국어</option>
       </select>
       {contextId && <button className={button} disabled={locked} onClick={() => void importer.prepareAnalysis().then(() => rpc({ type: 'detach' })).catch(report)}>{t('safariTab')}</button>}

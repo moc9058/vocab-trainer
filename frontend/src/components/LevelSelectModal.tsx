@@ -1,3 +1,4 @@
+import AppDialog from "./AppDialog";
 import { useEffect, useState } from "react";
 import { useI18n } from "../i18n/context";
 import { getFilters } from "../api/vocab";
@@ -38,14 +39,8 @@ export default function LevelSelectModal({ language, onSelect, onBack, onClose }
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-md rounded-xl bg-gray-800 p-4 sm:p-6 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <AppDialog label={t("selectLevel")} onClose={onClose}>
+      <div className="w-full max-w-md rounded-xl bg-gray-800 p-4 sm:p-6 shadow-xl overflow-y-auto">
         <h2 className="mb-4 text-lg font-semibold text-gray-100">
           {t("selectLevel")}
         </h2>
@@ -111,6 +106,6 @@ export default function LevelSelectModal({ language, onSelect, onBack, onClose }
           </div>
         </div>
       </div>
-    </div>
+    </AppDialog>
   );
 }

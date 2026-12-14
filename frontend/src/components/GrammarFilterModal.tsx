@@ -65,121 +65,113 @@ export default function GrammarFilterModal({ language, onStart, onClose }: Props
   const allSelected = groups.length > 0 && selectedGroupIds.size === groups.length;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-2xl rounded-xl bg-gray-800 p-4 sm:p-6 shadow-xl max-h-[85vh] flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-4 flex items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold text-gray-100">
-            {t("selectGrammarGroups")}
-          </h2>
-          <label className="flex items-center gap-1.5 text-xs text-gray-300" title={t("alreadyCorrectHint")}>
-            <span className="whitespace-nowrap">✅ {t("alreadyCorrect")}</span>
-            <input
-              type="number"
-              min={0}
-              placeholder="—"
-              value={correctWeightDraft}
-              aria-label={t("alreadyCorrect")}
-              onChange={(e) => setCorrectWeightDraft(e.target.value)}
-              className={`w-14 rounded border bg-gray-700 px-1.5 py-0.5 text-xs text-gray-100 focus:outline-none ${
-                correctWeightInvalid ? "border-red-500 focus:border-red-400" : "border-gray-600 focus:border-blue-400"
-              }`}
-            />
-          </label>
-        </div>
+    <div className="w-full max-w-2xl rounded-xl bg-gray-800 p-3 sm:p-4 flex min-h-0 flex-col">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold text-gray-100">
+          {t("selectGrammarGroups")}
+        </h2>
+        <label className="flex items-center gap-1.5 text-xs text-gray-300" title={t("alreadyCorrectHint")}>
+          <span className="min-w-0">✅ {t("alreadyCorrect")}</span>
+          <input
+            type="number"
+            min={0}
+            placeholder="—"
+            value={correctWeightDraft}
+            aria-label={t("alreadyCorrect")}
+            onChange={(e) => setCorrectWeightDraft(e.target.value)}
+            className={`w-14 rounded border bg-gray-700 px-1.5 py-0.5 text-xs text-gray-100 focus:outline-none ${
+              correctWeightInvalid ? "border-red-500 focus:border-red-400" : "border-gray-600 focus:border-blue-400"
+            }`}
+          />
+        </label>
+      </div>
 
-        {loading ? (
-          <p className="text-gray-400">Loading...</p>
-        ) : (
-          <div className="flex-1 overflow-y-auto space-y-4">
-            {groups.length === 0 ? (
-              <div>
-                <h3 className="mb-2 text-sm font-medium text-gray-300">{t("grammarGroups")}</h3>
-                <p className="text-sm text-gray-500">No groups yet. The quiz will use all grammar items.</p>
-              </div>
-            ) : (
-              <details open>
-                <summary className="mb-2 flex items-center justify-between cursor-pointer select-none">
-                  <h3 className="text-sm font-medium text-gray-300">
-                    {t("grammarGroups")} ({selectedGroupIds.size}/{groups.length})
-                  </h3>
-                  <button
-                    onClick={(e) => {
-                      e.preventDefault();
-                      if (allSelected) setSelectedGroupIds(new Set());
-                      else setSelectedGroupIds(new Set(groups.map((g) => g.id)));
-                    }}
-                    className="text-xs text-blue-400 hover:text-blue-300"
-                  >
-                    {allSelected ? t("clearAll") : t("selectAll")}
-                  </button>
-                </summary>
-                <div className="space-y-1">
-                  {groups.map((g) => {
-                    const weightInvalid = selectedGroupIds.has(g.id) && !isWeightValid(groupWeights[g.id], 0);
-                    return (
-                      <label
-                        key={g.id}
-                        className="flex items-center gap-2 rounded px-2 py-1.5 text-sm text-gray-300 hover:bg-gray-700 cursor-pointer"
-                      >
+      {loading ? (
+        <p className="text-gray-400">Loading...</p>
+      ) : (
+        <div className="dialog-body flex-1 space-y-4">
+          {groups.length === 0 ? (
+            <div>
+              <h3 className="mb-2 text-sm font-medium text-gray-300">{t("grammarGroups")}</h3>
+              <p className="text-sm text-gray-500">No groups yet. The quiz will use all grammar items.</p>
+            </div>
+          ) : (
+            <details open>
+              <summary className="mb-2 flex items-center justify-between cursor-pointer select-none">
+                <h3 className="text-sm font-medium text-gray-300">
+                  {t("grammarGroups")} ({selectedGroupIds.size}/{groups.length})
+                </h3>
+                <button
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (allSelected) setSelectedGroupIds(new Set());
+                    else setSelectedGroupIds(new Set(groups.map((g) => g.id)));
+                  }}
+                  className="text-xs text-blue-400 hover:text-blue-300"
+                >
+                  {allSelected ? t("clearAll") : t("selectAll")}
+                </button>
+              </summary>
+              <div className="space-y-1">
+                {groups.map((g) => {
+                  const weightInvalid = selectedGroupIds.has(g.id) && !isWeightValid(groupWeights[g.id], 0);
+                  return (
+                    <label
+                      key={g.id}
+                      className="flex items-center gap-2 rounded px-2 py-1.5 text-sm text-gray-300 hover:bg-gray-700 cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedGroupIds.has(g.id)}
+                        onChange={() => toggleGroup(g.id)}
+                        className="accent-blue-600"
+                      />
+                      <span className="flex-1">{g.name}</span>
+                      {selectedGroupIds.has(g.id) && (
                         <input
-                          type="checkbox"
-                          checked={selectedGroupIds.has(g.id)}
-                          onChange={() => toggleGroup(g.id)}
-                          className="accent-blue-600"
+                          type="number"
+                          min={0}
+                          value={groupWeights[g.id] ?? "1"}
+                          title={t("groupWeightHint")}
+                          aria-label={t("groupWeight")}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => {
+                            setGroupWeights((prev) => ({ ...prev, [g.id]: e.target.value }));
+                          }}
+                          className={`w-12 shrink-0 rounded border bg-gray-700 px-1 py-0.5 text-xs text-gray-100 focus:outline-none ${
+                            weightInvalid
+                              ? "border-red-500 focus:border-red-400"
+                              : "border-gray-600 focus:border-blue-400"
+                          }`}
                         />
-                        <span className="flex-1">{g.name}</span>
-                        {selectedGroupIds.has(g.id) && (
-                          <input
-                            type="number"
-                            min={0}
-                            value={groupWeights[g.id] ?? "1"}
-                            title={t("groupWeightHint")}
-                            aria-label={t("groupWeight")}
-                            onClick={(e) => e.stopPropagation()}
-                            onChange={(e) => {
-                              setGroupWeights((prev) => ({ ...prev, [g.id]: e.target.value }));
-                            }}
-                            className={`w-12 shrink-0 rounded border bg-gray-700 px-1 py-0.5 text-xs text-gray-100 focus:outline-none ${
-                              weightInvalid
-                                ? "border-red-500 focus:border-red-400"
-                                : "border-gray-600 focus:border-blue-400"
-                            }`}
-                          />
-                        )}
-                        <span className="text-xs text-gray-500 shrink-0 w-8 text-right">{g.grammarIds.length}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </details>
-            )}
-          </div>
-        )}
-        {hasInvalidGroupWeight && (
-          <p className="mt-1 text-xs text-red-400">{t("groupWeightRequiredHint")}</p>
-        )}
-
-        <div className="mt-4 flex justify-end gap-2">
-          <button
-            onClick={onClose}
-            className="rounded-lg px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
-          >
-            {t("cancel")}
-          </button>
-          <button
-            onClick={submit}
-            disabled={loading || hasInvalidGroupWeight}
-            className="rounded-lg bg-blue-600 px-4 py-1.5 text-sm text-white hover:bg-blue-500 disabled:opacity-50"
-          >
-            {t("startGrammarQuiz")}
-          </button>
+                      )}
+                      <span className="text-xs text-gray-500 shrink-0 w-8 text-right">{g.grammarIds.length}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </details>
+          )}
         </div>
+      )}
+      {hasInvalidGroupWeight && (
+        <p className="mt-1 text-xs text-red-400">{t("groupWeightRequiredHint")}</p>
+      )}
+
+      <div className="dialog-footer">
+        <button
+          onClick={onClose}
+          className="rounded-lg px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
+        >
+          {t("cancel")}
+        </button>
+        <button
+          onClick={submit}
+          disabled={loading || hasInvalidGroupWeight}
+          className="rounded-lg bg-blue-600 px-4 py-1.5 text-sm text-white hover:bg-blue-500 disabled:opacity-50"
+        >
+          {t("startGrammarQuiz")}
+        </button>
       </div>
     </div>
   );

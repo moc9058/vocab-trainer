@@ -402,7 +402,7 @@ export default function TranslationView({ mode, language }: Props) {
         {error && (
           <div className="rounded-lg bg-red-900/30 border border-red-700 p-4 space-y-3">
             <p className="text-sm text-red-300">{error}</p>
-            <div className="flex gap-2">
+            <div className="action-row">
               <button
                 onClick={handleTranslate}
                 className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-500 transition-colors"
@@ -560,7 +560,7 @@ export default function TranslationView({ mode, language }: Props) {
 
       {/* Language tabs */}
       {currentEntry.results.length > 1 && (
-        <div className="flex gap-1 rounded-lg bg-gray-800/40 p-1">
+        <div className="action-row rounded-lg bg-gray-800/40 p-1">
           {currentEntry.results.map((r, i) => {
             const knownLang = KNOWN_LANGUAGES.find((l) => l.code === r.language);
             const label = knownLang?.label ?? r.language;

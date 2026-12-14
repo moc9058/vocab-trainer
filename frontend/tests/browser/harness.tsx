@@ -1,3 +1,4 @@
+import PrintWorksheet from "../../src/components/PrintWorksheet";
 import LanguageSelectModal from "../../src/components/LanguageSelectModal";
 import CaptureWorkspace from '../../src/components/capture/CaptureWorkspace';
 import ImportFullTextReader from '../../src/components/import/ImportFullTextReader';
@@ -107,6 +108,7 @@ function ImportFullTextHarness() {
     ? <ImportFullTextModal session={fixture as ImportSession} onClose={() => setOpen(false)} />
     : <span>closed</span>;
 }
+const worksheetFilters = { topics: [], levels: [], groupIds: [] };
 const mode = new URLSearchParams(location.search).get('mode');
 const fixture = (window as any).fixture ?? (mode === 'import-full-text' ? {
   id: 'full-text', language: 'chinese', title: '你好', text: '你好。\n第二段。',
@@ -121,7 +123,8 @@ const fixture = (window as any).fixture ?? (mode === 'import-full-text' ? {
   groupBNames: [], focusedSentenceIndex: 0, status: 'in-progress', createdAt: '', updatedAt: '',
 } : undefined);
 createRoot(document.getElementById('root')!).render(<BrowserRouter><I18nProvider><SettingsProvider>
-  {mode === 'language-select' ? <LanguageSelectModal onSelect={language => { document.title = language; }} onClose={() => {}} /> : mode === 'capture-import' ? <CaptureImportHarness /> : mode === 'capture' ? <CaptureHarness /> : mode === 'meaning' ? <MeaningHarness /> : mode === 'import-view' ? <ImportViewHarness />
+  {mode === 'worksheet' ? <PrintWorksheet language="chinese" filters={worksheetFilters} count={2} onBack={() => {}} />
+    : mode === 'language-select' ? <LanguageSelectModal onSelect={language => { document.title = language; }} onClose={() => {}} /> : mode === 'capture-import' ? <CaptureImportHarness /> : mode === 'capture' ? <CaptureHarness /> : mode === 'meaning' ? <MeaningHarness /> : mode === 'import-view' ? <ImportViewHarness />
     : mode === 'import-review' ? <ImportReviewHarness />
     : mode === 'import' ? <ImportHarness />
     : mode === 'import-full-text' ? <ImportFullTextHarness />

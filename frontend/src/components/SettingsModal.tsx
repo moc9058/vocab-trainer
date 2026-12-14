@@ -1,3 +1,4 @@
+import AppDialog from "./AppDialog";
 import { useState, useEffect } from "react";
 import {
   DndContext,
@@ -213,13 +214,11 @@ export default function SettingsModal({ onClose, currentLanguageCode }: Props) {
   const supportedUiLanguages = new Set(uiLanguages as readonly string[]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onClick={onClose}>
-      <div
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-gray-800 p-6 shadow-lg"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <AppDialog label={t("settings")} onClose={onClose}>
+      <div className="dialog-panel shadow-lg">
         <h2 className="mb-5 text-lg font-semibold text-gray-100">{t("settings")}</h2>
 
+        <div className="dialog-body">
         {/* Account Section — only meaningful when the backend has OAuth configured */}
         {authEnabled && (
           <div className="mb-6">
@@ -503,8 +502,8 @@ export default function SettingsModal({ onClose, currentLanguageCode }: Props) {
           </section>
         </div>
 
-        {/* Actions */}
-        <div className="flex items-center justify-between pt-2">
+        </div>
+        <div className="dialog-footer justify-between">
           <button
             type="button"
             onClick={handleReset}
@@ -512,7 +511,7 @@ export default function SettingsModal({ onClose, currentLanguageCode }: Props) {
           >
             {t("settingsReset")}
           </button>
-          <div className="flex gap-3">
+          <div className="action-row">
             <button
               type="button"
               onClick={onClose}
@@ -530,6 +529,6 @@ export default function SettingsModal({ onClose, currentLanguageCode }: Props) {
           </div>
         </div>
       </div>
-    </div>
+    </AppDialog>
   );
 }

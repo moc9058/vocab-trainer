@@ -1,3 +1,4 @@
+import AppDialog from "./AppDialog";
 import { useState, useMemo, useEffect, useId, useRef, Fragment } from "react";
 import { useI18n } from "../i18n/context";
 import { useSettings } from "../settings/context";
@@ -498,19 +499,13 @@ export default function SmartAddWordModal({ onSave, onClose, prefill, defaultLan
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 sm:items-center sm:p-6" onClick={saving ? undefined : onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={`${formId}-title`}
-        className="flex max-h-[90dvh] w-full max-w-xl flex-col rounded-t-2xl border border-gray-700 bg-gray-800 shadow-xl sm:rounded-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <AppDialog label={t("addWord")} onClose={saving ? undefined : onClose}>
+      <div className="flex w-full max-w-xl flex-col rounded-2xl border border-gray-700 bg-gray-800 shadow-xl">
         <header className="border-b border-gray-700 px-5 py-4 sm:px-6">
           <h2 id={`${formId}-title`} className="text-xl font-semibold text-gray-100">{t("addWord")}</h2>
         </header>
-        <form onSubmit={onDraftSave ? handleDraftSave : handleSubmit} className="flex min-h-0 flex-col">
-          <div className="space-y-5 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6">
+        <form onSubmit={onDraftSave ? handleDraftSave : handleSubmit} className="dialog-form">
+          <div className="dialog-body space-y-5 px-3 py-3 sm:px-6">
             {error && <p className="mb-3 text-sm text-red-400">{error}</p>}
             {success && <p className="mb-3 text-sm text-green-400">{t("wordAddedSuccess")}</p>}
             {generatedWords.length > 0 && (
@@ -875,7 +870,7 @@ export default function SmartAddWordModal({ onSave, onClose, prefill, defaultLan
               <p className="text-xs text-red-400">{segmentAddError}</p>
             )}
           </div>
-          <div className="flex flex-wrap justify-end gap-3 border-t border-gray-700 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
+          <div className="dialog-footer border-t border-gray-700 px-3 pb-3 sm:px-6">
             <button
               type="button"
               onClick={onClose}
@@ -905,6 +900,6 @@ export default function SmartAddWordModal({ onSave, onClose, prefill, defaultLan
           </div>
         </form>
       </div>
-    </div>
+    </AppDialog>
   );
 }

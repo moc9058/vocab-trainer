@@ -1,3 +1,4 @@
+import AppDialog from "./AppDialog";
 import { useEffect, useState } from "react";
 import { useI18n } from "../i18n/context";
 import { getExpressionGroups } from "../api/expressions";
@@ -49,19 +50,13 @@ export default function ExpressionRecallFilterModal({ language, onStart, onClose
   ];
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
-      onClick={onClose}
-    >
-      <div
-        className="flex max-h-[85vh] w-full max-w-md flex-col rounded-xl bg-gray-800 p-4 shadow-xl sm:p-6"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <AppDialog label={t("startExpressionRecallQuiz")} onClose={onClose}>
+      <div className="flex w-full max-w-md flex-col rounded-xl bg-gray-800 p-3 shadow-xl sm:p-6">
         <h2 className="mb-4 text-lg font-semibold text-gray-100">
           {t("startExpressionRecallQuiz")}
         </h2>
 
-        <div className="flex-1 space-y-5 overflow-y-auto">
+        <div className="dialog-body flex-1 space-y-5">
           {/* Direction — the one setting this quiz has that the writing quiz doesn't. */}
           <div>
             <p className="mb-2 text-sm font-medium text-gray-300">
@@ -158,7 +153,7 @@ export default function ExpressionRecallFilterModal({ language, onStart, onClose
           )}
         </div>
 
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="dialog-footer">
           <button
             onClick={onClose}
             className="rounded-lg px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
@@ -176,6 +171,6 @@ export default function ExpressionRecallFilterModal({ language, onStart, onClose
           </button>
         </div>
       </div>
-    </div>
+    </AppDialog>
   );
 }

@@ -101,7 +101,7 @@ function EntryFields({ entry, groups }: { entry: EnglishEntry; groups: EnglishGr
     <section><h2 className="mb-2 font-semibold">{t("groups")}</h2>
       <ul className="flex flex-wrap gap-2">{entry.groups.map(id => {
         const group = groups.find(item => item.id === id);
-        return <li className="rounded bg-gray-700 px-2 py-1" key={id}>{group ? `${group.category ?? "A"} · ${group.name}` : id}</li>;
+        return <li className="max-w-full rounded bg-gray-700 px-2 py-1 [overflow-wrap:anywhere]" key={id}>{group ? `${group.category ?? "A"} · ${group.name}` : id}</li>;
       })}</ul>
     </section>
   </div>;
@@ -127,8 +127,8 @@ function VocabularyList({ revision }: { revision: number }) {
         <Link className={button} to={`${home}/new`}>{t("englishAdd")}</Link>
       </div>
     </div>
-    <form className="flex gap-2" onSubmit={submit}>
-      <input className={control} type="search" aria-label={t("englishSearch")} placeholder={t("englishSearch")} maxLength={500}
+    <form className="action-row" onSubmit={submit}>
+      <input className={`${control} min-w-0 flex-1`} type="search" aria-label={t("englishSearch")} placeholder={t("englishSearch")} maxLength={500}
         value={search} onChange={event => setSearch(event.target.value)} />
       <button className={button}>{t("englishFind")}</button>
     </form>
@@ -137,12 +137,12 @@ function VocabularyList({ revision }: { revision: number }) {
       {!page.value.items.length && <p>{query ? t("englishNoMatches") : t("englishEmpty")}</p>}
       <ul className="divide-y divide-gray-700 rounded-xl border border-gray-700">
         {page.value.items.map(({ id, entry }) => <li key={id}>
-          <Link className="block break-words px-4 py-3 font-medium hover:bg-gray-800" to={`${home}/${id}`} state={{ from: params.toString() }}>
+          <Link data-action className="flex items-center [overflow-wrap:anywhere] px-4 py-3 font-medium hover:bg-gray-800" to={`${home}/${id}`} state={{ from: params.toString() }}>
             {entry.word}
           </Link>
         </li>)}
       </ul>
-      <div className="flex gap-2">
+      <div className="action-row">
         {after && <Link className={button} to={query ? `${home}?q=${encodeURIComponent(query)}` : home}>{t("englishFirstPage")}</Link>}
         {page.value.after && <Link className={button} to={`${home}?${new URLSearchParams({ q: query, after: page.value.after })}`}>{t("englishNextPage")}</Link>}
       </div>
@@ -185,7 +185,7 @@ function EntryView({ record, groups, edit, back }: { record: EnglishRecord; grou
     <h1 lang="en" className="text-3xl font-bold tracking-tight whitespace-pre-wrap [overflow-wrap:anywhere] sm:text-4xl">{current.entry.word}</h1>
     <EntryFields entry={current.entry} groups={groups} />
     {error !== undefined && <Failure error={error} />}
-    <div className="flex gap-2">
+    <div className="action-row">
       <Link className={button} to={`${home}/${current.id}/edit`} state={{ from: back.split("?")[1] }}>{t("englishEdit")}</Link>
       <button className={`${button} text-red-200`} disabled={busy} onClick={remove}>{t(busy ? "englishSaving" : "englishDelete")}</button>
     </div>
@@ -436,7 +436,7 @@ function Editor({ record, initialGroups, back, correction }: {
             }} />{group.category ?? "A"} · {group.name}
           </label>)}
         </fieldset>
-        <div className="flex gap-2">
+        <div className="action-row">
           <button className={primary} disabled={busy || (editing ? changed.size === 0 : !hasCreateFields)}>{t(busy ? "englishSaving" : editing ? "save" : "englishAdd")}</button>
           <Link className={button} to={record ? `${home}/${record.id}` : back}>{t("cancel")}</Link>
         </div>

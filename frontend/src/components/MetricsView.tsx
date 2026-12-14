@@ -135,7 +135,7 @@ export default function MetricsView() {
       <h2 className="text-xl font-bold text-gray-100">LLM Usage Metrics</h2>
 
       {/* Tabs */}
-      <div className="flex gap-1 rounded-lg bg-gray-800 p-1">
+      <div className="action-row rounded-lg bg-gray-800 p-1">
         {(["summary", "logs", "costs"] as const).map((tab) => (
           <button
             key={tab}

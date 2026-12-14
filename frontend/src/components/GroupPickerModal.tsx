@@ -1,3 +1,4 @@
+import AppDialog from "./AppDialog";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   DndContext,
@@ -70,7 +71,7 @@ function SortableGroupRow({
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`flex items-center gap-2 rounded ${isDragging ? "z-10 bg-gray-700 shadow-lg" : ""}`}
+      className={`action-row rounded ${isDragging ? "z-10 bg-gray-700 shadow-lg" : ""}`}
     >
       {enabled && (
         <button
@@ -279,14 +280,8 @@ export default function GroupPickerModal({
   const itemNoun = kind === "word" ? "word" : "grammar";
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
-      onClick={() => { if (!normalizeBusy) onClose(); }}
-    >
-      <div
-        className="w-full max-w-sm rounded-xl bg-gray-800 p-4 sm:p-6 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <AppDialog label={t(isManageMode ? "manageGroups" : "addToGroup")} onClose={normalizeBusy ? undefined : onClose}>
+      <div className="w-full max-w-lg rounded-xl bg-gray-800 p-4 sm:p-6 shadow-xl overflow-y-auto">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-base font-semibold text-gray-100">
             {isManageMode ? t("manageGroups") : t("addToGroup")}
@@ -374,7 +369,7 @@ export default function GroupPickerModal({
                           }`}
                         >
                           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className="min-w-0 truncate">{busy === group.id ? "Adding…" : group.name}</span>
+                            <span className="min-w-0 [overflow-wrap:anywhere]">{busy === group.id ? "Adding…" : group.name}</span>
                             <span className="text-xs text-gray-500">{ids.length} {itemNoun}s</span>
                             {containedCount > 0 && (
                               <span className="rounded-full border border-green-700/50 bg-green-950/40 px-1.5 py-0.5 text-[11px] text-green-300">
@@ -384,7 +379,7 @@ export default function GroupPickerModal({
                           </span>
                         </button>
                       ) : (
-                        <span className="flex-1 min-w-0 truncate text-sm text-gray-200 px-1">
+                        <span className="flex-1 min-w-0 [overflow-wrap:anywhere] text-sm text-gray-200 px-1">
                           {group.name}
                           <span className="ml-2 text-xs text-gray-500">{ids.length} {itemNoun}s</span>
                           {/* Priority #1 is also where every "add a word" flow files by
@@ -400,24 +395,22 @@ export default function GroupPickerModal({
                       {isManageMode && (
                         <button
                           onClick={() => startEdit(group)}
-                          className="rounded px-1.5 py-1 text-xs text-gray-400 hover:bg-gray-700"
-                          title={t("renameGroup")}
+                          className="app-button app-button-secondary"
                         >
-                          ✏
+                          {t("renameGroup")}
                         </button>
                       )}
                       {isManageMode && (
                         <button
                           onClick={() => handleDelete(group.id)}
                           disabled={busy === group.id}
-                          className={`rounded px-1.5 py-1 text-xs disabled:opacity-50 ${
+                          className={`app-button ${
                             confirmedDelete === group.id
                               ? "bg-red-600 text-white hover:bg-red-500"
-                              : "text-gray-400 hover:bg-gray-700"
+                              : "app-button-danger"
                           }`}
-                          title={confirmedDelete === group.id ? "Click again to confirm" : t("deleteGroup")}
                         >
-                          {confirmedDelete === group.id ? "Confirm?" : "✕"}
+                          {t(confirmedDelete === group.id ? "confirmDeleteGroup" : "deleteGroup")}
                         </button>
                       )}
                     </>
@@ -447,7 +440,7 @@ export default function GroupPickerModal({
         )}
 
         {/* New group input */}
-        <div className="flex gap-2">
+        <div className="action-row">
           <input
             ref={newInputRef}
             value={newName}
@@ -475,6 +468,6 @@ export default function GroupPickerModal({
           </button>
         </div>
       </div>
-    </div>
+    </AppDialog>
   );
 }

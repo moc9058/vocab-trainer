@@ -32,7 +32,7 @@ import type { CombinedQuizFilters } from "./CombinedQuizFilterModal";
 import PrintWorksheet from "./PrintWorksheet";
 import { getTranslationHistory } from "../api/translation";
 import { getSpeakingWritingSession } from "../api/speaking-writing";
-import { urlLanguageToIsoCode } from "../settings/defaults";
+import { ALL_KNOWN_LANGUAGES, urlLanguageToIsoCode } from "../settings/defaults";
 import { useWordQueue } from "../hooks/useWordQueue";
 import { useGrammarQueue } from "../hooks/useGrammarQueue";
 import type { QuizSession, GrammarQuizSession, CombinedQuizSession, ImportQuizPool } from "../types";
@@ -625,22 +625,29 @@ export default function Dashboard() {
 
   return (
     <div className="flex min-h-screen flex-col bg-gray-900">
-      <header className="flex items-center justify-between border-b border-gray-700 bg-gray-800 px-3 sm:px-6 py-3">
-        <button
-          onClick={goHome}
-          className="text-base sm:text-xl font-bold text-gray-100 hover:text-gray-300 transition-colors"
-        >
-          {t("appTitle")}
-        </button>
-        <div className="flex items-center gap-2">
-          <div className="flex rounded-lg border border-gray-600 overflow-hidden">
+      <header className="action-row justify-between border-b border-gray-700 bg-gray-800 px-3 py-2 sm:px-6">
+        <div className="action-row">
+          <button
+            onClick={goHome}
+            className="text-base sm:text-xl font-bold text-gray-100 hover:text-gray-300 transition-colors"
+          >
+            {t("appTitle")}
+          </button>
+          {language && <span lang={isoCode} className="rounded border border-gray-600 px-2 py-1 text-sm text-gray-200">
+            {ALL_KNOWN_LANGUAGES.find(item => item.code === isoCode)?.nativeLabel ?? language}
+          </span>}
+        </div>
+        <div className="action-row">
+          <div className="action-row">
             {settings.languageOrder
               .filter((c) => settings.activeUiLanguages.includes(c) && (uiLanguages as readonly string[]).includes(c))
               .map((lang) => (
               <button
                 key={lang}
                 onClick={() => setLanguage(lang as typeof uiLang)}
-                className={`px-2 py-1 text-xs font-medium ${
+                aria-pressed={uiLang === lang}
+                lang={lang}
+                className={`rounded-lg border border-gray-600 px-2 py-1 text-sm font-medium ${
                   uiLang === lang
                     ? "bg-indigo-600 text-white"
                     : "text-gray-400 hover:bg-gray-700"
@@ -653,6 +660,7 @@ export default function Dashboard() {
           <button
             onClick={() => setShowSettingsModal(true)}
             className="rounded-lg border border-gray-600 px-2 py-1 text-sm text-gray-400 hover:bg-gray-700"
+            aria-label={t("settings")}
             title={t("settings")}
           >
             &#9881;
