@@ -123,7 +123,7 @@ export default function ExpressionQuizTaking({ language, expressionQuiz: initial
           <p className="text-xs text-orange-400 font-semibold uppercase tracking-wider">
             {t("expressionPhrase")}
           </p>
-          <p className="text-xl font-bold text-gray-100">{currentQuestion.phrase}</p>
+          <p className="quiz-prompt">{currentQuestion.phrase}</p>
           <div>
             <p className="text-xs text-gray-500 mb-0.5">{t("expressionContext")}</p>
             <p className="text-sm text-gray-300">{currentQuestion.context}</p>
@@ -170,7 +170,7 @@ export default function ExpressionQuizTaking({ language, expressionQuiz: initial
   // ===== LOADING =====
   if (phase === "loading") {
     return (
-      <div className="mx-auto max-w-2xl p-4 sm:p-6 space-y-4">
+      <div className="mx-auto max-w-2xl space-y-4 break-words p-4 sm:p-6">
         <div className="rounded-lg bg-gray-800/60 p-4 flex items-center gap-3">
           <div className="h-4 w-4 animate-spin rounded-full border-2 border-orange-400 border-t-transparent" />
           <p className="text-sm text-orange-400">{t("correcting")}</p>
@@ -185,11 +185,11 @@ export default function ExpressionQuizTaking({ language, expressionQuiz: initial
   const { correctionResult } = displayQuestion;
 
   return (
-    <div className="mx-auto max-w-2xl p-4 sm:p-6 space-y-4">
+    <div className="mx-auto max-w-2xl space-y-4 break-words p-4 sm:p-6">
       <p className="text-sm text-gray-500">{quiz.score.correct} / {quiz.score.total}</p>
 
-      <div className="rounded-lg bg-orange-900/20 border border-orange-700 px-4 py-3">
-        <p className="text-sm font-semibold text-orange-300">{displayQuestion.phrase}</p>
+      <div className="app-status-card">
+        <p className="quiz-prompt">{displayQuestion.phrase}</p>
         <p className="text-xs text-gray-400 mt-0.5">{displayQuestion.context}</p>
       </div>
 

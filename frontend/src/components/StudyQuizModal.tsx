@@ -37,27 +37,21 @@ export default function StudyQuizModal({
           <button
             aria-pressed={tab === "word"}
             onClick={() => setTab("word")}
-            className={`rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${
-              tab === "word" ? "bg-blue-600 text-white" : "text-gray-400 hover:text-gray-200"
-            }`}
+            className="app-button app-tab"
           >
             {t("sectionVocabulary")}
           </button>
           <button
             aria-pressed={tab === "grammar"}
             onClick={() => setTab("grammar")}
-            className={`rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${
-              tab === "grammar" ? "bg-emerald-600 text-white" : "text-gray-400 hover:text-gray-200"
-            }`}
+            className="app-button app-tab"
           >
             {t("sectionGrammar")}
           </button>
           {SHOW_LEGACY_GROUP_QUIZZES && <button
             aria-pressed={tab === "combined"}
             onClick={() => setTab("combined")}
-            className={`rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${
-              tab === "combined" ? "bg-indigo-600 text-white" : "text-gray-400 hover:text-gray-200"
-            }`}
+            className="app-button app-tab"
           >
             {t("combinedQuiz")}
           </button>}

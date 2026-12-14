@@ -192,7 +192,7 @@ export default function ExpressionRecallTaking({
           <button
             disabled={review.syncing}
             onClick={isComplete ? onStartNew : returnToQuiz}
-            className="rounded-lg bg-amber-600 px-6 py-2 text-white hover:bg-amber-500"
+            className="app-button app-button-primary"
           >
             {t(isComplete ? "startNew" : "returnToQuiz")}
           </button>
@@ -209,7 +209,7 @@ export default function ExpressionRecallTaking({
         <p className="text-sm text-gray-400">
           {sessionReviewIndex + 1} / {sessionLog.length}
         </p>
-        <h2 className="max-w-lg text-center text-xl font-bold text-gray-100 sm:text-3xl">
+        <h2 className="quiz-prompt">
           {reviewQuestion.prompt}
         </h2>
         <AnswerBody expr={payloads.get(reviewQuestion.expressionId)} />
@@ -259,7 +259,7 @@ export default function ExpressionRecallTaking({
             </button>
             <button
               onClick={onStartNew}
-              className="rounded-lg bg-amber-600 px-6 py-2 text-white hover:bg-amber-500"
+              className="app-button app-button-primary"
             >
               {t("startNew")}
             </button>
@@ -296,7 +296,7 @@ export default function ExpressionRecallTaking({
         onAcknowledgeFailed={outbox.acknowledgeFailed}
       />
       <div className="sticky top-0 z-10 action-row w-full justify-center bg-gray-900/95 py-2 sm:static sm:w-auto sm:bg-transparent sm:py-0">
-        <p className="text-sm text-gray-400">
+        <p className="app-meta">
           {currentSession.score.correct} / {originalTotal}
         </p>
         <button
@@ -312,7 +312,7 @@ export default function ExpressionRecallTaking({
       <p className="text-xs uppercase tracking-wider text-gray-500">
         {reversed ? t("expressionContext") : t("expressionPhrase")}
       </p>
-      <h2 className="max-w-lg text-center text-xl font-bold text-gray-100 sm:text-3xl">
+      <h2 className="quiz-prompt">
         {question!.prompt}
       </h2>
 

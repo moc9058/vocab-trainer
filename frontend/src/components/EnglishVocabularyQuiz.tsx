@@ -55,7 +55,7 @@ export default function EnglishVocabularyQuiz({ warning }: { warning: ReactNode 
 
   return <main className="min-h-screen bg-gray-900 text-gray-100">
     <header className="mx-auto flex max-w-2xl flex-wrap items-center gap-4 p-4">
-      <Link className="inline-flex min-h-11 items-center rounded-lg border border-gray-600 px-3 hover:bg-gray-700" to={library}>
+      <Link className="app-button app-button-secondary min-h-11" to={library}>
         ← {t("englishVocabulary")}
       </Link>
       <h1 className="text-xl font-bold">{t("englishVocabularyQuiz")}</h1>
@@ -73,7 +73,7 @@ export default function EnglishVocabularyQuiz({ warning }: { warning: ReactNode 
           }} onHome={() => navigate(library)} />
         ) : (
           <>
-            <button className="min-h-11 rounded-lg bg-blue-700 px-4 font-semibold enabled:hover:bg-blue-600 disabled:opacity-50"
+            <button className="app-button app-button-primary"
               disabled={starting || hasPendingAnswers} onClick={begin}>
               {t(starting ? "englishLoading" : "startQuiz")}
             </button>

@@ -196,7 +196,7 @@ export default function GrammarQuizTaking({ session, onComplete, onStartNew }: P
           <button
             disabled={review.syncing}
             onClick={isComplete ? () => { onComplete(); onStartNew(); } : returnToQuiz}
-            className="rounded-lg bg-emerald-600 px-6 py-2 text-white hover:bg-emerald-500"
+            className="app-button app-button-primary"
           >
             {t(isComplete ? "startNew" : "returnToQuiz")}
           </button>
@@ -214,7 +214,7 @@ export default function GrammarQuizTaking({ session, onComplete, onStartNew }: P
         <p className="text-sm text-gray-400">
           {sessionReviewIndex + 1} / {sessionLog.length}
         </p>
-        <h2 className="max-w-lg text-center text-xl sm:text-3xl font-bold text-gray-100">
+        <h2 className="quiz-prompt">
           {prefetch.missing.has(reviewQuestion.grammarId) ? t("reviewItemDeleted") : reviewQuestion.statement || reviewGrammar?.statement}
         </h2>
 
@@ -286,7 +286,7 @@ export default function GrammarQuizTaking({ session, onComplete, onStartNew }: P
               onComplete();
               onStartNew();
             }}
-            className="rounded-lg bg-emerald-600 px-6 py-2 text-white hover:bg-emerald-500"
+            className="app-button app-button-primary"
           >
             {t("startNew")}
           </button>
@@ -321,14 +321,14 @@ export default function GrammarQuizTaking({ session, onComplete, onStartNew }: P
         onAcknowledgeFailed={outbox.acknowledgeFailed}
       />
       <div className="sticky top-0 z-10 action-row w-full justify-center bg-gray-900/95 py-2 sm:static sm:w-auto sm:bg-transparent sm:py-0">
-        <p className="text-sm text-gray-400">
+        <p className="app-meta">
           {currentSession.score.correct} / {originalTotal}
         </p>
         <button
           onClick={endSession}
           disabled={sessionLog.length === 0 || applyingWeights}
           title={t("endSession")}
-          className="rounded-full border border-amber-600/70 bg-amber-700/30 px-4 py-1.5 text-sm font-medium text-amber-200 hover:bg-amber-700/50 whitespace-nowrap"
+          className="app-button app-button-secondary"
         >
           🏁 {t("endSession")}
         </button>
@@ -440,7 +440,7 @@ export default function GrammarQuizTaking({ session, onComplete, onStartNew }: P
       )}
 
       {/* Question: the grammar element itself (user must recall its meaning/usage) */}
-      <h2 className="max-w-lg text-center text-xl sm:text-3xl font-bold text-gray-100">
+      <h2 className="quiz-prompt">
         {question!.statement || grammar?.statement}
       </h2>
 

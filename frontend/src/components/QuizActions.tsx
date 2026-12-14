@@ -28,14 +28,14 @@ export default function QuizActions({ revealed, grammar, busy, onReveal, onGrade
   }
 
   return (
-    <div className="quiz-actions" data-testid="quiz-actions">
+    <div className="quiz-actions" aria-busy={busy || undefined} data-testid="quiz-actions">
       {secondary}
       {revealed ? (
         <div className="quiz-grade">
-          <button ref={nextAction} type="button" className="app-button bg-red-700 hover:bg-red-600" disabled={busy} onClick={event => activate(event, () => onGrade(false))}>
+          <button ref={nextAction} type="button" className="app-button quiz-grade-wrong" disabled={busy} onClick={event => activate(event, () => onGrade(false))}>
             {t("iWasWrong")}
           </button>
-          <button type="button" className="app-button bg-green-700 hover:bg-green-600" disabled={busy} onClick={event => activate(event, () => onGrade(true))}>
+          <button type="button" className="app-button quiz-grade-correct" disabled={busy} onClick={event => activate(event, () => onGrade(true))}>
             {t("iWasCorrect")}
           </button>
         </div>

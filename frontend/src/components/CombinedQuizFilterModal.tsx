@@ -709,7 +709,7 @@ export default function CombinedQuizFilterModal({
         <button
           onClick={() => onStart(buildFilters())}
           disabled={loading || !canStart}
-          className="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm text-white hover:bg-indigo-500 disabled:opacity-50 sm:w-auto sm:py-1.5"
+          className="app-button app-button-primary w-full sm:w-auto"
         >
           {t(
             groupCategory === "B"

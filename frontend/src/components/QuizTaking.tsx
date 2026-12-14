@@ -54,8 +54,8 @@ function EnglishQuizAnswer({ content }: { content: EnglishContent }) {
     {content.senses.map(({ definition, exampleSentences }, index) => <section key={index} className="space-y-2 rounded-lg bg-gray-700 p-4">
       <h3 className="text-sm font-medium text-gray-300">{t("definition")} {index + 1}</h3>
       {typeof definition === "string"
-        ? <p className="whitespace-pre-wrap break-words text-xl text-green-400">{definition}</p>
-        : displayDefEntries(definition).map(([lang, text]) => <p key={lang} lang={lang} className="whitespace-pre-wrap break-words text-xl text-green-400">
+        ? <p className="whitespace-pre-wrap break-words quiz-meaning">{definition}</p>
+        : displayDefEntries(definition).map(([lang, text]) => <p key={lang} lang={lang} className="whitespace-pre-wrap break-words quiz-meaning">
           <span className="text-sm text-gray-300">{LANG_LABEL_MAP[lang] || lang}: </span>{text}
         </p>)}
       {!!exampleSentences.length && <EnglishQuizExamples sentences={exampleSentences} heading={t("examples")} />}
@@ -331,7 +331,7 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
             <button
               disabled={review.syncing}
               onClick={isComplete ? () => { onComplete(); onStartNew(); } : returnToQuiz}
-              className="rounded-lg bg-blue-600 px-6 py-2 text-white hover:bg-blue-500"
+              className="app-button app-button-primary"
             >
               {t(isComplete ? "startNew" : "returnToQuiz")}
             </button>
@@ -361,7 +361,7 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
           {sessionReviewIndex + 1} / {sessionLog.length}
         </p>
         <RecentWordGroupBadges groupAddedAt={reviewQuestion.groupAddedAt} />
-        <h2 className="max-w-full break-words px-2 text-center text-xl sm:text-3xl font-bold text-gray-100">
+        <h2 className="quiz-prompt">
           {prefetch.missing.has(reviewQuestion.wordId) ? t("reviewItemDeleted") : reviewQuestion.term}
         </h2>
 
@@ -396,9 +396,9 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
         )}
 
         {reviewQuestion.englishContent ? <EnglishQuizAnswer content={reviewQuestion.englishContent} /> : <>
-          <div className="text-center space-y-2">
+          <div className="quiz-answer text-center space-y-2">
             {reviewQuestion.plainDefinition && (
-              <p className="whitespace-pre-wrap break-words text-xl text-green-400">{reviewQuestion.plainDefinition}</p>
+              <p className="whitespace-pre-wrap break-words quiz-meaning">{reviewQuestion.plainDefinition}</p>
             )}
             {reviewDefinitions.map((m, mi) => (
               <div key={mi}>
@@ -409,7 +409,7 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
                   return py ? <p className="text-sm text-gray-400">{py}</p> : null;
                 })()}
                 {displayDefEntries(m.text || {}).map(([lang, text]) => (
-                  <p key={lang} className="text-xl text-green-400">
+                  <p key={lang} className="quiz-meaning">
                     <span className="text-sm text-gray-400">{LANG_LABEL_MAP[lang] || lang}: </span>{text}
                   </p>
                 ))}
@@ -476,7 +476,7 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
             </button>
             <button
               onClick={() => { onComplete(); onStartNew(); }}
-              className="rounded-lg bg-blue-600 px-6 py-2 text-white hover:bg-blue-500"
+              className="app-button app-button-primary"
             >
               {t("startNew")}
             </button>
@@ -513,14 +513,14 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
         onAcknowledgeFailed={outbox.acknowledgeFailed}
       />
       <div className="sticky top-0 z-10 action-row w-full justify-center bg-gray-900/95 py-2 sm:static sm:w-auto sm:bg-transparent sm:py-0">
-        <p className="text-sm text-gray-400">
+        <p className="app-meta">
           {currentSession.score.correct} / {originalTotal}
         </p>
         <button
           onClick={endSession}
           disabled={sessionLog.length === 0 || applyingWeights}
           title={t("endSession")}
-          className="rounded-full border border-amber-600/70 bg-amber-700/30 px-4 py-1.5 text-sm font-medium text-amber-200 hover:bg-amber-700/50 whitespace-nowrap"
+          className="app-button app-button-secondary"
         >
           🏁 {t("endSession")}
         </button>
@@ -630,7 +630,7 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
         </div>
       )}
       <RecentWordGroupBadges groupAddedAt={question!.groupAddedAt} />
-      <h2 className="max-w-full break-words px-2 text-center text-xl sm:text-3xl font-bold text-gray-100">{question!.term}</h2>
+      <h2 className="quiz-prompt">{question!.term}</h2>
 
       {showingAnswer && (
         <>
@@ -668,9 +668,9 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
             </div>
           )}
           {question!.englishContent ? <EnglishQuizAnswer content={question!.englishContent} /> : <>
-            <div className="text-center space-y-2">
+            <div className="quiz-answer text-center space-y-2">
               {question!.plainDefinition && (
-                <p className="whitespace-pre-wrap break-words text-xl text-green-400">{question!.plainDefinition}</p>
+                <p className="whitespace-pre-wrap break-words quiz-meaning">{question!.plainDefinition}</p>
               )}
               {visibleDefinitions.map((m, mi) => (
                 <div key={mi}>
@@ -681,7 +681,7 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
                     return py ? <p className="text-sm text-gray-400">{py}</p> : null;
                   })()}
                   {displayDefEntries(m.text || {}).map(([lang, text]) => (
-                    <p key={lang} className="text-xl text-green-400">
+                    <p key={lang} className="quiz-meaning">
                       <span className="text-sm text-gray-400">{LANG_LABEL_MAP[lang] || lang}: </span>{text}
                     </p>
                   ))}

@@ -895,7 +895,7 @@ export default function CombinedQuizTaking({ session, onComplete, onBrowse, onSt
             <button
               disabled={review.syncing}
               onClick={isComplete ? () => { onComplete(); onStartNew(); } : returnToQuiz}
-              className="rounded-lg bg-indigo-600 px-6 py-2 text-white hover:bg-indigo-500"
+              className="app-button app-button-primary"
             >
               {t(isComplete ? "startNew" : "returnToQuiz")}
             </button>
@@ -943,10 +943,10 @@ export default function CombinedQuizTaking({ session, onComplete, onBrowse, onSt
               groupAddedAt={reviewWord.groupAddedAt}
               suppressB={removedFromBIds.has(bKey("word", reviewWord.wordId))}
             />
-            <h2 className="max-w-full break-words px-2 text-center text-xl sm:text-3xl font-bold text-gray-100">{reviewWord.term}</h2>
+            <h2 className="quiz-prompt">{reviewWord.term}</h2>
           </>
         ) : (
-          <h2 className="max-w-full break-words px-2 text-center text-xl sm:max-w-lg sm:text-3xl font-bold text-gray-100">
+          <h2 className="quiz-prompt">
             {reviewGrammar!.statement || reviewGrammarItem?.statement}
           </h2>
         )}
@@ -980,7 +980,7 @@ export default function CombinedQuizTaking({ session, onComplete, onBrowse, onSt
         )}
 
         {reviewWord && (
-          <div className="text-center space-y-2">
+          <div className="quiz-answer text-center space-y-2">
             {reviewDefs.map((m, mi) => (
               <div key={mi}>
                 {(() => {
@@ -990,7 +990,7 @@ export default function CombinedQuizTaking({ session, onComplete, onBrowse, onSt
                   return py ? <p className="text-sm text-gray-400">{py}</p> : null;
                 })()}
                 {displayDefEntries(m.text || {}).map(([lang, text]) => (
-                  <p key={lang} className="text-xl text-green-400">
+                  <p key={lang} className="quiz-meaning">
                     <span className="text-sm text-gray-400">{LANG_LABEL_MAP[lang] || lang}: </span>{text}
                   </p>
                 ))}
@@ -1094,7 +1094,7 @@ export default function CombinedQuizTaking({ session, onComplete, onBrowse, onSt
             </button>
             <button
               onClick={() => { onComplete(); onStartNew(); }}
-              className="rounded-lg bg-indigo-600 px-6 py-2 text-white hover:bg-indigo-500"
+              className="app-button app-button-primary"
             >
               {t("startNew")}
             </button>
@@ -1131,14 +1131,14 @@ export default function CombinedQuizTaking({ session, onComplete, onBrowse, onSt
         onAcknowledgeFailed={outbox.acknowledgeFailed}
       />
       <div className="sticky top-0 z-10 -mx-4 action-row w-[calc(100%+2rem)] justify-center bg-gray-900/95 px-4 py-2 sm:static sm:mx-0 sm:w-auto sm:bg-transparent sm:px-0 sm:py-0">
-        <p className="text-sm text-gray-400">
+        <p className="app-meta">
           {currentSession.score.correct} / {originalTotal}
         </p>
         <button
           onClick={endSession}
           disabled={sessionLog.length === 0 || applyingWeights}
           title={t("endSession")}
-          className="rounded-full border border-amber-600/70 bg-amber-700/30 px-4 py-1.5 text-sm font-medium text-amber-200 hover:bg-amber-700/50 whitespace-nowrap"
+          className="app-button app-button-secondary"
         >
           🏁 {t("endSession")}
         </button>
@@ -1551,11 +1551,11 @@ export default function CombinedQuizTaking({ session, onComplete, onBrowse, onSt
             groupAddedAt={wordQuestion.groupAddedAt}
             suppressB={removedFromBIds.has(bKey("word", wordQuestion.wordId))}
           />
-          <h2 className="max-w-full break-words px-2 text-center text-xl sm:text-3xl font-bold text-gray-100">{wordQuestion.term}</h2>
+          <h2 className="quiz-prompt">{wordQuestion.term}</h2>
         </>
       ) : (
         // Grammar prompt: the grammar element itself — descriptions revealed on answer
-        <h2 className="max-w-full break-words px-2 text-center text-xl sm:max-w-lg sm:text-3xl font-bold text-gray-100">
+        <h2 className="quiz-prompt">
           {grammarQuestion!.statement || grammarItem?.statement}
         </h2>
       )}
@@ -1595,7 +1595,7 @@ export default function CombinedQuizTaking({ session, onComplete, onBrowse, onSt
               )}
             </div>
           )}
-          <div className="text-center space-y-2">
+          <div className="quiz-answer text-center space-y-2">
             {visibleDefinitions.map((m, mi) => (
               <div key={mi}>
                 {(() => {
@@ -1605,7 +1605,7 @@ export default function CombinedQuizTaking({ session, onComplete, onBrowse, onSt
                   return py ? <p className="text-sm text-gray-400">{py}</p> : null;
                 })()}
                 {displayDefEntries(m.text || {}).map(([lang, text]) => (
-                  <p key={lang} className="text-xl text-green-400">
+                  <p key={lang} className="quiz-meaning">
                     <span className="text-sm text-gray-400">{LANG_LABEL_MAP[lang] || lang}: </span>{text}
                   </p>
                 ))}
