@@ -188,7 +188,7 @@ export default function ImportFullTextReader({ session, sourceView, openSentence
       className="mb-5 rounded-lg border border-gray-700 px-3 py-2 text-xs text-indigo-200">
       {showPinyin ? t("importHideFullTextPinyin") : t("importShowFullTextPinyin")}
     </button>}
-    {sourceView ?? <article className="max-w-prose space-y-6 [overflow-wrap:anywhere] text-[17px] leading-[2.3] text-gray-100 sm:text-lg"
+    {sourceView ?? <article className="study-passage space-y-6"
       onPointerDown={event => { gestureRef.current = { x: event.clientX, y: event.clientY }; movedRef.current = false; }}
       onPointerMove={event => { if (gestureRef.current && Math.hypot(event.clientX - gestureRef.current.x, event.clientY - gestureRef.current.y) > 8) movedRef.current = true; }}
       onPointerUp={() => { gestureRef.current = null; }}>
@@ -239,7 +239,7 @@ export default function ImportFullTextReader({ session, sourceView, openSentence
       <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" onClick={close} />
       <aside ref={panelRef} tabIndex={-1} role="dialog" aria-modal={window.matchMedia("(max-width: 1023px)").matches || undefined}
         aria-label={t("importSentenceExplanation")}
-        className="fixed inset-x-0 bottom-0 z-50 max-h-[78dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-gray-700 bg-gray-900 p-4 shadow-2xl outline-none sm:p-6 lg:inset-x-auto lg:bottom-4 lg:right-4 lg:top-48 lg:max-h-none lg:w-[min(26rem,45vw)] lg:rounded-2xl">
+        className="fixed inset-x-0 bottom-0 z-50 max-h-[78dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-[var(--study-divider)] bg-gray-800 p-4 shadow-2xl outline-none sm:p-6 lg:inset-x-auto lg:bottom-4 lg:right-4 lg:top-48 lg:max-h-none lg:w-[min(26rem,45vw)] lg:rounded-2xl">
         <header className="mb-3 flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <p className={`mb-1 text-xs ${word && !fixedGrammar.has(word.id) ? "text-indigo-300" : "text-emerald-300"}`}>

@@ -522,7 +522,7 @@ export default function SettingsModal({ onClose, currentLanguageCode }: Props) {
             <button
               type="button"
               onClick={handleSave}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-500"
+              className="app-button app-button-primary"
             >
               {t("save")}
             </button>

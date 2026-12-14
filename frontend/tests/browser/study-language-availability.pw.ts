@@ -347,3 +347,63 @@ test('English vocabulary quiz starts from the library and persists progress acro
   await page.getByRole('link', { name: /English vocabulary/ }).click();
   await expect(page).toHaveURL(/\/english\/vocabulary$/);
 });
+
+const studySession = {
+  sessionId: 'redesign-fixture', language: 'chinese', status: 'in-progress', startedAt: '2026-12-14T00:00:00Z',
+  score: { correct: 0, total: 1 }, initialTotal: 1, domainWeights: { word: 1, grammar: 1 },
+  questions: [{ kind: 'word', wordId: 'sample', term: '了解', definitions: [{ text: { en: 'To understand.' } }] }],
+};
+
+for (const [width, lang, resume, mixed, word, grammar] of [
+  [320, 'en', 'Resume', 'Quiz · Groups A+B', 'Word Quiz', 'Grammar Quiz'],
+  [390, 'ja', '再開', 'クイズ · グループA＋B', '単語クイズ', '文法クイズ'],
+  [768, 'ko', '재개', '퀴즈 · 그룹 A+B', '단어 퀴즈', '문법 퀴즈'],
+  [1280, 'en', 'Resume', 'Quiz · Groups A+B', 'Word Quiz', 'Grammar Quiz'],
+] as const) {
+  test(`study home exposes each resumable scope at ${width}px in ${lang}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.addInitScript(lang => localStorage.setItem('uiLanguage', lang), lang);
+    await mockApp(page);
+    await page.route('**/api/*quiz/session/language/chinese', route => route.fulfill({ json: studySession }));
+    await page.goto('/');
+    const chinese = page.getByRole('button', { name: /Chinese/ });
+    await chinese.focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/chinese$/);
+    for (const scope of [mixed, word, grammar]) {
+      const action = page.getByRole('button', { name: `${resume} · ${scope}`, exact: true });
+      await expect(action).toBeVisible();
+      const box = await action.boundingBox();
+      expect(box?.width).toBeGreaterThanOrEqual(44);
+      expect(box?.height).toBeGreaterThanOrEqual(48);
+      expect(await action.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(169, 201, 255)');
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await info.attach('populated study home', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
+    if (lang === 'en') {
+      await page.getByRole('button', { name: 'Browse Words' }).click();
+      await expect(page).toHaveURL(/\/chinese\/browse$/);
+    }
+  });
+}
+
+test('Imports starts both article quizzes with their matching pools', async ({ page }) => {
+  await mockApp(page);
+  await page.route('**/api/import/chinese/sessions', route => route.fulfill({
+    json: { sessions: [], pool: { wordIds: ['main', 'sample'], grammarIds: [] } },
+  }));
+  await page.route('**/api/vocab/chinese/groups', route => route.fulfill({
+    json: [{ id: 'group-b', category: 'B', name: 'Reading', wordIds: ['sample'] }],
+  }));
+  await page.route('**/api/grammar/chinese/groups', route => route.fulfill({ json: [] }));
+  await page.route('**/api/import-quiz-*/start', route => {
+    const isGroupB = new URL(route.request().url()).pathname.includes('import-quiz-b');
+    expect(route.request().postDataJSON().word.wordIds).toEqual(isGroupB ? ['sample'] : ['main', 'sample']);
+    return route.fulfill({ json: studySession });
+  });
+  for (const category of ['A', 'B']) {
+    await page.goto('/chinese/import');
+    await page.getByRole('button', { name: new RegExp(`Group ${category} Quiz`) }).click();
+    await expect(page).toHaveURL(new RegExp(`/chinese/import-quiz-${category.toLowerCase()}$`));
+  }
+});

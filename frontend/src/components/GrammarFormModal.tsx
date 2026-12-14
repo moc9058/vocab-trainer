@@ -738,7 +738,7 @@ export default function GrammarFormModal({ language, editItem, onSave, onClose, 
             <button
               type="submit"
               disabled={saving || queued || !statement.trim()}
-              className={`rounded-lg px-4 py-2 text-sm text-white disabled:opacity-50 ${queued ? "bg-green-600 hover:bg-green-500" : "bg-blue-600 hover:bg-blue-500"}`}
+              className={`app-button ${queued ? "app-button-success" : "app-button-primary"}`}
             >
               {saving ? "..." : queued ? "✓ Queued" : onDraftSave ? t("saveDraft") : t("save")}
             </button>

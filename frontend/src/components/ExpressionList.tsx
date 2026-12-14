@@ -293,7 +293,7 @@ export default function ExpressionList({ language, onBack }: Props) {
             <div className="flex gap-3">
               <button
                 onClick={() => handleDelete(deletingId)}
-                className="flex-1 rounded-lg bg-red-600 px-4 py-2 text-white hover:bg-red-500"
+                className="app-button app-button-danger flex-1"
               >
                 {t("deleteWord")}
               </button>

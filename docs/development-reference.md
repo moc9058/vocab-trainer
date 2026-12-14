@@ -908,12 +908,11 @@ suggestions require confirmation before save. See [source revisions](source-revi
 
 ## Quiz buttons and required Korean meanings (2026-11-13)
 
-The Chinese mixed A+B quiz is displayed as **Quiz** (퀴즈 / クイズ).
-Home Group A start/resume and source-article Group A/B quiz buttons are hidden
-by `frontend/src/utils/quizAvailability.ts`. Their handlers, routes, sessions,
-translations and existing documentation remain available for later restoration.
-Word-only and grammar-only drills remain unchanged. The previously removed
-standalone Group B route remains retired; article quiz APIs are still supported.
+The Chinese study home labels the mixed quiz **Quiz · Groups A+B** and shows
+in-progress vocabulary and grammar drills alongside it. The standalone Group A
+home controls are gated by `frontend/src/utils/quizAvailability.ts`. Imports
+offers both article quiz entry points, with counts for the article library pool
+and its Group B subset. The standalone Group B quiz route remains retired.
 
 Every new registered word sense requires nonempty `text.ko`, including Korean
 vocabulary. Smart-add preserves supplied Korean text, generates missing Korean

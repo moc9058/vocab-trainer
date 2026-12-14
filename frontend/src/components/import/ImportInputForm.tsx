@@ -29,7 +29,7 @@ export default function ImportInputForm({ text, onTextChange, onCancel, onSubmit
         </header>
 
         {error && (
-          <div className="mb-4 rounded-lg border border-red-700 bg-red-950/40 px-3 py-2 text-sm text-red-300">
+          <div role="alert" className="mb-4 rounded-lg border border-red-700 bg-red-950/40 px-3 py-2 text-sm text-red-300">
             {error}
           </div>
         )}
@@ -45,11 +45,11 @@ export default function ImportInputForm({ text, onTextChange, onCancel, onSubmit
               disabled={readOnly}
               rows={16}
               placeholder={t("importPastePlaceholder")}
-              className="h-48 w-full resize-y rounded-2xl border border-gray-700 bg-gray-800/60 px-3 py-3 text-base leading-relaxed text-gray-100 placeholder-gray-600 focus:border-indigo-500 focus:outline-none sm:h-auto sm:px-4 sm:text-[15px]"
+              className="app-field h-48 w-full resize-y leading-relaxed sm:h-auto"
             />
             <p
               className={`mt-1 text-right text-xs ${
-                text.length > LONG_TEXT_WARNING ? "text-amber-500/90" : "text-gray-600"
+                text.length > LONG_TEXT_WARNING ? "text-amber-200" : "text-gray-400"
               }`}
             >
               {text.length} / {MAX_TEXT}
@@ -66,7 +66,7 @@ export default function ImportInputForm({ text, onTextChange, onCancel, onSubmit
             <button
               onClick={onSubmit}
               disabled={disabled || !text.trim() || text.length > MAX_TEXT}
-              className="w-full rounded-xl bg-indigo-600 px-5 py-3 font-medium text-white transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
+              className="app-button app-button-primary w-full"
             >
               {submitLabel ?? t("importAnalyze")}
             </button>

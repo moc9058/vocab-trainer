@@ -310,26 +310,26 @@ export default function ImportView({ language, onQueue, onGrammarQueue, onArticl
     return (
       <div className="h-full overflow-y-auto overflow-x-hidden">
         <div className="mx-auto max-w-3xl px-3 py-4 sm:p-6">
-          <div className="mb-5 flex items-center gap-3">
-            <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-indigo-400 border-t-transparent" />
-            <span className="text-sm text-gray-300">{monitor.reconnecting ? t("importJobReconnecting") : t("importAnalyzing")} {job ? `${job.nextBatch} / ${job.totalBatches}` : "…"}</span>
+          <div className="action-row mb-4 justify-between">
+            <h2 className="app-section-title">{t("importAnalyzing")}</h2>
             <button
               onClick={() => { abortRef.current?.abort(); abortRef.current = null; monitor.stop(); close(); setPhase("sessions"); refreshSessions(); }}
-              className="ml-auto shrink-0 text-sm text-gray-400 hover:text-gray-200"
+              className="app-button app-button-secondary"
             >
               {t("importBackToSessions")}
             </button>
           </div>
           <p className="mb-4 text-sm text-gray-400">{t("importJobBackgroundHint")}</p>
           {monitor.error && <p role="alert" className="mb-3 text-sm text-red-300">{monitor.error}</p>}
-          {job && <button type="button" disabled={job.pauseRequested} onClick={() => void monitor.pause()}
-            className="mb-4 rounded-lg border border-gray-600 px-3 py-2 text-sm text-gray-300 disabled:opacity-40">{job.pauseRequested ? t("importJobPausing") : t("importJobPause")}</button>}
-          <ImportAnalysisProgress job={job} session={session} />
+          <ImportAnalysisProgress job={job} session={session} reconnecting={monitor.reconnecting}>
+            {job && <button type="button" disabled={job.pauseRequested} onClick={() => void monitor.pause()}
+              className="app-button app-button-secondary">{job.pauseRequested ? t("importJobPausing") : t("importJobPause")}</button>}
+          </ImportAnalysisProgress>
           {progress && <p className="mb-4 line-clamp-3 whitespace-pre-wrap text-sm text-gray-500">{progress.chunks[job?.nextBatch ?? progress.nextChunk]}</p>}
           <ol className="space-y-2">
             {completed.map((s, i) => (
               <li key={i} className="flex gap-2 text-sm leading-relaxed text-gray-300 sm:gap-3">
-                <span className="mt-0.5 w-5 shrink-0 text-right font-mono text-[11px] text-gray-600 sm:w-6">
+                <span className="mt-0.5 w-5 shrink-0 text-right font-mono text-xs text-gray-400 sm:w-6">
                   {i + 1}
                 </span>
                 <span className="min-w-0 break-words">{s.text}</span>

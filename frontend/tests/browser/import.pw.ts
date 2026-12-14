@@ -608,7 +608,12 @@ test('live SSE progress updates within a part without reloading the article and 
   }
   await emit({ ...state.job(), progress });
   await expect(page.getByText(/Generating readings and meanings/)).toBeVisible();
-  await expect(page.getByText(/Generated output: 234/)).toBeVisible();
+  const output = page.getByText(/Generated output: 234/);
+  await expect(output).toBeHidden();
+  const details = page.locator('summary').filter({ hasText: 'Analysis details' });
+  await details.focus();
+  await page.keyboard.press('Enter');
+  await expect(output).toBeVisible();
   await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
   expect(state.sessionReads()).toBe(reads);
   await page.screenshot({ path: test.info().outputPath('import-progress.png'), fullPage: true });

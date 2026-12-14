@@ -9,9 +9,9 @@ import { useI18n } from "../i18n/context";
 import { dismissEnglishCreate, enqueueEnglishCreate, retryEnglishCreate, useEnglishCreateQueue, type FailedEnglishCreate } from "../hooks/useEnglishCreateQueue";
 
 const home = "/english/vocabulary";
-const control = "min-h-11 w-full rounded-lg border border-gray-600 bg-gray-950 px-3 py-2 text-gray-100";
-const button = "inline-flex min-h-11 items-center rounded-lg border border-gray-600 px-3 py-2 hover:bg-gray-700 disabled:opacity-50";
-const primary = `${button} border-blue-700 bg-blue-700 font-semibold hover:bg-blue-600`;
+const control = "app-field w-full";
+const button = "app-button app-button-secondary min-h-11";
+const primary = "app-button app-button-primary min-h-11";
 const languages = [["en", "englishMeaningEn"], ["ko", "englishMeaningKo"], ["ja", "englishMeaningJa"], ["zh", "englishMeaningZh"]] as const;
 const blankSense: EnglishSense = { definition: "", exampleSentences: [""] };
 const blank: EnglishEntry = { word: "", groups: [], senses: [], unassignedExampleSentences: [] };
@@ -78,7 +78,7 @@ function Definition({ value }: { value: EnglishDefinition }) {
 function ExampleList({ sentences, heading }: { sentences: string[]; heading: string }) {
   const { t } = useI18n();
   return <section className="border-t border-amber-200/15 bg-gray-950/55">
-    <h3 className="border-b border-amber-200/15 bg-amber-200/5 px-4 py-3 text-sm font-semibold text-amber-200 sm:px-6">{heading}</h3>
+    <h3 className="border-b border-amber-200/15 px-4 py-3 text-base font-semibold text-gray-100 sm:px-6">{heading}</h3>
     {sentences.length ? <ol lang="en" className="list-decimal divide-y divide-amber-200/10 pr-4 pl-10 sm:pr-6 sm:pl-12">
       {sentences.map((sentence, index) => <li key={index}
         className="py-4 pl-1 font-serif text-lg/7 whitespace-pre-wrap [overflow-wrap:anywhere] marker:font-sans marker:text-sm marker:font-medium marker:text-amber-300"
@@ -91,7 +91,7 @@ function EntryFields({ entry, groups }: { entry: EnglishEntry; groups: EnglishGr
   const { t } = useI18n();
   return <div className="space-y-5">
     {entry.senses.map(({ definition, exampleSentences }, index) => <section key={index}
-      className="overflow-hidden rounded-2xl border border-teal-200/20 bg-gradient-to-br from-teal-950/60 to-gray-900">
+      className="overflow-hidden rounded-lg border border-[var(--study-divider)] bg-gray-800">
       <h2 className="border-b border-teal-200/15 px-4 py-3 text-sm font-semibold text-teal-200 sm:px-6">{t("definition")} {index + 1}</h2>
       <Definition value={definition} />
       <ExampleList sentences={exampleSentences} heading={t("englishExamples")} />
@@ -121,7 +121,7 @@ function VocabularyList({ revision }: { revision: number }) {
   };
   return <>
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-2xl font-bold">{t("englishVocabulary")}</h1>
+      <h1 className="app-heading">{t("englishVocabulary")}</h1>
       <div className="flex flex-wrap gap-2">
         <Link className={primary} to="/english/quiz">{t("englishVocabularyQuiz")}</Link>
         <Link className={button} to={`${home}/new`}>{t("englishAdd")}</Link>
@@ -182,7 +182,7 @@ function EntryView({ record, groups, edit, back }: { record: EnglishRecord; grou
   }
   if (edit) return <Editor record={record} initialGroups={groups} back={back} />;
   return <>
-    <h1 lang="en" className="text-3xl font-bold tracking-tight whitespace-pre-wrap [overflow-wrap:anywhere] sm:text-4xl">{current.entry.word}</h1>
+    <h1 lang="en" className="app-heading whitespace-pre-wrap">{current.entry.word}</h1>
     <EntryFields entry={current.entry} groups={groups} />
     {error !== undefined && <Failure error={error} />}
     <div className="action-row">
@@ -358,7 +358,7 @@ function Editor({ record, initialGroups, back, correction }: {
   }
 
   return <>
-    <h1 className="text-2xl font-bold">{t(editing ? "englishEdit" : "englishAdd")}</h1>
+    <h1 className="app-heading">{t(editing ? "englishEdit" : "englishAdd")}</h1>
     {error !== undefined && <Failure error={error} />}
     {latest && <section className="space-y-3 rounded-xl border border-amber-700 p-4">
       <h2 className="text-lg font-semibold">{t("englishLatest")} · {latest.entry.word}</h2>

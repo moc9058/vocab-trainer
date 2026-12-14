@@ -1,4 +1,3 @@
-import { SHOW_LEGACY_GROUP_QUIZZES } from "../../utils/quizAvailability";
 import { useI18n } from "../../i18n/context";
 import type { ImportSessionSummary } from "../../types";
 
@@ -59,17 +58,17 @@ export default function ImportSessionList({
           <p className="mt-1 text-xs text-gray-400 sm:text-sm">{t("importDescription")}</p>
           <button
             onClick={onNew}
-            className="mt-3 w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-500 sm:mt-4 sm:w-auto"
+            className="app-button app-button-primary mt-3 w-full sm:w-auto"
           >
             ＋ {t("importNewSession")}
           </button>
 
-          {onCapture && <button type="button" onClick={onCapture} className="mt-3 min-h-11 w-full rounded-xl border border-indigo-700 px-4 py-2.5 text-sm text-indigo-200 sm:ml-3 sm:w-auto">{t('captureTitle')}</button>}
+          {onCapture && <button type="button" onClick={onCapture} className="app-button app-button-secondary mt-3 w-full sm:ml-3 sm:w-auto">{t('captureTitle')}</button>}
 
           {/* Review, not intake — so it is separated from "new import" by a rule. The pool
               spans every article below, which is why one pair of buttons sits here rather
               than a pair on each row. */}
-          {SHOW_LEGACY_GROUP_QUIZZES && onQuiz && (
+          {onQuiz && (
             <div className="mt-4 border-t border-gray-700/70 pt-3">
               <p className="mb-2 text-[11px] text-gray-500">{t("importQuizHint")}</p>
               <div className="flex gap-2">
@@ -94,12 +93,12 @@ export default function ImportSessionList({
             return (
               <li
                 key={s.id}
-                className="rounded-xl border border-gray-700/70 bg-gray-800/50 p-3 sm:p-4"
+                className="border-b border-[var(--study-divider)] py-3 sm:py-4"
               >
                 {/* Title gets the full width on a phone; the meta and the two
                     actions drop to a second line rather than crushing it. */}
                 <button onClick={() => onResume(s.id)} className="block w-full text-left">
-                  <p className="truncate text-sm text-gray-100">{s.title}</p>
+                  <p className="break-words text-base font-semibold text-gray-100">{s.title}</p>
                   {s.sourceOrigin?.sourceLabel && <p className="mt-1 text-xs text-indigo-300">{s.sourceOrigin.sourceLabel}</p>}
                   <p className="mt-0.5 text-[11px] text-gray-500">
                     {new Date(s.updatedAt).toLocaleString()}

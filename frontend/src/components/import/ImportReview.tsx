@@ -289,7 +289,7 @@ export default function ImportReview({
             <p className="mt-1 text-xs text-gray-400">{t("importAnalysisCheckpointHint")}</p>
             {onContinueAnalysis && <button type="button" onClick={onContinueAnalysis}
               disabled={mutationLocked || session.items.some(item => item.status === "queued") || saveStatus === "error"}
-              className="mt-3 rounded-lg bg-indigo-600 px-3 py-2 text-white disabled:opacity-40">{t("importContinueAnalysis")}</button>}
+              className="app-button app-button-primary mt-3">{t("importContinueAnalysis")}</button>}
           </div>
         )}
 
