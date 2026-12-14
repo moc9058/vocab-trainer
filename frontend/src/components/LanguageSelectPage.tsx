@@ -17,7 +17,7 @@ interface LanguageInfo {
 export default function LanguageSelectPage() {
   const { t } = useI18n();
   const englishReady = useEnglishVocabularyAvailability();
-  const isStudyLanguagePaused = (language: string) => isEnglishStudyLanguage(language) && !englishReady;
+  const isStudyLanguageUnavailable = (language: string) => isEnglishStudyLanguage(language) && !englishReady;
   const { sortByLanguageOrder } = useSettings();
   const { user, authEnabled, logout } = useAuth();
   const navigate = useNavigate();
@@ -35,7 +35,7 @@ export default function LanguageSelectPage() {
   }, []);
 
   function handleSelect(filename: string) {
-    if (isStudyLanguagePaused(filename)) return;
+    if (isStudyLanguageUnavailable(filename)) return;
     const key = filename.replace(/\.json$/, "");
     navigate(`/${key}`);
   }
@@ -46,7 +46,7 @@ export default function LanguageSelectPage() {
         <div className="flex items-center gap-3 border-b border-gray-700 px-4 py-3">
           <button
             onClick={() => setSystemView(null)}
-            className="rounded-lg border border-gray-600 px-3 py-1.5 text-sm text-gray-300 hover:bg-gray-700 transition-colors"
+            className="app-button app-button-secondary"
           >
             ← {t("back") ?? "Back"}
           </button>
@@ -58,69 +58,55 @@ export default function LanguageSelectPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-gray-900 p-6">
-      <h1 className="mb-2 text-3xl font-bold text-gray-100">{t("appTitle")}</h1>
-      <p className="mb-10 text-gray-400">{t("selectStudyCategory")}</p>
-
-      {loading ? (
-        <p className="text-gray-500">Loading...</p>
-      ) : languages.length === 0 ? (
-        <p className="text-gray-500">No languages available.</p>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {languages.map((lang) => (
-            <button
-              key={lang.filename}
-              disabled={isStudyLanguagePaused(lang.filename)}
-              onClick={() => handleSelect(lang.filename)}
-              className="w-56 rounded-xl border border-gray-700 bg-gray-800 px-6 py-8 text-center enabled:hover:border-blue-500 enabled:hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
-            >
-              <p className="text-xl font-semibold text-gray-100">{lang.language}</p>
-              <p className="mt-1 text-sm text-gray-400">{lang.wordCount} {t("words")}</p>
-              {isStudyLanguagePaused(lang.filename) && <p className="mt-2 text-sm text-amber-200">{t("studyLanguagePaused")}</p>}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <button onClick={() => navigate("/math")} className="mt-4 w-56 rounded-xl border border-indigo-700 bg-gray-800 px-6 py-8 text-center hover:border-indigo-400">
-        <p className="text-xl font-semibold text-gray-100">{t("mathTitle")}</p>
-        <p className="mt-1 text-sm text-gray-400">{t("mathCardHint")}</p>
-      </button>
-
-      <div className="mt-10 w-full max-w-sm">
-        <section className="rounded-xl bg-gray-800/60 p-4">
-          <h3 className="mb-3 text-sm font-semibold uppercase tracking-wider text-gray-400">
-            {t("sectionSystem") ?? "System"}
-          </h3>
-          <button
-            onClick={() => setSystemView("metrics")}
-            className="w-full rounded-lg border border-gray-600 px-4 py-2.5 text-center text-sm text-gray-300 hover:bg-gray-700 transition-colors"
-          >
-            {t("viewMetrics") ?? "LLM Usage & Costs"}
-          </button>
-          <button
-            onClick={() => setSystemView("models")}
-            className="mt-2 w-full rounded-lg border border-gray-600 px-4 py-2.5 text-center text-sm text-gray-300 hover:bg-gray-700 transition-colors"
-          >
-            {t("viewLLMModels") ?? "LLM Models"}
-          </button>
-          <button onClick={() => navigate('/extension/connections')} className="mt-2 w-full rounded-lg border border-gray-600 px-4 py-2.5 text-sm text-gray-300">{t('safariConnections')}</button>
-          {authEnabled && (
-            <>
-              <p className="mt-3 truncate text-center text-xs text-gray-500">
-                {t("signedInAs") ?? "Signed in as"} {user?.email}
-              </p>
-              <button
-                onClick={logout}
-                className="mt-2 w-full rounded-lg border border-gray-700 px-4 py-2 text-center text-sm text-gray-400 hover:bg-gray-700 hover:text-gray-200 transition-colors"
-              >
-                {t("signOut") ?? "Sign out"}
+    <main className="app-page py-6 sm:py-8">
+      <header className="mb-6">
+        <h1 className="app-heading">{t("appTitle")}</h1>
+        <p className="app-meta mt-2">{t("selectStudyCategory")}</p>
+      </header>
+      {loading && <p role="status" className="app-meta mb-4">{t("studySubjectsLoading")}</p>}
+      {!loading && languages.length === 0 && <p className="app-meta mb-4">{t("studyNoLanguages")}</p>}
+      <ul className="subject-grid">
+        {languages.map(lang => {
+          const paused = isStudyLanguageUnavailable(lang.filename);
+          return (
+            <li key={lang.filename}>
+              <button disabled={paused} onClick={() => handleSelect(lang.filename)} className="subject-choice">
+                <span className="subject-label">
+                  <span className="app-section-title">{lang.language}</span>
+                  <span className="app-meta">{lang.wordCount.toLocaleString()} {t("words")}</span>
+                  {paused && <span className={englishReady === undefined ? "app-meta" : "text-sm text-amber-200"}>
+                    {t(englishReady === undefined ? "englishLoading" : "studyLanguagePaused")}
+                  </span>}
+                </span>
+                {!paused && <span aria-hidden="true" className="subject-arrow">→</span>}
               </button>
-            </>
-          )}
-        </section>
-      </div>
-    </div>
+            </li>
+          );
+        })}
+        <li>
+          <button onClick={() => navigate("/math")} className="subject-choice">
+            <span className="subject-label">
+              <span className="app-section-title">{t("mathTitle")}</span>
+              <span className="app-meta">{t("mathCardHint")}</span>
+            </span>
+            <span aria-hidden="true" className="subject-arrow">→</span>
+          </button>
+        </li>
+      </ul>
+      <section className="mt-8 border-t border-[var(--study-divider)] pt-4">
+        <h2 className="app-section-title mb-3">{t("sectionSystem")}</h2>
+        <div className="action-row">
+          <button onClick={() => setSystemView("metrics")} className="app-button app-button-secondary">{t("viewMetrics")}</button>
+          <button onClick={() => setSystemView("models")} className="app-button app-button-secondary">{t("viewLLMModels")}</button>
+          <button onClick={() => navigate("/extension/connections")} className="app-button app-button-secondary">{t("safariConnections")}</button>
+        </div>
+        {authEnabled && (
+          <div className="action-row mt-4">
+            <p className="app-meta [overflow-wrap:anywhere]">{t("signedInAs")} {user?.email}</p>
+            <button onClick={logout} className="app-button app-button-secondary">{t("signOut")}</button>
+          </div>
+        )}
+      </section>
+    </main>
   );
 }

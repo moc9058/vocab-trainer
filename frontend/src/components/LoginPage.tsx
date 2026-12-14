@@ -32,9 +32,9 @@ export default function LoginPage() {
   const error = authError || searchParams.get("auth_error");
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-gray-900 p-6">
-      <h1 className="mb-2 text-3xl font-bold text-gray-100">{t("appTitle")}</h1>
-      <p className="mb-8 text-center text-gray-400">{t("signInPrompt") ?? "Sign in to continue"}</p>
+    <main className="app-page flex min-h-screen flex-col items-start justify-center py-8">
+      <h1 className="app-heading mb-2">{t("appTitle")}</h1>
+      <p className="app-meta mb-6">{t("signInPrompt") ?? "Sign in to continue"}</p>
 
       {error && (
         <div
@@ -52,11 +52,11 @@ export default function LoginPage() {
 
       <button
         onClick={status === "unavailable" ? retry : login}
-        className="flex w-full max-w-sm items-center justify-center gap-3 rounded-xl border border-gray-600 bg-gray-800 px-6 py-3.5 text-sm font-medium text-gray-100 hover:border-blue-500 hover:bg-gray-700 transition-colors"
+        className="app-button app-button-secondary w-full max-w-sm gap-3"
       >
         <GoogleMark />
         {status === "unavailable" ? t("retry") : t("signInWithGoogle")}
       </button>
-    </div>
+    </main>
   );
 }

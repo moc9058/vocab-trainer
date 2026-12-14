@@ -30,10 +30,10 @@ function PausedLanguagePage() {
   const { t } = useI18n();
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-gray-900 p-6 text-center text-gray-100">
-      <h1 className="text-2xl font-bold">{t("englishVersionPaused")}</h1>
+      <h1 className="app-heading">{t("englishVersionPaused")}</h1>
       <p className="max-w-lg text-gray-400">{t("englishVersionPausedHint")}</p>
       <EnglishSyncWarning />
-      <Link to="/" className="rounded-lg border border-gray-600 px-4 py-3 hover:bg-gray-800">← {t("languages")}</Link>
+      <Link to="/" className="app-button app-button-secondary min-h-11">← {t("languages")}</Link>
     </main>
   );
 }

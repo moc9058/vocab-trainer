@@ -7,17 +7,20 @@ import LanguageSelectPage from "./components/LanguageSelectPage";
 import StudyLanguageRoute from "./components/StudyLanguageRoute";
 import LoginPage from "./components/LoginPage";
 import { useAuth } from "./auth/context";
+import { useI18n } from "./i18n/context";
 
 export default function App() {
   const { status, resumeEpoch } = useAuth();
+  const { t } = useI18n();
   if (status === "loading" || status === "anon" || status === "unavailable") rememberExtensionApproval();
   const location = useLocation();
   const quizRoute = /\/(quiz|grammar-quiz|combined-quiz|mixed-quiz|import-quiz-[ab]|expression-recall|expression-quiz)(\/|$)/.test(location.pathname);
 
   if (status === "loading") {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-900">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-700 border-t-blue-500" />
+      <div className="flex min-h-screen items-center justify-center gap-3" role="status">
+        <span className="h-5 w-5 animate-spin rounded-full border-2 border-gray-700 border-t-[var(--study-accent)]" aria-hidden="true" />
+        <span className="app-meta">{t("englishLoading")}</span>
       </div>
     );
   }

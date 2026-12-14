@@ -1,5 +1,5 @@
 import { SHOW_LEGACY_GROUP_QUIZZES } from "../utils/quizAvailability";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n/context";
 import { useSettings } from "../settings/context";
 import { urlLanguageToIsoCode } from "../settings/defaults";
@@ -52,7 +52,7 @@ export default function EmptyState({ language, deferSessionLoad = false, onResum
   // no items yet simply gets a 400 from `/start`, exactly as a fresh language always did.
   // The mixed Group A+B quiz is Chinese-only for now.
   const showMixed = isoCode === "zh";
-  const sectionOrder: string[] = (settings.sectionOrder ?? ["word-grammar", "speaking-writing", "translation"]).filter(s => s !== "expressions");
+  const sectionOrder = settings.sectionOrder ?? ["word-grammar", "speaking-writing", "translation"];
   const [vocabSession, setVocabSession] = useState<QuizSession | null>(null);
   const [grammarSession, setGrammarSession] = useState<GrammarQuizSession | null>(null);
   const [combinedSession, setCombinedSession] = useState<CombinedQuizSession | null>(null);
@@ -65,8 +65,8 @@ export default function EmptyState({ language, deferSessionLoad = false, onResum
       setLoading(false);
       return;
     }
+    setLoading(true);
     if (deferSessionLoad) {
-      setLoading(true);
       return;
     }
     let cancelled = false;
@@ -109,246 +109,130 @@ export default function EmptyState({ language, deferSessionLoad = false, onResum
     return () => { cancelled = true; };
   }, [language, showMixed, deferSessionLoad]);
 
-  return (
-    <div className="flex min-h-full flex-col items-center justify-center gap-6 p-4 sm:p-8">
-      <h2 className="text-xl sm:text-2xl font-bold text-gray-100">{t("welcome")}</h2>
+  const sections = {
+    "word-grammar": (
+      <section className="study-section study-library">
+        <h2 className="app-section-title">{t("sectionWordGrammar")}</h2>
+        {loading && <p role="status" className="app-meta">{t("studySessionsLoading")}</p>}
+        {SHOW_LEGACY_GROUP_QUIZZES && (
+          <StudyTask title={t("combinedQuiz")} onStart={onCombinedQuiz}
+            resume={!loading && combinedSession ? () => onResumeCombined(combinedSession) : undefined}
+            progress={combinedSession && <SessionProgress session={combinedSession} />} />
+        )}
+        {showMixed && (
+          <StudyTask title={t("studyMixedQuiz")} onStart={onMixedQuiz}
+            resume={!loading && mixedSession ? () => onResumeMixed(mixedSession) : undefined}
+            progress={mixedSession && <SessionProgress session={mixedSession} />} />
+        )}
+        <div className="action-row" role="group" aria-label={t("sectionWordGrammar")}>
+          <button onClick={() => setWordGrammarTab("word")} aria-pressed={wordGrammarTab === "word"}
+            className="app-button app-tab flex-1">{t("sectionVocabulary")}</button>
+          <button onClick={() => setWordGrammarTab("grammar")} aria-pressed={wordGrammarTab === "grammar"}
+            className="app-button app-tab flex-1">{t("sectionGrammar")}</button>
+        </div>
+        {!loading && vocabSession && (
+          <StudyTask title={t("startWordQuiz")} onStart={onStartNew} resume={() => onResume(vocabSession)}
+            progress={<SessionProgress session={vocabSession} />} />
+        )}
+        {!loading && grammarSession && (
+          <StudyTask title={t("grammarQuiz")} onStart={onGrammarQuiz} resume={() => onResumeGrammar(grammarSession)}
+            progress={<SessionProgress session={grammarSession} />} />
+        )}
+        {wordGrammarTab === "word" && (loading || !vocabSession) && (
+          <StudyTask title={t("startWordQuiz")} onStart={onStartNew} />
+        )}
+        {wordGrammarTab === "grammar" && (loading || !grammarSession) && (
+          <StudyTask title={t("grammarQuiz")} onStart={onGrammarQuiz} />
+        )}
+        <div className="action-row">
+          {wordGrammarTab === "word" ? <>
+            <button onClick={onBrowse} className={secondary}>{t("browseWords")}</button>
+            <button onClick={onAddWord} className={secondary}>{t("smartAddWord")}</button>
+          </> : <>
+            <button onClick={onBrowseGrammar} className={secondary}>{t("browseGrammar")}</button>
+            <button onClick={onAddGrammar} className={secondary}>{t("addGrammar")}</button>
+          </>}
+          <button onClick={onImport} className={secondary}>{t("importFromSource")}</button>
+        </div>
+      </section>
+    ),
+    "speaking-writing": (
+      <section className="study-section">
+        <h2 className="app-section-title">{t("sectionSpeakingWriting")}</h2>
+        <div className="action-row">
+          {hasSWSession && <button className="app-button app-button-primary" onClick={onResumeSpeakingWriting}>{t("resumeSpeakingWriting")}</button>}
+          <button className={hasSWSession ? secondary : "app-button app-button-primary"} onClick={onStartSpeakingWriting}>{t("startSpeakingWriting")}</button>
+        </div>
+        {isoCode !== "zh" && (
+          <div className="action-row">
+            <button onClick={onStartExpressionRecall} className={secondary}>{t("startExpressionRecallQuiz")}</button>
+            <button onClick={onStartExpressionQuiz} className={secondary}>{t("startExpressionQuiz")}</button>
+            <button onClick={onBrowseExpressions} className={secondary}>{t("browseExpressions")}</button>
+            <button onClick={onAddExpression} className={secondary}>{t("addExpression")}</button>
+          </div>
+        )}
+      </section>
+    ),
+    translation: (
+      <section className="study-section">
+        <h2 className="app-section-title">{t("sectionTranslation")}</h2>
+        <div className="action-row">
+          {hasTranslationHistory && <button className="app-button app-button-primary" onClick={onResumeTranslation}>{t("resumeTranslation")}</button>}
+          <button className={hasTranslationHistory ? secondary : "app-button app-button-primary"} onClick={onStartTranslation}>{t("startTranslation")}</button>
+        </div>
+      </section>
+    ),
+  };
 
-      <div className="w-full max-w-lg space-y-6">
-        {sectionOrder.map((section) => {
-          if (section === "word-grammar") return (
-            <section key="word-grammar" className="rounded-xl bg-gray-800/60 p-4 sm:p-5">
-              <h3 className="mb-3 text-sm font-semibold uppercase tracking-wider text-gray-400">
-                {t("sectionWordGrammar")}
-              </h3>
-              {/* Combined quiz spans both domains, so it sits above the word/grammar tabs. */}
-              <div className="mb-3 space-y-2">
-                {SHOW_LEGACY_GROUP_QUIZZES && !loading && combinedSession && (
-                  <button
-                    onClick={() => onResumeCombined(combinedSession)}
-                    className="w-full rounded-lg border border-indigo-700 bg-indigo-900/30 px-4 py-3 text-left hover:border-indigo-500 hover:bg-indigo-800/40 transition-colors"
-                  >
-                    <p className="font-semibold text-sm text-indigo-300">{t("resumeCombinedQuiz")}</p>
-                    <p className="mt-0.5 text-xs text-indigo-400">
-                      {combinedSession.reviewState?.status === "active" && <span className="mr-2">{t("resumeSessionReview")} {(combinedSession.reviewState.cursor + 1)} / {(combinedSession.reviewState.toAnsweredCount - combinedSession.reviewState.fromAnsweredCount)} · </span>}
-                      {combinedSession.score.correct} / {combinedSession.initialTotal ?? combinedSession.questions.length} {t("questionsAnswered")}
-                    </p>
-                  </button>
-                )}
-                {SHOW_LEGACY_GROUP_QUIZZES && <button
-                  onClick={onCombinedQuiz}
-                  className="w-full rounded-lg bg-indigo-600 px-5 py-3 text-center font-medium text-white hover:bg-indigo-500 transition-colors"
-                >
-                  {t("combinedQuiz")}
-                </button>}
-                {/* Group A+B — one session spanning both meta-groups. Chinese only for now. */}
-                {showMixed && (
-                  <>
-                    {!loading && mixedSession && (
-                      <button
-                        onClick={() => onResumeMixed(mixedSession)}
-                        className="w-full rounded-lg border border-fuchsia-700 bg-fuchsia-900/30 px-4 py-3 text-left hover:border-fuchsia-500 hover:bg-fuchsia-800/40 transition-colors"
-                      >
-                        <p className="font-semibold text-sm text-fuchsia-300">{t("resumeMixedQuiz")}</p>
-                        <p className="mt-0.5 text-xs text-fuchsia-400">
-                          {mixedSession.reviewState?.status === "active" && <span className="mr-2">{t("resumeSessionReview")} {(mixedSession.reviewState.cursor + 1)} / {(mixedSession.reviewState.toAnsweredCount - mixedSession.reviewState.fromAnsweredCount)} · </span>}
-                          {mixedSession.score.correct} / {mixedSession.initialTotal ?? mixedSession.questions.length} {t("questionsAnswered")}
-                        </p>
-                      </button>
-                    )}
-                    <button
-                      onClick={onMixedQuiz}
-                      className="w-full rounded-lg bg-gradient-to-r from-indigo-600 to-amber-600 px-5 py-3 text-center font-medium text-white hover:from-indigo-500 hover:to-amber-500 transition-colors"
-                    >
-                      {t("mixedQuiz")}
-                    </button>
-                  </>
-                )}
-              </div>
-              <div className="mb-3 action-row rounded-lg bg-gray-900/60 p-1">
-                <button
-                  onClick={() => setWordGrammarTab("word")}
-                  className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${wordGrammarTab === "word" ? "bg-blue-600 text-white" : "text-gray-400 hover:text-gray-200"}`}
-                >
-                  {t("sectionVocabulary")}
-                </button>
-                <button
-                  onClick={() => setWordGrammarTab("grammar")}
-                  className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${wordGrammarTab === "grammar" ? "bg-emerald-600 text-white" : "text-gray-400 hover:text-gray-200"}`}
-                >
-                  {t("sectionGrammar")}
-                </button>
-              </div>
-              {wordGrammarTab === "word" && (
-                <>
-                  {!loading && vocabSession && (
-                    <div className="mb-3">
-                      <button
-                        onClick={() => onResume(vocabSession)}
-                        className="w-full rounded-lg border border-blue-700 bg-blue-900/30 px-4 py-3 text-left hover:border-blue-500 hover:bg-blue-800/40 transition-colors"
-                      >
-                        <p className="font-semibold text-sm text-blue-300">{t("resumePreviousQuiz")}</p>
-                        <p className="mt-0.5 text-xs text-blue-400">
-                          {vocabSession.reviewState?.status === "active" && <span className="mr-2">{t("resumeSessionReview")} {(vocabSession.reviewState.cursor + 1)} / {(vocabSession.reviewState.toAnsweredCount - vocabSession.reviewState.fromAnsweredCount)} · </span>}
-                          {vocabSession.score.correct} / {vocabSession.wordIds?.length ?? vocabSession.questions.length} {t("questionsAnswered")}
-                        </p>
-                      </button>
-                    </div>
-                  )}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button
-                      onClick={onStartNew}
-                      className="sm:col-span-2 rounded-lg bg-blue-600 px-5 py-3 text-center font-medium text-white hover:bg-blue-500 transition-colors"
-                    >
-                      {t("startWordQuiz")}
-                    </button>
-                    <button
-                      onClick={onBrowse}
-                      className="rounded-lg border border-gray-600 px-4 py-2.5 text-center text-sm text-gray-300 hover:bg-gray-700 transition-colors"
-                    >
-                      {t("browseWords")}
-                    </button>
-                    <button
-                      onClick={onAddWord}
-                      className="rounded-lg border border-gray-600 px-4 py-2.5 text-center text-sm text-gray-300 hover:bg-gray-700 transition-colors"
-                    >
-                      {t("smartAddWord")}
-                    </button>
-                  </div>
-                </>
-              )}
-              {wordGrammarTab === "grammar" && (
-                <>
-                  {!loading && grammarSession && (
-                    <div className="mb-3">
-                      <button
-                        onClick={() => onResumeGrammar(grammarSession)}
-                        className="w-full rounded-lg border border-emerald-700 bg-emerald-900/30 px-4 py-3 text-left hover:border-emerald-500 hover:bg-emerald-800/40 transition-colors"
-                      >
-                        <p className="font-semibold text-sm text-emerald-300">{t("resumePreviousQuiz")}</p>
-                        <p className="mt-0.5 text-xs text-emerald-400">
-                          {grammarSession.reviewState?.status === "active" && <span className="mr-2">{t("resumeSessionReview")} {(grammarSession.reviewState.cursor + 1)} / {(grammarSession.reviewState.toAnsweredCount - grammarSession.reviewState.fromAnsweredCount)} · </span>}
-                          {grammarSession.score.correct} / {grammarSession.questions.length} {t("questionsAnswered")}
-                        </p>
-                      </button>
-                    </div>
-                  )}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button
-                      onClick={onGrammarQuiz}
-                      className="sm:col-span-2 rounded-lg bg-emerald-600 px-5 py-3 text-center font-medium text-white hover:bg-emerald-500 transition-colors"
-                    >
-                      {t("grammarQuiz")}
-                    </button>
-                    <button
-                      onClick={onBrowseGrammar}
-                      className="rounded-lg border border-gray-600 px-4 py-2.5 text-center text-sm text-gray-300 hover:bg-gray-700 transition-colors"
-                    >
-                      {t("browseGrammar")}
-                    </button>
-                    <button
-                      onClick={onAddGrammar}
-                      className="rounded-lg border border-gray-600 px-4 py-2.5 text-center text-sm text-gray-300 hover:bg-gray-700 transition-colors"
-                    >
-                      {t("addGrammar")}
-                    </button>
-                  </div>
-                </>
-              )}
-              {/* Feeds BOTH domains at once, so it sits below the word/grammar tab
-                  split rather than inside either tab. Solid, not dashed: it opens a
-                  standing list of saved sources, so it is a real destination rather
-                  than a placeholder — the same tinted-panel tier as the resume
-                  buttons above, which keeps it clear of the primary quiz CTA. */}
-              <button
-                onClick={onImport}
-                className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-indigo-600 bg-indigo-900/40 px-4 py-2.5 text-center text-sm font-medium text-indigo-200 transition-colors hover:border-indigo-400 hover:bg-indigo-800/50"
-              >
-                {t("importFromSource")}
-                <span aria-hidden="true" className="text-indigo-400">→</span>
-              </button>
-            </section>
-          );
-          if (section === "speaking-writing") return (
-            <section key="speaking-writing" className="rounded-xl bg-gray-800/60 p-4 sm:p-5">
-              <h3 className="mb-3 text-sm font-semibold uppercase tracking-wider text-gray-400">
-                {t("sectionSpeakingWriting")}
-              </h3>
-              {!loading && hasSWSession && (
-                <div className="mb-3">
-                  <button
-                    onClick={onResumeSpeakingWriting}
-                    className="w-full rounded-lg border border-teal-700 bg-teal-900/30 px-4 py-3 text-left hover:border-teal-500 hover:bg-teal-800/40 transition-colors"
-                  >
-                    <p className="font-semibold text-sm text-teal-300">{t("resumeSpeakingWriting")}</p>
-                  </button>
-                </div>
-              )}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
-                  onClick={onStartSpeakingWriting}
-                  className="sm:col-span-2 rounded-lg bg-teal-600 px-5 py-3 text-center font-medium text-white hover:bg-teal-500 transition-colors"
-                >
-                  {t("startSpeakingWriting")}
-                </button>
-                {isoCode !== "zh" && (
-                  <>
-                    {/* Two expression quizzes: recall (flashcard, no LLM) and the
-                        original writing quiz (compose a sentence, LLM-graded). */}
-                    <button
-                      onClick={onStartExpressionRecall}
-                      className="sm:col-span-2 rounded-lg bg-amber-600 px-5 py-3 text-center font-medium text-white hover:bg-amber-500 transition-colors"
-                    >
-                      {t("startExpressionRecallQuiz")}
-                    </button>
-                    <button
-                      onClick={onStartExpressionQuiz}
-                      className="sm:col-span-2 rounded-lg bg-orange-600 px-5 py-3 text-center font-medium text-white hover:bg-orange-500 transition-colors"
-                    >
-                      {t("startExpressionQuiz")}
-                    </button>
-                    <button
-                      onClick={onBrowseExpressions}
-                      className="rounded-lg border border-gray-600 px-4 py-2.5 text-center text-sm text-gray-300 hover:bg-gray-700 transition-colors"
-                    >
-                      {t("browseExpressions")}
-                    </button>
-                    <button
-                      onClick={onAddExpression}
-                      className="rounded-lg border border-gray-600 px-4 py-2.5 text-center text-sm text-gray-300 hover:bg-gray-700 transition-colors"
-                    >
-                      {t("addExpression")}
-                    </button>
-                  </>
-                )}
-              </div>
-            </section>
-          );
-          if (section === "translation") return (
-            <section key="translation" className="rounded-xl bg-gray-800/60 p-4 sm:p-5">
-              <h3 className="mb-3 text-sm font-semibold uppercase tracking-wider text-gray-400">
-                {t("sectionTranslation")}
-              </h3>
-              {!loading && hasTranslationHistory && (
-                <div className="mb-3">
-                  <button
-                    onClick={onResumeTranslation}
-                    className="w-full rounded-lg border border-violet-700 bg-violet-900/30 px-4 py-3 text-left hover:border-violet-500 hover:bg-violet-800/40 transition-colors"
-                  >
-                    <p className="font-semibold text-sm text-violet-300">{t("resumeTranslation")}</p>
-                  </button>
-                </div>
-              )}
-              <button
-                onClick={onStartTranslation}
-                className="w-full rounded-lg bg-violet-600 px-5 py-3 text-center font-medium text-white hover:bg-violet-500 transition-colors"
-              >
-                {t("startTranslation")}
-              </button>
-            </section>
-          );
-          return null;
-        })}
+  return (
+    <div className="app-page py-6 sm:py-8">
+      <h1 className="app-heading mb-6">{t("studyHomeHeading")}</h1>
+      <div className="study-sections">
+        {sectionOrder.map(section => Object.hasOwn(sections, section) && (
+          <Fragment key={section}>{sections[section as keyof typeof sections]}</Fragment>
+        ))}
       </div>
     </div>
   );
+}
+
+const secondary = "app-button app-button-secondary";
+
+function StudyTask({ title, onStart, resume, progress }: {
+  title: string;
+  onStart: () => void;
+  resume?: () => void;
+  progress?: ReactNode;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="study-task">
+      <div>
+        <h3 className="font-semibold">{title}</h3>
+        {resume && progress}
+      </div>
+      <div className="action-row">
+        <button className="app-button app-button-primary" onClick={resume ?? onStart}
+          aria-label={`${t(resume ? "studyResume" : "studyStart")} · ${title}`}>
+          {t(resume ? "studyResume" : "studyStart")}
+        </button>
+        {resume && (
+          <button className={secondary} onClick={onStart} aria-label={`${t("startNewQuiz")} · ${title}`}>
+            {t("startNewQuiz")}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SessionProgress({ session }: { session: QuizSession | GrammarQuizSession | CombinedQuizSession }) {
+  const { t } = useI18n();
+  const review = session.reviewState;
+  if (review?.status === "active") {
+    return <p className="app-meta">{t("resumeSessionReview")} · {review.cursor + 1} / {review.toAnsweredCount - review.fromAnsweredCount}</p>;
+  }
+  const total = ("initialTotal" in session ? session.initialTotal : "wordIds" in session ? session.wordIds?.length : undefined)
+    ?? session.questions.length;
+  return <p className="app-meta">{t("iWasCorrect")} · {session.score.correct} / {total}</p>;
 }

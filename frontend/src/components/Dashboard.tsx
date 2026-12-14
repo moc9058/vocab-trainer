@@ -625,61 +625,59 @@ export default function Dashboard() {
 
   return (
     <div className="flex min-h-screen flex-col bg-gray-900">
-      <header className="action-row justify-between border-b border-gray-700 bg-gray-800 px-3 py-2 sm:px-6">
-        <div className="action-row">
-          <button
-            onClick={goHome}
-            className="text-base sm:text-xl font-bold text-gray-100 hover:text-gray-300 transition-colors"
-          >
-            {t("appTitle")}
-          </button>
-          {language && <span lang={isoCode} className="rounded border border-gray-600 px-2 py-1 text-sm text-gray-200">
-            {ALL_KNOWN_LANGUAGES.find(item => item.code === isoCode)?.nativeLabel ?? language}
-          </span>}
-        </div>
-        <div className="action-row">
+      <header className="border-b border-[var(--study-divider)] bg-gray-800">
+        <div className="app-page action-row justify-between py-2">
           <div className="action-row">
-            {settings.languageOrder
-              .filter((c) => settings.activeUiLanguages.includes(c) && (uiLanguages as readonly string[]).includes(c))
-              .map((lang) => (
-              <button
-                key={lang}
-                onClick={() => setLanguage(lang as typeof uiLang)}
-                aria-pressed={uiLang === lang}
-                lang={lang}
-                className={`rounded-lg border border-gray-600 px-2 py-1 text-sm font-medium ${
-                  uiLang === lang
-                    ? "bg-indigo-600 text-white"
-                    : "text-gray-400 hover:bg-gray-700"
-                }`}
-              >
-                {lang.toUpperCase()}
-              </button>
-            ))}
-          </div>
-          <button
-            onClick={() => setShowSettingsModal(true)}
-            className="rounded-lg border border-gray-600 px-2 py-1 text-sm text-gray-400 hover:bg-gray-700"
-            aria-label={t("settings")}
-            title={t("settings")}
-          >
-            &#9881;
-          </button>
-          {showBackButton ? (
             <button
               onClick={goHome}
-              className="rounded-lg border border-gray-600 px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
+              className="text-base sm:text-xl font-bold text-gray-100 hover:text-gray-300 transition-colors"
             >
-              {t("back")}
+              {t("appTitle")}
             </button>
-          ) : (
+            {language && <span lang={isoCode} className="app-meta font-semibold">
+              {ALL_KNOWN_LANGUAGES.find(item => item.code === isoCode)?.nativeLabel ?? language}
+            </span>}
+          </div>
+          <div className="action-row">
+            <div className="action-row">
+              {settings.languageOrder
+                .filter((c) => settings.activeUiLanguages.includes(c) && (uiLanguages as readonly string[]).includes(c))
+                .map((lang) => (
+                <button
+                  key={lang}
+                  onClick={() => setLanguage(lang as typeof uiLang)}
+                  aria-pressed={uiLang === lang}
+                  lang={lang}
+                  className="app-button app-tab"
+                >
+                  {lang.toUpperCase()}
+                </button>
+              ))}
+            </div>
             <button
-              onClick={() => navigate("/")}
-              className="rounded-lg border border-gray-600 px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
+              onClick={() => setShowSettingsModal(true)}
+              className="app-button app-button-secondary"
+              aria-label={t("settings")}
+              title={t("settings")}
             >
-              ← {t("languages")}
+              &#9881;
             </button>
-          )}
+            {showBackButton ? (
+              <button
+                onClick={goHome}
+                className="app-button app-button-secondary"
+              >
+                {t("back")}
+              </button>
+            ) : (
+              <button
+                onClick={() => navigate("/")}
+                className="app-button app-button-secondary"
+              >
+                ← {t("languages")}
+              </button>
+            )}
+          </div>
         </div>
       </header>
       {showSettingsModal && (
@@ -742,13 +740,13 @@ export default function Dashboard() {
             <div className="flex flex-col gap-3 sm:flex-row">
               <button
                 onClick={handleResumeMixed}
-                className="flex-1 rounded-lg bg-fuchsia-600 px-4 py-3 text-white hover:bg-fuchsia-500 sm:py-2"
+                className="app-button app-button-primary flex-1"
               >
                 {t(mixedResumePrompt.reviewState?.status === "active" ? "resumeSessionReview" : "resumeQuiz")}
               </button>
               <button
                 onClick={handleStartNewMixed}
-                className="flex-1 rounded-lg bg-gray-700 px-4 py-3 text-gray-300 hover:bg-gray-600 sm:py-2"
+                className="app-button app-button-secondary flex-1"
               >
                 {t("startNewQuiz")}
               </button>
@@ -781,7 +779,7 @@ export default function Dashboard() {
               </button>
               <button
                 onClick={handleStartNewArticleQuiz}
-                className="flex-1 rounded-lg bg-gray-700 px-4 py-3 text-gray-300 hover:bg-gray-600 sm:py-2"
+                className="app-button app-button-secondary flex-1"
               >
                 {t("startNewQuiz")}
               </button>
@@ -799,13 +797,13 @@ export default function Dashboard() {
             <div className="flex flex-col gap-3 sm:flex-row">
               <button
                 onClick={handleResumeCombined}
-                className="flex-1 rounded-lg bg-indigo-600 px-4 py-3 text-white hover:bg-indigo-500 sm:py-2"
+                className="app-button app-button-primary flex-1"
               >
                 {t(combinedResumePrompt.reviewState?.status === "active" ? "resumeSessionReview" : "resumeQuiz")}
               </button>
               <button
                 onClick={handleStartNewCombined}
-                className="flex-1 rounded-lg bg-gray-700 px-4 py-3 text-gray-300 hover:bg-gray-600 sm:py-2"
+                className="app-button app-button-secondary flex-1"
               >
                 {t("startNewQuiz")}
               </button>
@@ -823,13 +821,13 @@ export default function Dashboard() {
             <div className="flex flex-col gap-3 sm:flex-row">
               <button
                 onClick={handleResume}
-                className="flex-1 rounded-lg bg-blue-600 px-4 py-3 text-white hover:bg-blue-500 sm:py-2"
+                className="app-button app-button-primary flex-1"
               >
                 {t(resumePrompt.reviewState?.status === "active" ? "resumeSessionReview" : "resumeQuiz")}
               </button>
               <button
                 onClick={handleStartNew}
-                className="flex-1 rounded-lg bg-gray-700 px-4 py-3 text-gray-300 hover:bg-gray-600 sm:py-2"
+                className="app-button app-button-secondary flex-1"
               >
                 {t("startNewQuiz")}
               </button>
@@ -869,7 +867,7 @@ export default function Dashboard() {
             : `✗ "${visibleToast.term}" failed${visibleToast.error ? `: ${visibleToast.error}` : ""}`}
         </div>
       )}
-      <main className="flex-1">
+      <main className="min-w-0 flex-1">
         {subPath === "/quiz" ? (
           activeQuiz ? (
             <QuizTaking
@@ -1006,6 +1004,7 @@ export default function Dashboard() {
           <TranslationView mode={translationMode!} language={isoCode} />
         ) : (
           <EmptyState
+            key={language}
             language={language ?? ""}
             deferSessionLoad={quizOutbox.pending > 0}
             onResume={(session) => { setActiveQuiz(session); navigate(`/${language}/quiz`); }}
