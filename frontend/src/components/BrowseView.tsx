@@ -18,7 +18,6 @@ interface Props {
   language: string;
   initialTab: BrowseTab;
   onTabChange: (tab: BrowseTab) => void;
-  onBack: () => void;
   initialExpandId?: string;
   initialSearch?: string;
   refreshSignal: number;
@@ -41,7 +40,6 @@ export default function BrowseView({
   language,
   initialTab,
   onTabChange,
-  onBack,
   initialExpandId,
   initialSearch,
   refreshSignal,
@@ -68,34 +66,26 @@ export default function BrowseView({
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="action-row border-b border-gray-700 bg-gray-800 px-3 sm:px-6 pt-3">
+    <div className="app-page flex h-full flex-col">
+      <div className="action-row border-b border-[var(--study-divider)] py-3">
         <button
           onClick={() => selectTab("word")}
           aria-pressed={tab === "word"}
-          className={`shrink-0 rounded-t-lg px-3 py-2 text-sm font-medium transition-colors sm:px-4 ${
-            tab === "word" ? "bg-gray-900 text-blue-400" : "text-gray-400 hover:text-gray-200"
-          }`}
+          className="app-button app-tab"
         >
           {t("sectionVocabulary")}
         </button>
         <button
           onClick={() => selectTab("grammar")}
           aria-pressed={tab === "grammar"}
-          className={`shrink-0 rounded-t-lg px-3 py-2 text-sm font-medium transition-colors sm:px-4 ${
-            tab === "grammar" ? "bg-gray-900 text-emerald-400" : "text-gray-400 hover:text-gray-200"
-          }`}
+          className="app-button app-tab"
         >
           {t("sectionGrammar")}
         </button>
         <button
           onClick={() => selectTab("import")}
           aria-pressed={tab === "import"}
-          className={`mb-1 self-center sm:ml-auto rounded-full border px-3 py-1 text-xs transition-colors ${
-            tab === "import"
-              ? "border-indigo-500 bg-indigo-500/20 text-indigo-200"
-              : "border-gray-600 text-gray-400 hover:border-indigo-500/60 hover:text-indigo-300"
-          }`}
+          className="app-button app-tab"
         >
           {t("importFromSource")}
         </button>
@@ -111,7 +101,6 @@ export default function BrowseView({
         ) : tab === "word" ? (
           <WordList
             language={language}
-            onBack={onBack}
             initialExpandId={initialExpandId}
             initialSearch={initialSearch}
             refreshSignal={refreshSignal}
@@ -124,7 +113,6 @@ export default function BrowseView({
         ) : (
           <GrammarList
             language={language}
-            onBack={onBack}
             onQueue={onQueue}
             onGrammarQueue={onGrammarQueue}
             onGrammarUpdateQueue={onGrammarUpdateQueue}

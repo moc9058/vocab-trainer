@@ -35,7 +35,7 @@ interface SearchPreviewInputProps {
 }
 
 const DEFAULT_INPUT_CLASS =
-  "w-full rounded-lg border border-gray-600 bg-gray-700 px-3 py-1.5 text-sm text-gray-100 placeholder-gray-400 focus:border-blue-400 focus:outline-none";
+  "app-field w-full";
 
 export default function SearchPreviewInput({
   id,
@@ -199,7 +199,7 @@ export default function SearchPreviewInput({
         <ul
           ref={listRef}
           role="listbox"
-          className="absolute left-0 right-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border border-gray-600 bg-gray-800 py-1 shadow-lg"
+          className="absolute left-0 right-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border border-gray-600 bg-gray-800 py-1"
         >
           {visible.length === 0 ? (
             <li className="px-3 py-2 text-sm text-gray-400">{t("previewNoResults")}</li>

@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { useNavigate } from "react-router-dom";
 import { useI18n } from "../i18n/context";
 import { useSettings } from "../settings/context";
 import {
@@ -31,7 +30,6 @@ type GrammarEnqueueUpdate = ReturnType<typeof useGrammarQueue>["enqueueUpdate"];
 
 interface Props {
   language: string;
-  onBack: () => void;
   /** Passed straight through to the embedded GrammarFormModal so chip-clicks
    *  in the grammar editor enqueue into the shared word-add queue and surface
    *  in the global Dashboard "Generating:" pill. */
@@ -323,8 +321,7 @@ function GrammarRow(props: ItemProps) {
   );
 }
 
-export default function GrammarList({ language, onBack, onQueue, onGrammarQueue, onGrammarUpdateQueue, pendingTerms, succeededTerms, grammarPendingTerms, grammarPendingDraftIds, refreshSignal }: Props) {
-  const navigate = useNavigate();
+export default function GrammarList({ language, onQueue, onGrammarQueue, onGrammarUpdateQueue, pendingTerms, succeededTerms, grammarPendingTerms, grammarPendingDraftIds, refreshSignal }: Props) {
   const { t } = useI18n();
   const { displayGrammarDefEntries } = useSettings();
   const [items, setItems] = useState<Grammar[]>([]);
@@ -674,18 +671,6 @@ export default function GrammarList({ language, onBack, onQueue, onGrammarQueue,
               if (file) handleDraftsJsonFile(file);
             }}
           />
-          <button
-            onClick={() => navigate(`/${language}/import`)}
-            className="rounded-lg border border-violet-700/60 px-4 py-1.5 text-sm text-violet-300 hover:bg-gray-700"
-          >
-            {t("importFromSource")}
-          </button>
-          <button
-            onClick={onBack}
-            className="rounded-lg border border-gray-600 px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
-          >
-            {t("back")}
-          </button>
         </div>
       </div>
 
@@ -844,7 +829,7 @@ export default function GrammarList({ language, onBack, onQueue, onGrammarQueue,
                         )}
                         <button
                           onClick={() => setReviewingDraft(draft)}
-                          className="rounded bg-indigo-600 px-3 py-1.5 text-xs text-white hover:bg-indigo-500"
+                          className="app-button app-button-primary"
                         >
                           {t("reviewDraft")}
                         </button>
@@ -879,7 +864,7 @@ export default function GrammarList({ language, onBack, onQueue, onGrammarQueue,
             </button>
             <button
               onClick={() => setGroupPickerIds([...selectedIds])}
-              className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm text-white hover:bg-indigo-500"
+              className="app-button app-button-primary"
             >
               {t("addToGroup")}
             </button>

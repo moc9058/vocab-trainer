@@ -888,7 +888,6 @@ export default function Dashboard() {
             onTabChange={(tab) =>
               navigate(`/${language}/${tab === "word" ? "browse" : tab}`, { replace: true })
             }
-            onBack={() => navigate(`/${language}`)}
             initialExpandId={(location.state as { expandId?: string } | null)?.expandId}
             initialSearch={(location.state as { search?: string } | null)?.search}
             refreshSignal={refreshSignal}

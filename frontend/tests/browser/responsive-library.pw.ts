@@ -69,9 +69,11 @@ for (const width of [320, 390, 768, 1280]) {
     await testInfo.attach("collapsed library", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
     await opener.click({ position: { x: 2, y: 2 } });
     await expect(opener).toHaveAttribute("aria-expanded", "true");
-    const group = page.getByText(longGroup, { exact: false }).filter({ visible: true });
-    await expect(group).toBeVisible();
-    expect(await group.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(width);
+    for (const category of ["A", "B"]) {
+      const group = page.getByText(`Group ${category} · ${longGroup}`, { exact: true }).filter({ visible: true });
+      await expect(group).toBeVisible();
+      expect(await group.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(width);
+    }
     await bounds(page.getByRole("button", { name: "Edit Word", exact: true }));
     await bounds(page.getByRole("button", { name: "Next", exact: true }));
     await page.getByRole("button", { name: "Edit example segments" }).click();

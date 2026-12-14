@@ -196,8 +196,8 @@ export default function WordFormModal({ language, word, onSave, onClose, onQueue
 
   return (
     <AppDialog label={t(word ? "editWord" : "addWord")} onClose={chipsInFlight ? undefined : onClose}>
-      <div className="dialog-panel shadow-lg">
-        <h2 className="mb-2 text-lg font-semibold text-gray-100">
+      <div className="dialog-panel">
+        <h2 className="app-section-title mb-2">
           {word ? t("editWord") : t("addWord")}
         </h2>
 
@@ -229,14 +229,14 @@ export default function WordFormModal({ language, word, onSave, onClose, onQueue
               <PinyinInput
                 value={transliteration}
                 onChange={setTransliteration}
-                className="w-full rounded-lg border border-gray-600 bg-gray-700 px-3 py-2 text-sm text-gray-100 focus:border-blue-400 focus:outline-none"
+                className="app-field w-full"
               />
             ) : (
               <input
                 type="text"
                 value={transliteration}
                 onChange={(e) => setTransliteration(e.target.value)}
-                className="w-full rounded-lg border border-gray-600 bg-gray-700 px-3 py-2 text-sm text-gray-100 focus:border-blue-400 focus:outline-none"
+                className="app-field w-full"
               />
             )}
           </div>
@@ -406,7 +406,7 @@ export default function WordFormModal({ language, word, onSave, onClose, onQueue
               type="text"
               value={level}
               onChange={(e) => setLevel(e.target.value)}
-              className="w-full rounded-lg border border-gray-600 bg-gray-700 px-3 py-2 text-sm text-gray-100 focus:border-blue-400 focus:outline-none"
+              className="app-field w-full"
             />
           </div>
 
@@ -446,7 +446,7 @@ export default function WordFormModal({ language, word, onSave, onClose, onQueue
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={2}
-              className="w-full rounded-lg border border-gray-600 bg-gray-700 px-3 py-2 text-sm text-gray-100 focus:border-blue-400 focus:outline-none"
+              className="app-field w-full"
             />
           </div>
 
@@ -457,11 +457,7 @@ export default function WordFormModal({ language, word, onSave, onClose, onQueue
               type="button"
               disabled={chipsInFlight}
               onClick={onClose}
-              className={`rounded-lg border border-gray-600 px-4 py-2 text-sm ${
-                chipsInFlight
-                  ? "cursor-not-allowed text-gray-500"
-                  : "text-gray-300 hover:bg-gray-700"
-              }`}
+              className="app-button app-button-secondary"
               title={chipsInFlight ? "Wait for word generation to finish" : ""}
             >
               {t("cancel")}
@@ -469,6 +465,7 @@ export default function WordFormModal({ language, word, onSave, onClose, onQueue
             <button
               type="submit"
               disabled={saving || !term.trim() || buildDefinitions().length === 0}
+              aria-busy={saving || undefined}
               className="app-button app-button-primary"
             >
               {saving ? "..." : t("save")}

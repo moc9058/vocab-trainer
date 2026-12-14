@@ -1,5 +1,4 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
-import { useNavigate } from "react-router-dom";
 import { useI18n } from "../i18n/context";
 import { useSettings } from "../settings/context";
 import { getWords, getWord, getFilters, updateWord, deleteWord, checkTerms, smartAddWord, syncSegmentLinks, getGroups, modifyGroupMembers, removeWordFromGroupB, getWordDrafts, uploadWordDrafts, updateWordDraft, deleteWordDraft } from "../api/vocab";
@@ -25,7 +24,6 @@ type SmartAddPayload = {
 
 interface Props {
   language: string;
-  onBack: () => void;
   initialExpandId?: string;
   initialSearch?: string;
   refreshSignal?: number;
@@ -50,8 +48,7 @@ function getPageNumbers(current: number, total: number): (number | "...")[] {
   return pages;
 }
 
-export default function WordList({ language, onBack, initialExpandId, initialSearch, refreshSignal, onQueue, onQueueEdit, pendingTerms, succeededTerms, pendingDraftIds }: Props) {
-  const navigate = useNavigate();
+export default function WordList({ language, initialExpandId, initialSearch, refreshSignal, onQueue, onQueueEdit, pendingTerms, succeededTerms, pendingDraftIds }: Props) {
   const { t } = useI18n();
   const currentIsoCode = urlLanguageToIsoCode(language) ?? language;
   const [result, setResult] = useState<PaginatedResult<Word> | null>(null);
@@ -451,6 +448,16 @@ export default function WordList({ language, onBack, initialExpandId, initialSea
     return m;
   }, [groupsB]);
 
+  const groupANamesById = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const group of groups) {
+      for (const id of group.wordIds) {
+        if (!names.has(id)) names.set(id, group.name);
+      }
+    }
+    return names;
+  }, [groups]);
+
   /** Same shape as the quiz's handler: awaited, success-only, and the local `groupsB`
    *  patched from the server's `removedFromGroupIds` — no refetch needed. */
   async function handleRemoveFromGroupB(wordId: string) {
@@ -847,18 +854,8 @@ export default function WordList({ language, onBack, initialExpandId, initialSea
     <div className="flex h-full flex-col">
       {/* Header */}
       <div className="border-b border-gray-700 bg-gray-800 px-3 sm:px-6 py-4">
-        {/* flex-wrap: with four buttons beside the title this row overflows a 375px
-            viewport, and it is the whole screen that then scrolls sideways. */}
-        <div className="mb-3 flex flex-wrap items-center gap-3 gap-y-2">
-          <button
-            onClick={onBack}
-            className="rounded-lg px-3 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
-          >
-            &larr; {t("back")}
-          </button>
-          <h2 className="text-lg font-semibold text-gray-100">
-            {t("browseWords")} — {language}
-          </h2>
+        <div className="action-row mb-3">
+          <h1 className="app-section-title w-full sm:w-auto">{t("browseWords")}</h1>
           <button
             onClick={() => setShowSmartAdd(true)}
             className="app-button app-button-primary sm:ml-auto"
@@ -883,12 +880,6 @@ export default function WordList({ language, onBack, initialExpandId, initialSea
               if (file) handleDraftsJsonFile(file);
             }}
           />
-          <button
-            onClick={() => navigate(`/${language}/import`)}
-            className="rounded-lg border border-violet-700/60 px-4 py-1.5 text-sm text-violet-300 hover:bg-gray-700"
-          >
-            {t("importFromSource")}
-          </button>
         </div>
         {uploadStatus && (
           <p className={`mb-2 text-sm ${uploadStatus.ok ? "text-green-400" : "text-red-400"}`}>
@@ -1138,7 +1129,7 @@ export default function WordList({ language, onBack, initialExpandId, initialSea
               return (
                 <>
                   {/* Mobile card layout */}
-                  <div className="space-y-3 md:hidden">
+                  <div className="md:hidden">
                     {result.items.map((word) => (
                       <WordCard
                         key={word.id}
@@ -1148,6 +1139,7 @@ export default function WordList({ language, onBack, initialExpandId, initialSea
                         onEdit={() => setEditingWord(word)}
                         onDelete={() => setDeletingId(word.id)}
                         onAddToGroup={() => setShowGroupPicker({ wordIds: [word.id], manage: false })}
+                        groupAName={groupANamesById.get(word.id)}
                         groupBNames={groupBNamesById.get(word.id)}
                         onRemoveFromGroupB={() => handleRemoveFromGroupB(word.id)}
                         removingFromB={removingFromBId === word.id}
@@ -1215,6 +1207,7 @@ export default function WordList({ language, onBack, initialExpandId, initialSea
                           onEdit={() => setEditingWord(word)}
                           onDelete={() => setDeletingId(word.id)}
                           onAddToGroup={() => setShowGroupPicker({ wordIds: [word.id], manage: false })}
+                          groupAName={groupANamesById.get(word.id)}
                           groupBNames={groupBNamesById.get(word.id)}
                           onRemoveFromGroupB={() => handleRemoveFromGroupB(word.id)}
                           removingFromB={removingFromBId === word.id}
@@ -1656,6 +1649,21 @@ function WordSegmentEditor({ editMode }: { editMode: WordSegmentEdit }) {
   );
 }
 
+function LibraryMembership({ expanded, groupAName, groupBNames }: {
+  expanded: boolean;
+  groupAName?: string;
+  groupBNames?: string[];
+}) {
+  const { t } = useI18n();
+  if (!groupAName && !groupBNames?.length) return null;
+  return (
+    <span className="app-meta mt-1 grid min-w-0 gap-1">
+      {groupAName && <span className={expanded ? "text-indigo-200" : "truncate text-indigo-200"}>{t("categoryALabel")} · {groupAName}</span>}
+      {groupBNames?.length ? <span className={expanded ? "text-amber-200" : "truncate text-amber-200"}>{t("categoryBLabel")} · {groupBNames.join(", ")}</span> : null}
+    </span>
+  );
+}
+
 function WordCard({
   word,
   expanded,
@@ -1663,6 +1671,7 @@ function WordCard({
   onEdit,
   onDelete,
   onAddToGroup,
+  groupAName,
   groupBNames,
   onRemoveFromGroupB,
   removingFromB,
@@ -1689,6 +1698,7 @@ function WordCard({
   onDelete: () => void;
   onAddToGroup?: () => void;
   /** Names of the category-B groups holding this word; absent = not in Group B. */
+  groupAName?: string;
   groupBNames?: string[];
   onRemoveFromGroupB: () => void;
   removingFromB: boolean;
@@ -1715,24 +1725,28 @@ function WordCard({
   return (
     <div
       data-word-id={word.id}
-      className={`rounded-lg border bg-gray-800 p-3 [overflow-wrap:anywhere] ${selected ? "border-red-500/60 ring-1 ring-red-500/40" : "border-gray-700"}`}
+      className={`library-entry border-b p-3 ${selected ? "border-red-400 bg-red-950/30" : ""}`}
     >
       <div className="flex items-start gap-2">
         <label className="selection-target">
           <input type="checkbox" checked={selected} onChange={onToggleSelect}
             aria-label={`${t("selectLibraryItem")}: ${word.term}`} className="accent-red-500" />
         </label>
-        <button type="button" aria-expanded={expanded} onClick={onToggle}
-          className="min-w-0 flex-1 rounded py-1 text-left hover:bg-gray-700/60">
-          <span className="font-medium text-gray-100">{word.term}</span>
-          {word.transliteration && <span className="ml-1 text-sm text-gray-400">({word.transliteration})</span>}
-          {groupBNames && <span className="ml-2 rounded-full bg-amber-900/40 px-2 py-0.5 text-xs text-amber-300">B</span>}
-          {word.level && <span className="ml-2 rounded-full bg-blue-900/40 px-2 py-0.5 text-xs text-blue-300">{word.level}</span>}
-          {defText && <span className="block text-sm text-gray-300">{defText}</span>}
-        </button>
+        <div className="min-w-0 flex-1">
+          <h3>
+            <button type="button" aria-expanded={expanded} onClick={onToggle}
+              className="w-full rounded text-left hover:bg-gray-700/60">
+              <span className="library-term">{word.term}</span>
+              {word.transliteration && <span className="ml-1 text-sm text-gray-400">({word.transliteration})</span>}
+              {word.level && <span className="ml-2 rounded-full bg-blue-900/40 px-2 py-0.5 text-xs text-blue-300">{word.level}</span>}
+            </button>
+          </h3>
+          {defText && <p className="library-meaning">{defText}</p>}
+          <LibraryMembership expanded={expanded} groupAName={groupAName} groupBNames={groupBNames} />
+        </div>
       </div>
       {expanded && (
-        <div className="mt-2 rounded bg-gray-700 p-3">
+        <div className="library-expanded mt-2 p-3">
           <div className="action-row mb-3">
             <button type="button" onClick={onEdit} className="app-button app-button-primary">{t("editWord")}</button>
             {onAddToGroup && <button type="button" onClick={onAddToGroup} className="app-button app-button-secondary">{t("addToGroup")}</button>}
@@ -1740,9 +1754,6 @@ function WordCard({
           </div>
           {groupBNames && (
             <div className="mb-3 flex flex-wrap items-center gap-2">
-              <span className="min-w-0 max-w-full [overflow-wrap:anywhere] rounded border border-amber-600/60 bg-amber-900/30 px-1.5 py-0.5 text-xs font-medium text-amber-300">
-                ✓ {t("importInGroupB")}: {groupBNames.join(", ")}
-              </span>
               <button
                 disabled={removingFromB}
                 onClick={(e) => { e.stopPropagation(); onRemoveFromGroupB(); }}
@@ -1981,6 +1992,7 @@ function WordRow({
   onEdit,
   onDelete,
   onAddToGroup,
+  groupAName,
   groupBNames,
   onRemoveFromGroupB,
   removingFromB,
@@ -2007,6 +2019,7 @@ function WordRow({
   onDelete: () => void;
   onAddToGroup?: () => void;
   /** Names of the category-B groups holding this word; absent = not in Group B. */
+  groupAName?: string;
   groupBNames?: string[];
   onRemoveFromGroupB: () => void;
   removingFromB: boolean;
@@ -2035,7 +2048,7 @@ function WordRow({
       <tr
         data-word-id={word.id}
         onClick={onToggle}
-        className={`cursor-pointer border-b border-gray-700 hover:bg-gray-700 ${selected ? "bg-red-900/20" : ""}`}
+        className={`library-entry cursor-pointer border-b hover:bg-gray-700 ${selected ? "bg-red-950/30" : ""}`}
       >
         <td className="py-2 pr-2" onClick={(e) => e.stopPropagation()}>
           <label className="selection-target">
@@ -2049,27 +2062,21 @@ function WordRow({
           </label>
         </td>
         <td className="py-2 pr-4">
-          <button type="button" aria-expanded={expanded} onClick={event => { event.stopPropagation(); onToggle(); }}
-            className="rounded text-left hover:text-white">
-          <span className="font-medium text-gray-100">{word.term}</span>
-          {word.transliteration && (
-            <span className="ml-1 text-sm text-gray-400">
-              ({word.transliteration})
-            </span>
-          )}
-          {groupBNames && (
-            <span className="ml-2 rounded-full bg-amber-900/40 px-2 py-0.5 text-xs font-medium text-amber-300">
-              B
-            </span>
-          )}
-          </button>
+          <h3>
+            <button type="button" aria-expanded={expanded} onClick={event => { event.stopPropagation(); onToggle(); }}
+              className="rounded text-left hover:text-white">
+              <span className="library-term">{word.term}</span>
+              {word.transliteration && <span className="ml-1 text-sm text-gray-400">({word.transliteration})</span>}
+            </button>
+          </h3>
+          <LibraryMembership expanded={expanded} groupAName={groupAName} groupBNames={groupBNames} />
         </td>
-        <td className="py-2 pr-4 text-gray-300">{defText}</td>
+        <td className="py-2 pr-4"><span className="library-meaning">{defText}</span></td>
         <td className="py-2 text-gray-400">{word.level ?? "—"}</td>
       </tr>
       {expanded && (
         <tr>
-          <td colSpan={4} className="bg-gray-700 px-4 py-3">
+          <td colSpan={4} className="library-expanded px-4 py-3">
             {settings.showKoreanHanja && word.hanjaReadings && (
               <div className="mb-3">
                 <div className="flex items-center gap-2 mb-3">
@@ -2292,9 +2299,6 @@ function WordRow({
             </div>
             {groupBNames && (
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <span className="min-w-0 max-w-full [overflow-wrap:anywhere] rounded border border-amber-600/60 bg-amber-900/30 px-1.5 py-0.5 text-xs font-medium text-amber-300">
-                  ✓ {t("importInGroupB")}: {groupBNames.join(", ")}
-                </span>
                 <button
                   disabled={removingFromB}
                   onClick={(e) => { e.stopPropagation(); onRemoveFromGroupB(); }}
