@@ -147,6 +147,13 @@ source, plus `git diff --check`; application tests need not be rerun. For full-s
 runtime changes, use the local emulator/Docker smoke test when that tooling is
 available, and report any verification that could not be performed.
 
+## Plan file cleanup
+
+- When the user asks you to implement a repository plan file, delete that file
+  as part of the change once its requested implementation and verification are
+  complete. Include the deletion in the same delivery. Keep the plan if work is
+  partial or blocked, or if the user explicitly asks to retain it.
+
 ## Delivery and deployment
 
 - Unless the user explicitly opts out, finish every completed task by committing the
