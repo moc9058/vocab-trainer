@@ -69,7 +69,10 @@ The LEET subject offers original, unofficial reading comprehension and logical
 reasoning in English or Korean. Generate one reading set or reasoning problem,
 leave while it is checked, then resume from Recent practice. Answers can be edited
 until the whole unit is submitted. The optional answer key opens after submission.
-Student-copy-only sessions show neither grades nor a key.
+Student-copy-only sessions show neither grades nor a key. **All questions** opens
+the saved question library, and **Latest question** opens the newest approved
+unit. Generation progress, history, and saved practice show a USD estimate based
+on reported model token usage, including verification and retries.
 
 English defaults to LSAT and Korean defaults to LEET. Advanced settings can
 combine either language with either exam format and select a profile, reading set,

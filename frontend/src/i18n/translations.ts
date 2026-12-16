@@ -1,5 +1,11 @@
 const translations = {
   en: {
+    leetAllQuestions: "All questions",
+    leetLatestQuestion: "Latest question",
+    leetNoSavedQuestions: "No saved questions yet.",
+    leetCostEstimate: "Estimated generation cost · {amount}",
+    leetCostPartial: "Partial cost estimate · {amount}",
+    leetCostUnavailable: "Cost estimate unavailable",
     leetCard: "LSAT and LEET practice",
     leetUnofficial: "Original, unofficial practice",
     leetSetup: "Practice setup",
@@ -974,6 +980,12 @@ const translations = {
     grade: "How did you do?",
   },
   ja: {
+    leetAllQuestions: "すべての問題",
+    leetLatestQuestion: "最新の問題",
+    leetNoSavedQuestions: "保存済みの問題はまだありません。",
+    leetCostEstimate: "生成費用の見積もり · {amount}",
+    leetCostPartial: "一部の生成費用の見積もり · {amount}",
+    leetCostUnavailable: "生成費用の見積もりなし",
     leetCard: "LSAT・LEET 練習",
     leetUnofficial: "オリジナルの非公式練習問題",
     leetSetup: "練習設定",
@@ -1945,6 +1957,12 @@ const translations = {
     grade: "できましたか？",
   },
   ko: {
+    leetAllQuestions: "전체 문항",
+    leetLatestQuestion: "최신 문항",
+    leetNoSavedQuestions: "아직 저장된 문항이 없습니다.",
+    leetCostEstimate: "예상 생성 비용 · {amount}",
+    leetCostPartial: "일부 비용 추정치 · {amount}",
+    leetCostUnavailable: "비용 추정치 없음",
     leetCard: "LSAT·LEET 연습",
     leetUnofficial: "새로 만든 비공식 연습 문제",
     leetSetup: "연습 설정",

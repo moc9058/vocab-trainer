@@ -10,8 +10,8 @@ async function mockPractice(page: Page, initial: Assignment, saveFailure = false
   const size = paired ? 8 : cat === "RC" ? 3 : 1;
   const choices = (format === "LSAT" ? [..."ABCDE"] : [..."①②③④⑤"]).map((label, i) => ({ label, index: i + 1, text: lang === "ko" ? `선택지 ${i + 1}` : `Choice ${i + 1}` }));
   const job: Job = { id: "job", sessionId: null, status: "queued", reason: null, completed: 0,
-    count: size, createdAt: Date.now(), category: cat, language: lang, format };
-  const state: Session = { id: "session", answers: {}, revision: 0, submitted: false, counts: null,
+    count: size, cost: { usd: 0.184762, complete: true }, createdAt: Date.now(), category: cat, language: lang, format };
+  const state: Session = { id: "session", cost: job.cost, answers: {}, revision: 0, submitted: false, counts: null,
     reviewAvailable: false, copy: { language: lang, category: cat, adapted, format, directions: lang === "ko" ? "가장 적절한 답을 고르시오." : "Choose the best answer.",
       passages: [{ label: paired ? "A" : "", blocks: [
         { kind: "text", id: "a1", label: "", text: lang === "ko" ? "박물관 안내문에 담긴 정보는 방문객이 전시물에 주목하는 방식을 바꾼다. ".repeat(58) : "The archive policy applies to registered visitors." },
@@ -55,7 +55,12 @@ async function mockPractice(page: Page, initial: Assignment, saveFailure = false
       case "/jobs/job":
         return route.fulfill({ json: ready ? { ...job, status: "ready", sessionId: state.id, completed: size } : job });
       case "/sessions":
-        return route.fulfill({ json: { results: generated ? [job] : [], cursor: null } });
+        return route.fulfill({ json: { results: generated ? [job] : [], cursor: null,
+          latest: ready ? { sessionId: state.id, itemId: state.copy.items[0].id } : null } });
+      case "/library":
+        return route.fulfill({ json: { results: [{ id: state.id, createdAt: job.createdAt,
+          language: lang, category: cat, format, cost: job.cost,
+          questions: state.copy.items.map(({ id, number, stem }) => ({ id, number, stem })) }], cursor: null } });
       case "/sessions/session":
         return route.fulfill({ json: state });
       case "/sessions/session/submit":
@@ -114,6 +119,7 @@ for (const fixture of [
     }
     await page.getByRole("button", { name: "Generate", exact: true }).click();
     await expect(page.getByText("Queued", { exact: true })).toBeVisible();
+    await expect(page.getByText(/Estimated generation cost.*0\.184762/)).toBeVisible();
     await page.getByRole("link", { name: /Back/ }).click();
     await page.getByRole("link", { name: /Queued/ }).click();
     release();
@@ -150,3 +156,21 @@ for (const fixture of [
     expect(requests.some(r => r.language === fixture.language && r.category === fixture.category)).toBeTruthy();
   });
 }
+
+test("saved questions can be opened directly from the library or latest shortcut", async ({ page }) => {
+  const { release } = await mockPractice(page, { language: "en", category: "RC" });
+  release();
+  await page.setViewportSize({ width: 390, height: 830 });
+  await page.goto("/leet");
+  await page.getByRole("link", { name: "Latest question" }).click();
+  await expect(page).toHaveURL(/sessions\/session\/questions\/q1$/);
+  await expect(page.getByRole("heading", { name: "Question 1", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: /Back/ }).click();
+  await expect(page.getByRole("heading", { name: "All questions" })).toBeVisible();
+  await expect(page.getByText(/Estimated generation cost.*0\.184762/)).toBeVisible();
+  await page.getByRole("link", { name: "2. Which choice is supported?" }).click();
+  await expect(page).toHaveURL(/sessions\/session\/questions\/q2$/);
+  await expect(page.getByRole("heading", { name: "Question 2", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Question 2", exact: true })).toBeVisible();
+});

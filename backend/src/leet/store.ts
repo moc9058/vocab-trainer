@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { FieldPath, type Transaction } from "@google-cloud/firestore";
-import { db, getLLMModelConfig } from "../firestore.js";
+import { db, getLLMModelConfig, getTokenCostConfig } from "../firestore.js";
 import { callLLM, recordUsage } from "../llm.js";
 import { LLM_WORKER_LEET_MS } from "../llm-budget.js";
 import { acceptsLeetModel, pinVersion, pins, rolePrompt, roles } from "./assets.js";
@@ -8,6 +8,7 @@ import { canonical, hash, resolve, type Assignment, type AssignmentRequest, type
 import { advance, initialWorkflow, RoleContractError, type Model, type Step, type Workflow } from "./controller.js";
 import { responseSchema, type Key, type Role } from "./contracts.js";
 import { configured, dispatch, emulator, priceLimits, workerConfigured, type Task } from "./dispatch.js";
+import { addCost, costView, emptyCost, priceModels, receiptCost, type CostTotals, type Rates } from "./cost.js";
 import { render, type PrintedUnit } from "./render.js";
 
 const jobs = db.collection("leet_jobs");
@@ -32,6 +33,7 @@ interface Job {
   sequence: number; retries: number; nextWakeAt: number; lease: string | null;
   pin: string; models: Record<Role, string>; prices: NonNullable<ReturnType<typeof priceLimits>>;
   calls: number; reservedMicros: number;
+  cost?: CostTotals; rates?: Rates;
 }
 interface Session {
   id: string; createdAt: number; copy: PrintedUnit; keyHash: string; output: Assignment["output"];
@@ -50,7 +52,8 @@ const stageState = (id: string) => db.collection("leet_workflows").doc(id);
 function statusView(job: Job) {
   return { id: job.id, status: job.status, reason: job.reason, sessionId: job.sessionId,
     completed: job.completed, count: job.assignment.items.length, createdAt: job.createdAt,
-    language: job.assignment.language, category: job.assignment.category, format: job.assignment.format };
+    language: job.assignment.language, category: job.assignment.category, format: job.assignment.format,
+    cost: costView(job.cost ?? emptyCost(), job.calls) };
 }
 function receiptPath(scope: string, operationId: string) {
   return receipts.doc(hash(scope + ":" + operationId));
@@ -64,6 +67,39 @@ function getJob(snap: FirebaseFirestore.DocumentSnapshot) {
   if (!snap.exists) throw new LeetError(404, "missingJob");
   return snap.data() as Job;
 }
+// Recover estimates for pre-ledger jobs while their usage receipts still exist.
+async function recoverCosts(records: Job[]): Promise<Job[]> {
+  const legacy = records.filter(job => !job.cost);
+  if (!legacy.length) return records;
+  const config = await getTokenCostConfig();
+  const recovered = await db.runTransaction(async tx => {
+    const snapshots = await tx.getAll(...legacy.map(job => jobs.doc(job.id)));
+    const current = snapshots.map(getJob).filter(job => !job.cost);
+    if (!current.length) return snapshots.map(getJob);
+    const receipts = await tx.get(usage.where("jobId", "in", current.map(job => job.id)));
+    const byJob = new Map(current.map(job => [job.id, {
+      total: emptyCost(), rates: priceModels(Object.values(job.models), config),
+    }]));
+    for (const receipt of receipts.docs) {
+      const entry = byJob.get(receipt.get("jobId"));
+      if (entry) entry.total = addCost(entry.total, receiptCost(
+        receipt.data() as Parameters<typeof receiptCost>[0], entry.rates));
+    }
+    return snapshots.map(snapshot => {
+      const job = getJob(snapshot);
+      const entry = byJob.get(job.id);
+      if (!entry) return job;
+      const cost = entry.total;
+      if (terminal(job) && (cost.pricedCalls === job.calls || Date.now() >= job.deadline + leaseMs)) {
+        tx.update(snapshot.ref, { cost, rates: entry.rates });
+      }
+      return { ...job, cost };
+    });
+  });
+  const byId = new Map(recovered.map(job => [job.id, job]));
+  return records.map(job => byId.get(job.id) ?? job);
+}
+
 const normalizeAssignment = (assignment: AssignmentRequest) => Object.fromEntries(
   Object.entries(assignment).sort(([a], [b]) => a.localeCompare(b)),
 ) as AssignmentRequest;
@@ -90,7 +126,7 @@ export async function createJob(input: AssignmentRequest, version: string, opera
   const receipt = receiptPath("create", operationId);
   const digest = hash(JSON.stringify([normalizeAssignment(input), version]));
   const found = replay<{ id: string }>(await receipt.get(), digest);
-  if (found) return statusView(getJob(await jobs.doc(found.id).get()));
+  if (found) return readJob(found.id);
   const { a, view, recent } = await preview(input);
   if (view.version !== version) throw new LeetError(409, "previewChanged");
   const settings = scripted ? null : await getLLMModelConfig();
@@ -98,12 +134,14 @@ export async function createJob(input: AssignmentRequest, version: string, opera
   if (!scripted && roles.some(role => !acceptsLeetModel(models[role]))) {
     throw new LeetError(503, "generationDisabled");
   }
+  const rates = priceModels(Object.values(models).filter((model): model is string => !!model),
+    scripted ? null : await getTokenCostConfig());
   const id = randomUUID();
   const now = Date.now();
   const job: Job = { id, assignment: a, recent, createdAt: now, deadline: now + jobMs, status: "queued",
     reason: null, sessionId: null, completed: 0, sequence: 0, retries: 0, nextWakeAt: now, lease: null,
     pin: pinVersion, models: models as Record<Role, string>, prices: scripted ? { input: 1, output: 1, job: 25 } : priceLimits()!,
-    calls: 0, reservedMicros: 0 };
+    calls: 0, reservedMicros: 0, cost: emptyCost(), rates };
   const saved = await db.runTransaction(async tx => {
     const existing = replay<{ id: string }>(await tx.get(receipt), digest);
     if (existing) return getJob(await tx.get(jobs.doc(existing.id)));
@@ -117,10 +155,10 @@ export async function createJob(input: AssignmentRequest, version: string, opera
     return job;
   });
   await dispatch(saved);
-  return statusView(saved);
+  return statusView((await recoverCosts([saved]))[0]);
 }
 export async function readJob(id: string) {
-  return statusView(getJob(await jobs.doc(id).get()));
+  return statusView((await recoverCosts([getJob(await jobs.doc(id).get())]))[0]);
 }
 
 async function finish(tx: Transaction, job: Job, fields: Partial<Job>, release?: { copy: PrintedUnit; keys: Key[] }) {
@@ -148,6 +186,21 @@ export async function cancelJob(id: string) {
 function leased(job: Job, token: string) {
   return !terminal(job) && job.lease === token && Date.now() < job.nextWakeAt;
 }
+async function settleUsage(jobId: string, ref: FirebaseFirestore.DocumentReference,
+  report: { state: "scripted" } | { state: "reported"; inputTokens: number; cachedTokens: number; outputTokens: number }) {
+  await db.runTransaction(async tx => {
+    const [receipt, snapshot] = await tx.getAll(ref, jobs.doc(jobId));
+    if (receipt.get("state") !== "unknown") return;
+    const job = getJob(snapshot);
+    const model = receipt.get("model") as string;
+    const costNanoUsd = receiptCost({ ...report, model }, job.rates ?? {});
+    // For older in-flight jobs, keep the reported tokens so historical pricing
+    // can be applied once the generation reaches a terminal state.
+    tx.update(ref, job.rates ? { ...report, costNanoUsd } : report);
+    if (job.cost) tx.update(snapshot.ref, { cost: addCost(job.cost, costNanoUsd) });
+  });
+}
+
 function paidModel(job: Job, token: string, adapter?: Model): Model {
   return async (role, payload) => {
     const system = rolePrompt(role);
@@ -171,14 +224,15 @@ function paidModel(job: Job, token: string, adapter?: Model): Model {
     });
     if (adapter) {
       const value = await adapter(role, payload);
-      await ref.update({ state: "scripted" });
+      await settleUsage(job.id, ref, { state: "scripted" });
       return value;
     }
     const raw = await callLLM({
       route: `leet/${role}`, system, user, schema, maxInputBytes: 170_000, maxOutputTokens: maxOutput,
       worker: { model: job.models[role], timeoutMs: LLM_WORKER_LEET_MS, onUsage: async (report, model) => {
         if (!report) return;
-        await ref.update({ state: "reported", inputTokens: report.prompt_tokens, outputTokens: report.completion_tokens });
+        await settleUsage(job.id, ref, { state: "reported", inputTokens: report.prompt_tokens,
+          cachedTokens: report.prompt_tokens_details?.cached_tokens ?? 0, outputTokens: report.completion_tokens });
         await recordUsage(report, model, "callLLM", `leet/${role}`);
       } },
     });
@@ -290,8 +344,35 @@ export async function history(limit: number, cursor?: string) {
     query = query.startAfter(prior.createdAt, prior.id);
   }
   const snap = await query.limit(limit + 1).get();
-  const results = snap.docs.slice(0, limit).map(doc => statusView(getJob(doc)));
-  return { results, cursor: snap.size > limit ? results.at(-1)!.id : null };
+  const [records, newest] = await Promise.all([
+    recoverCosts(snap.docs.slice(0, limit).map(getJob)),
+    cursor ? Promise.resolve(null) : sessions.orderBy("createdAt", "desc").orderBy(FieldPath.documentId(), "desc").limit(1).get(),
+  ]);
+  const results = records.map(statusView);
+  const newestSession = newest?.docs[0]?.data() as Session | undefined;
+  const latest = newestSession ? { sessionId: newestSession.id, itemId: newestSession.copy.items[0].id } : null;
+  return { results, cursor: snap.size > limit ? results.at(-1)!.id : null, latest };
+}
+
+export async function library(limit: number, cursor?: string) {
+  let query = sessions.orderBy("createdAt", "desc").orderBy(FieldPath.documentId(), "desc");
+  if (cursor) {
+    const prior = sessionFrom(await sessions.doc(cursor).get());
+    query = query.startAfter(prior.createdAt, prior.id);
+  }
+  const snap = await query.limit(limit + 1).get();
+  const approved = snap.docs.slice(0, limit).map(sessionFrom);
+  const jobSnapshots = approved.length ? await db.getAll(...approved.map(session => jobs.doc(session.id))) : [];
+  const records = await recoverCosts(jobSnapshots.filter(snapshot => snapshot.exists).map(getJob));
+  const costs = new Map(records.map(record => [record.id, statusView(record).cost]));
+  return {
+    results: approved.map(({ id, createdAt, copy }) => ({
+      id, createdAt, category: copy.category, format: copy.format, language: copy.language,
+      cost: costs.get(id) ?? { usd: null, complete: false },
+      questions: copy.items.map(({ id, number, stem }) => ({ id, number, stem })),
+    })),
+    cursor: snap.size > limit ? approved.at(-1)!.id : null,
+  };
 }
 
 function sessionFrom(snap: FirebaseFirestore.DocumentSnapshot): Session {
@@ -303,9 +384,11 @@ function attemptView(session: Session, attempt: Attempt) {
   return { revision, answers, submitted, counts, reviewAvailable: submitted && session.output === "student_and_key" };
 }
 export async function readSession(id: string) {
-  const [sessionSnap, attemptSnap] = await db.getAll(sessions.doc(id), attempts.doc(id));
+  const [sessionSnap, attemptSnap, jobSnap] = await db.getAll(sessions.doc(id), attempts.doc(id), jobs.doc(id));
   const session = sessionFrom(sessionSnap);
-  return { id, copy: session.copy, ...attemptView(session, attemptSnap.data() as Attempt) };
+  const [job] = await recoverCosts(jobSnap.exists ? [getJob(jobSnap)] : []);
+  return { id, copy: session.copy, cost: job ? statusView(job).cost : { usd: null, complete: false },
+    ...attemptView(session, attemptSnap.data() as Attempt) };
 }
 type Edit = { itemId: string; index: number | null };
 export async function mutate(id: string, revision: number, operationId: string, edit?: Edit) {

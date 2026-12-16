@@ -42,3 +42,11 @@
   .leet-split [data-active=false] { display: block; }
   .leet-reading { position: sticky; top: 1rem; }
 }
+.leet-library-questions a {
+  display: block;
+  min-height: 44px;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--study-divider);
+  overflow-wrap: anywhere;
+}
+.leet-library-questions a:hover { text-decoration: underline; }

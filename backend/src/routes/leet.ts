@@ -3,7 +3,7 @@ import { z } from "zod";
 import { assignmentRequest, options, Unresolvable } from "../leet/catalog.js";
 import { choice, id, operation } from "../leet/contracts.js";
 import { configured, emulator, verifyWorker, visible } from "../leet/dispatch.js";
-import { cancelJob, createJob, history, LeetError, mutate, preview, readJob, readSession, reconcile, review, runTask } from "../leet/store.js";
+import { cancelJob, createJob, history, library, LeetError, mutate, preview, readJob, readSession, reconcile, review, runTask } from "../leet/store.js";
 
 const version = z.string().regex(/^[0-9a-f]{64}$/);
 const revision = z.number().int().nonnegative();
@@ -34,9 +34,14 @@ export const leetRoutes: FastifyPluginAsync = async app => {
   }, reply));
   app.get("/jobs/:id", (req, reply) => guarded(async () => readJob(parseId(req.params)), reply));
   app.post("/jobs/:id/cancel", (req, reply) => guarded(async () => cancelJob(parseId(req.params)), reply));
+  const page = z.strictObject({ limit: z.coerce.number().int().min(1).max(30).default(10), cursor: id.optional() });
   app.get("/sessions", (req, reply) => guarded(async () => {
-    const query = z.strictObject({ limit: z.coerce.number().int().min(1).max(30).default(10), cursor: id.optional() }).parse(req.query);
-    return history(query.limit, query.cursor);
+    const { limit, cursor } = page.parse(req.query);
+    return history(limit, cursor);
+  }, reply));
+  app.get("/library", (req, reply) => guarded(async () => {
+    const { limit, cursor } = page.parse(req.query);
+    return library(limit, cursor);
   }, reply));
   app.get("/sessions/:id", (req, reply) => guarded(async () => readSession(parseId(req.params)), reply));
   app.put("/sessions/:id/answers/:itemId", { bodyLimit: 1024 }, (req, reply) => guarded(async () => {

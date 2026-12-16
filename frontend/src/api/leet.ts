@@ -36,6 +36,17 @@ export interface Preview {
   paired: boolean;
 }
 export type JobStatus = "queued" | "writing" | "checking" | "ready" | "withheld" | "failed" | "cancelled";
+export interface GenerationCost { usd: number | null; complete: boolean }
+export interface QuestionLink { sessionId: string; itemId: string }
+export interface SavedUnit {
+  id: string;
+  createdAt: number;
+  language: PracticeLanguage;
+  format: Format;
+  category: Category;
+  cost: GenerationCost;
+  questions: { id: string; number: number; stem: string }[];
+}
 export interface Job {
   id: string;
   status: JobStatus;
@@ -43,6 +54,7 @@ export interface Job {
   sessionId: string | null;
   completed: number;
   count: number;
+  cost: GenerationCost;
   createdAt: number;
   language: PracticeLanguage;
   format: Format;
@@ -64,6 +76,7 @@ export interface Attempt {
 }
 export interface Session extends Attempt {
   id: string;
+  cost: GenerationCost;
   copy: { language: PracticeLanguage; category: Category; format: Format; adapted: boolean;
     directions: string; passages: { label: string; blocks: Block[] }[]; items: Item[] };
 }
@@ -86,7 +99,10 @@ export const generateLeet = (assignment: Assignment, version: string, operationI
 export const getLeetJob = (id: string, signal?: AbortSignal) => fetchJson<Job>(jobPath(id), signal);
 export const cancelLeetJob = (id: string) => postJson<Job>(`${jobPath(id)}/cancel`, {});
 export const getLeetHistory = (cursor?: string) =>
-  fetchJson<{ results: Job[]; cursor: string | null }>(`${root}/sessions${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);
+  fetchJson<{ results: Job[]; cursor: string | null; latest: QuestionLink | null }>(`${root}/sessions${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);
+export const getLeetLibrary = (cursor?: string, signal?: AbortSignal) =>
+  fetchJson<{ results: SavedUnit[]; cursor: string | null }>(`${root}/library${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`, signal);
+export const questionPath = (session: string, item: string) => `/leet/sessions/${encodeURIComponent(session)}/questions/${encodeURIComponent(item)}`;
 export const getLeetSession = (id: string, signal?: AbortSignal) => fetchJson<Session>(sessionPath(id), signal);
 export const getLeetReview = (id: string, signal?: AbortSignal) => fetchJson<Review>(`${sessionPath(id)}/review`, signal);
 export function writeLeet(id: string, write: LeetWrite) {

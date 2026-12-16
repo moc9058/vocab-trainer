@@ -2,11 +2,12 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { ApiError, isRetryableError } from "../api/client";
 import {
-  cancelLeetJob, generateLeet, getLeetHistory, getLeetJob, getLeetOptions, resolveLeet,
-  type Assignment, type Category, type Format, type Job, type Options, type PracticeLanguage, type Preview,
+  cancelLeetJob, generateLeet, getLeetHistory, getLeetJob, getLeetLibrary, getLeetOptions, questionPath, resolveLeet,
+  type Assignment, type Category, type Format, type Job, type Options, type PracticeLanguage, type Preview, type QuestionLink, type SavedUnit,
 } from "../api/leet";
 import { useI18n } from "../i18n/context";
 import type { TranslationKey } from "../i18n/translations";
+import GenerationCost from "./GenerationCost";
 import Practice from "./Practice";
 import "./leet.css";
 
@@ -48,6 +49,7 @@ function Setup() {
   const [optionsError, setOptionsError] = useState<TranslationKey | null>(null);
   const [historyError, setHistoryError] = useState<TranslationKey | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [latest, setLatest] = useState<QuestionLink | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -67,6 +69,7 @@ function Setup() {
     getLeetHistory().then(page => {
       if (!active) return;
       setJobs(page.results);
+      setLatest(page.latest ?? null);
       setCursor(page.cursor);
       setHistoryError(null);
     }, err => { if (active) setHistoryError(errorMessage(err)); })
@@ -135,6 +138,10 @@ function Setup() {
     <Link to="/" className="app-button app-button-secondary">← {t("back")}</Link>
     <h1 className="app-heading mt-4">LEET</h1>
     <p className="app-meta mt-2">{t("leetUnofficial")}</p>
+    <div className="action-row mt-4">
+      <Link to="/leet/library" className="app-button app-button-secondary">{t("leetAllQuestions")}</Link>
+      {latest && <Link to={questionPath(latest.sessionId, latest.itemId)} className="app-button app-button-secondary">{t("leetLatestQuestion")}</Link>}
+    </div>
     <section className="leet-card mt-6" aria-label={t("leetSetup")}>
       {optionsError && <p role="alert">{t(optionsError)} <button className="app-button app-button-secondary" onClick={retry}>{t("leetRetry")}</button></p>}
       {options && !options.available && <p className="app-meta">{t("leetDisabled")}</p>}
@@ -213,7 +220,8 @@ function Setup() {
         {jobs.map(job => <li key={job.id}><Link className="leet-card block"
           to={job.sessionId ? `/leet/sessions/${job.sessionId}` : `/leet/jobs/${job.id}`}>
           {job.format} · {languageName(job.language)} · {t(sectionKey(job.category))}
-          <span className="app-meta block">{t(statuses[job.status])} · {new Date(job.createdAt).toLocaleDateString(interfaceLanguage)}</span>
+          <span className="app-meta block">{t(statuses[job.status])} · {new Date(job.createdAt).toLocaleString(interfaceLanguage, { dateStyle: "medium", timeStyle: "short" })}</span>
+          <span className="app-meta block"><GenerationCost estimate={job.cost} /></span>
         </Link></li>)}
       </ul>
       {cursor && <button disabled={loadingMore} className="app-button app-button-secondary mt-3" onClick={() => void more()}>{t("leetMore")}</button>}
@@ -260,6 +268,7 @@ function JobProgress({ id }: { id: string }) {
     <h1 className="app-heading mt-4">{t("leetGeneration")}</h1>
     <section className="leet-card mt-5">
       <p role="status">{t(job ? statuses[job.status] : "leetLoading")}</p>
+      {job && <p className="app-meta mt-1"><GenerationCost estimate={job.cost} /></p>}
       {job?.status === "checking" && <p className="app-meta">{t("leetVerified").replace("{done}", String(job.completed)).replace("{count}", String(job.count))}</p>}
       {job?.reason && <p className="app-meta">{t(reasons[job.reason] ?? "leetWorkerUnavailable")}</p>}
       {job?.status === "withheld" && <p className="app-meta">{t("leetShortfall").replace("{count}", String(job.count))}</p>}
@@ -276,14 +285,71 @@ function JobRoute() {
   const { id } = useParams();
   return id ? <JobProgress key={id} id={id} /> : null;
 }
+function QuestionLibrary() {
+  const { t, language } = useI18n();
+  const [units, setUnits] = useState<SavedUnit[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<TranslationKey | null>(null);
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    getLeetLibrary(undefined, controller.signal).then(page => {
+      setUnits(page.results);
+      setCursor(page.cursor);
+      setError(null);
+    }, err => {
+      if (!controller.signal.aborted) setError(errorMessage(err));
+    }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [refresh]);
+
+  async function loadMore() {
+    if (!cursor || loading) return;
+    setLoading(true);
+    try {
+      const page = await getLeetLibrary(cursor);
+      setUnits(list => [...list, ...page.results]);
+      setCursor(page.cursor);
+      setError(null);
+    } catch (err) { setError(errorMessage(err)); }
+    finally { setLoading(false); }
+  }
+
+  return <main className="app-page py-6">
+    <Link to="/leet" className="app-button app-button-secondary">← {t("back")}</Link>
+    <h1 className="app-heading mt-4">{t("leetAllQuestions")}</h1>
+    {loading && <p role="status" className="app-meta mt-3">{t("leetLoading")}</p>}
+    {error && <p role="alert" className="mt-3">{t(error)} <button className="app-button app-button-secondary"
+      onClick={() => cursor ? void loadMore() : setRefresh(n => n + 1)}>{t("leetRetry")}</button></p>}
+    {!loading && !error && !units.length && <p className="app-meta mt-3">{t("leetNoSavedQuestions")}</p>}
+    <ul className="leet-history">
+      {units.map(unit => <li key={unit.id} className="leet-card">
+        <h2 className="app-section-title">{unit.format} · {languageName(unit.language)} · {t(sectionKey(unit.category))}</h2>
+        <p className="app-meta">{new Date(unit.createdAt).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" })}
+          {" · "}<GenerationCost estimate={unit.cost} /></p>
+        <ol className="leet-library-questions mt-3">
+          {unit.questions.map(item => <li key={item.id}>
+            <Link lang={unit.language} to={questionPath(unit.id, item.id)}><b>{item.number}.</b> {item.stem}</Link>
+          </li>)}
+        </ol>
+      </li>)}
+    </ul>
+    {cursor && <button className="app-button app-button-secondary mt-3" disabled={loading} onClick={() => void loadMore()}>{t("leetMore")}</button>}
+  </main>;
+}
+
 function SessionRoute() {
-  const { id } = useParams();
-  return id ? <Practice key={id} id={id} /> : null;
+  const { id, itemId } = useParams();
+  return id ? <Practice key={`${id}/${itemId ?? ""}`} id={id} initialItemId={itemId} /> : null;
 }
 export default function LeetRoutes() {
   return <Routes>
     <Route index element={<Setup />} />
+    <Route path="library" element={<QuestionLibrary />} />
     <Route path="jobs/:id" element={<JobRoute />} />
     <Route path="sessions/:id" element={<SessionRoute />} />
+    <Route path="sessions/:id/questions/:itemId" element={<SessionRoute />} />
   </Routes>;
 }

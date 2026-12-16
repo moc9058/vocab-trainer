@@ -938,7 +938,8 @@ are outside the initial rollout.
 | `GET /options` and `POST /resolve` | Options and a cost-free preview with a version, format, adaptation, profile change and unit size |
 | `POST /jobs` | Idempotent acceptance with `assignment`, preview `version` and UUID `operationId` |
 | `GET /jobs/:id` and `POST /jobs/:id/cancel` | Poll or cancel the durable job |
-| `GET /sessions?limit=&cursor=` and `GET /sessions/:id` | List recent jobs and resume an approved attempt |
+| `GET /sessions?limit=&cursor=` and `GET /sessions/:id` | List generation history and its latest approved question, or resume an approved attempt |
+| `GET /library?limit=&cursor=` | List each approved unit with links to its individual questions |
 | `PUT /sessions/:id/answers/:itemId` | Save choice `index` 1–5 or null with `revision` and a UUID `operationId` |
 | `POST /sessions/:id/submit` and `GET /sessions/:id/review` | Lock one whole attempt and conditionally disclose the answer key |
 
@@ -959,6 +960,29 @@ the four internal audit collections. Published history, current job summaries,
 attempts, keys, and receipts have no TTL. Access to internal audit records
 follows the backend Firestore IAM boundary. The application does not expose a
 private-record route.
+
+### Generation cost and question library
+
+Each generation saves its estimated USD cost from reported model usage. It
+counts uncached input, cached input and output at the model's per-token rates,
+including the generator, checks, and any retries. Reasoning tokens are already
+included in output totals. Rates are captured at acceptance from the configured
+LLM Metrics rates when available. GPT-6.3 Astra and GPT-6.2 Sol fall back to the
+[standard OpenAI API rates](https://developers.openai.com/api/docs/pricing).
+The estimate covers the entire generation unit. An RC set shares source and
+verification work across its questions.
+
+Usage acknowledgments update receipts and the durable job total in one
+transaction. Unknown usage or missing rates produce a partial or unavailable
+estimate. The spending reservation remains a separate ceiling. Older jobs are
+priced from any surviving receipts, using the full input rate when those receipts
+lack cache information. The application retains the estimate once recorded even
+after the detailed audit records expire.
+
+The question library pages through immutable copies from `leet_sessions`. It
+lists each approved question by stable item ID and opens it inside the original
+attempt, with the shared reading and saved answers. The latest shortcut opens
+the first question of the newest approved unit.
 
 ### Emulator
 

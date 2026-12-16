@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { randomUUID } from "node:crypto";
 import Fastify from "fastify";
+import { FieldValue } from "@google-cloud/firestore";
 import { scriptedModel } from "../../fixtures/leet-model.js";
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error("Requires Firestore emulator");
@@ -115,4 +116,34 @@ test("lease expiry fences a late worker, cancellation makes release impossible, 
   await db.doc(`leet_jobs/${capped.job.id}`).update({ calls: 200 });
   await store.reconcile(scriptedModel);
   assert.equal((await store.readJob(capped.job.id)).reason, "budgetExhausted");
+});
+
+test("library pages individual saved questions and historical reported costs survive receipt cleanup", async () => {
+  const { job } = await make();
+  await finish(job.id);
+  const read = await app.inject(url(`sessions/${job.id}`));
+  assert.deepEqual(read.json().cost, { usd: 0, complete: true });
+  const firstItem = read.json().copy.items[0];
+  const receipts = await db.collection("leet_usage").where("jobId", "==", job.id).get();
+  assert.ok(receipts.size > 0);
+  const prior = db.doc(`leet_jobs/${job.id}`);
+  await db.runTransaction(async tx => {
+    tx.update(prior, { cost: FieldValue.delete(), rates: FieldValue.delete(), models: { solver: "gpt-6.3-astra" } });
+    tx.update(receipts.docs[0].ref, { state: "reported", model: "gpt-6.3-astra", inputTokens: 1_000, outputTokens: 500, costNanoUsd: FieldValue.delete() });
+  });
+  const archive = await app.inject(url("library?limit=1"));
+  assert.equal(archive.statusCode, 200, archive.body);
+  const page = archive.json();
+  assert.equal(page.results[0].id, job.id);
+  assert.deepEqual(page.results[0].questions, [{ id: firstItem.id, number: firstItem.number, stem: firstItem.stem }]);
+  assert.deepEqual(page.results[0].cost, { usd: 0.028, complete: true });
+  privateFields(archive.body);
+  const next = await app.inject(url(`library?limit=1&cursor=${page.cursor}`));
+  assert.equal(next.statusCode, 200);
+  assert.notEqual(next.json().results[0].id, job.id);
+  const latest = (await app.inject(url("sessions?limit=1"))).json().latest;
+  assert.deepEqual(latest, { sessionId: job.id, itemId: firstItem.id });
+  await Promise.all(receipts.docs.map(receipt => receipt.ref.delete()));
+  const original = await app.inject(url(`jobs/${job.id}`));
+  assert.deepEqual(original.json().cost, { usd: 0.028, complete: true });
 });

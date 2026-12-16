@@ -6,6 +6,7 @@ import { useAuth } from "../auth/context";
 import { useAnswerOutbox } from "../hooks/useAnswerOutbox";
 import { acknowledgeLeetFailure, enqueueLeetWrite, pendingLeetWrites } from "../utils/answerOutbox";
 import { getLeetReview, getLeetSession, type Block, type LeetWrite, type Review, type Session } from "../api/leet";
+import GenerationCost from "./GenerationCost";
 import { errorMessage, sectionKey } from "./LeetRoutes";
 
 const linkId = (ref: string) => `leet-evidence-${ref}`;
@@ -33,14 +34,14 @@ function Display({ block }: { block: Block }) {
   </figure>;
 }
 
-export default function Practice({ id }: { id: string }) {
+export default function Practice({ id, initialItemId }: { id: string; initialItemId?: string }) {
   const { t } = useI18n();
   const { resumeEpoch } = useAuth();
   const outbox = useAnswerOutbox();
   const writes = pendingLeetWrites(id);
   const [session, setSession] = useState<Session | null>(null);
-  const [itemIndex, setItemIndex] = useState(0);
-  const [pane, setPane] = useState<"reading" | "question">("reading");
+  const [selectedItem, setSelectedItem] = useState(initialItemId);
+  const [pane, setPane] = useState<"reading" | "question">(initialItemId ? "question" : "reading");
   const [error, setError] = useState<TranslationKey | null>(null);
   const [reviewError, setReviewError] = useState<TranslationKey | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -74,10 +75,10 @@ export default function Practice({ id }: { id: string }) {
     target?.focus();
     target?.scrollIntoView({ block: "nearest" });
     setJump(null);
-  }, [jump, pane, itemIndex]);
+  }, [jump, pane, selectedItem]);
 
   if (!session) return <main className="app-page py-6">
-    <Link to="/leet" className="app-button app-button-secondary">← {t("back")}</Link>
+    <Link to={initialItemId ? "/leet/library" : "/leet"} className="app-button app-button-secondary">← {t("back")}</Link>
     {error ? <p role="alert" className="mt-4">{t(error)} <button className="app-button app-button-secondary" onClick={() => setRefresh(n => n + 1)}>{t("leetRetry")}</button></p> :
       <p role="status" className="mt-4">{t(deferredLoad ? "leetSaving" : "leetLoading")}</p>}
   </main>;
@@ -90,6 +91,7 @@ export default function Practice({ id }: { id: string }) {
     else answers[write.itemId] = write.index;
   }
   const omitted = copy.items.filter(item => answers[item.id] === undefined).length;
+  const itemIndex = Math.max(0, copy.items.findIndex(question => question.id === selectedItem));
   const item = copy.items[itemIndex];
   const solution = review?.items.find(key => key.itemId === item.id);
   const submitting = writes.some(write => write.kind === "submit");
@@ -141,7 +143,7 @@ export default function Practice({ id }: { id: string }) {
     setPane(next);
   }
   function go(index: number) {
-    setItemIndex(index);
+    setSelectedItem(copy.items[index].id);
     selectPane("question");
     requestAnimationFrame(() => questionTitle.current?.focus());
   }
@@ -152,9 +154,10 @@ export default function Practice({ id }: { id: string }) {
   }
 
   return <main className="app-page leet-practice py-5">
-    <Link to="/leet" className="app-button app-button-secondary">← {t("back")}</Link>
+    <Link to={initialItemId ? "/leet/library" : "/leet"} className="app-button app-button-secondary">← {t("back")}</Link>
     <h1 className="app-heading mt-4">{t(sectionKey(copy.category))}</h1>
     <p className="app-meta">{copy.format} · {t("leetUnofficial")}{copy.adapted && ` · ${t("leetAdapted")}`}</p>
+    <p className="app-meta"><GenerationCost estimate={session.cost} /></p>
     <p lang={copy.language} className="leet-prose mt-3">{copy.directions}</p>
     {error && <p role="alert" className="leet-card mt-3">{t(error)}
       <button className="app-button app-button-secondary ml-3" disabled={!!writes.length} onClick={() => setRefresh(n => n + 1)}>{t("leetReload")}</button>
