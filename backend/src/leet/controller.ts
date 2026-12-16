@@ -128,7 +128,9 @@ export function checkDraft(a: Assignment, plan: Result<"architect">, draft: Stud
     if (item.id !== itemId(position.q) || key.itemId !== item.id || key.closest === key.index || !fullIndices(key.verdicts)) {
       return issue("item", "invalidKey");
     }
-    if (!textBlocks([...source, ...item.display])) return issue("item", "invalidDisplay");
+    if (!textBlocks([...source, ...item.display])) {
+      return issue("item", "invalidDisplay", "Put only new item-specific evidence in display. Use unique reference IDs across the shared source and item display. Leave display empty when there is no supplement or display needed.");
+    }
     const refs = references([...source, ...item.display]);
     const allExist = (values: string[]) => values.every(ref => refs.has(ref));
     if (!key.evidence.every(anchor => refs.get(anchor.ref)?.includes(anchor.quote)) ||
