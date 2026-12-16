@@ -943,13 +943,17 @@ Medium or Hard difficulty, with Medium as the default.
 | `GET /sessions?limit=&cursor=` and `GET /sessions/:id` | List generation history and its latest approved question, or resume an approved attempt |
 | `GET /library?limit=&cursor=` | List each approved unit with links to its individual questions |
 | `PUT /sessions/:id/answers/:itemId` | Save choice `index` 1–5 or null with `revision` and a UUID `operationId` |
-| `POST /sessions/:id/submit` and `GET /sessions/:id/review` | Lock one whole attempt and conditionally disclose the answer key |
+| `GET /sessions/:id/explanations/:itemId` | Reveal one approved question's answer and explanation without changing the saved attempt |
+| `POST /sessions/:id/submit` and `GET /sessions/:id/review` | Whole-attempt submission and review for older bundled clients |
 
 Web Cookie, native Bearer, Google email allowlist, and extension scope follow
 the app's shared dataset rules. The internal worker accepts only the exact OIDC
 POST routes `/internal/leet/run` and `/internal/leet/reconcile`. A single-unit job
 freezes the source profile positions, seed, model IDs, and catalog, prompt,
-contract, rendering and policy versions. Checkpoint commits are fenced by a lease
+contract, rendering and policy versions. The practice screen reveals a single
+verified answer on demand and can open explanations for older student-copy
+sessions. It saves answer selections independently of revealing explanations.
+Checkpoint commits are fenced by a lease
 and dispatch sequence. A Scheduler tick redrives due work with a fresh task
 name. A missing version safely ends the job.
 

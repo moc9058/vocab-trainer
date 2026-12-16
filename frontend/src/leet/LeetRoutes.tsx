@@ -174,8 +174,6 @@ function Setup() {
               <option value="medium">{t("leetMedium")}</option><option value="hard">{t("leetHard")}</option>
             </select>
           </Field>
-          <label className="leet-check"><input type="checkbox" checked={assignment.output === "student_only"}
-            onChange={e => update({ output: e.target.checked ? "student_only" : undefined })} /> {t("leetStudentOnly")}</label>
         </fieldset>
       </details>
       {!current && !previewError && options && <p role="status" className="app-meta mt-4">{t("leetResolving")}</p>}

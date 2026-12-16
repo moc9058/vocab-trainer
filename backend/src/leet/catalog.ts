@@ -83,9 +83,10 @@ export const assignmentRequest = z.strictObject({
   output: z.enum(["student_only", "student_and_key"]).optional(),
 });
 export const generationRequest = assignmentRequest.pick({
-  category: true, language: true, mode: true, skill: true, topic: true, output: true,
+  category: true, language: true, mode: true, skill: true, topic: true,
 }).extend({
   format: z.literal("LEET").optional(),
+  output: z.literal("student_and_key").optional(),
   difficulty: z.enum(["easy", "medium", "hard"]).optional(),
 });
 export type GenerationRequest = z.output<typeof generationRequest>;

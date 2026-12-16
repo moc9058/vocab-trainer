@@ -11,8 +11,7 @@ async function mockPractice(page: Page, initial: Assignment, saveFailure = false
   const choices = (format === "LSAT" ? [..."ABCDE"] : [..."①②③④⑤"]).map((label, i) => ({ label, index: i + 1, text: lang === "ko" ? `선택지 ${i + 1}` : `Choice ${i + 1}` }));
   const job: Job = { id: "job", sessionId: null, status: "queued", reason: null, completed: 0,
     count: size, cost: { usd: 0.184762, complete: true }, createdAt: Date.now(), category: cat, language: lang, format };
-  const state: Session = { id: "session", cost: job.cost, answers: {}, revision: 0, submitted: false, counts: null,
-    reviewAvailable: false, copy: { language: lang, category: cat, adapted, format, directions: lang === "ko" ? "가장 적절한 답을 고르시오." : "Choose the best answer.",
+  const state: Session = { id: "session", cost: job.cost, answers: {}, revision: 0, submitted: false, copy: { language: lang, category: cat, adapted, format, directions: lang === "ko" ? "가장 적절한 답을 고르시오." : "Choose the best answer.",
       passages: [{ label: paired ? "A" : "", blocks: [
         { kind: "text", id: "a1", label: "", text: lang === "ko" ? "박물관 안내문에 담긴 정보는 방문객이 전시물에 주목하는 방식을 바꾼다. ".repeat(58) : "The archive policy applies to registered visitors." },
         { kind: "table", id: "t1", label: "Visits", columns: ["Year", "Visitors"], rows: [
@@ -25,6 +24,7 @@ async function mockPractice(page: Page, initial: Assignment, saveFailure = false
   let generated = false, ready = false, saves = 0;
   const used: { operationId: string; revision: number; index: number }[] = [];
   const requests: Assignment[] = [];
+  const explanations: string[] = [];
   await page.route("**/api/auth/me", route => route.fulfill({ json: { authEnabled: false, authenticated: true, user: null } }));
   await page.route("**/api/english/vocabulary/availability", route => route.fulfill({ json: { available: false } }));
   await page.route("**/api/languages/", route => route.fulfill({ json: [] }));
@@ -39,6 +39,7 @@ async function mockPractice(page: Page, initial: Assignment, saveFailure = false
         expect(input).not.toHaveProperty("profile");
         expect(input).not.toHaveProperty("format");
         expect(input).not.toHaveProperty("set");
+        expect(input).not.toHaveProperty("output");
         const category = input.category ?? "LR";
         const language = input.language ?? "en";
         const preview: Preview = { version: `fixture-${requests.length}`, category, language, format: "LEET",
@@ -60,18 +61,14 @@ async function mockPractice(page: Page, initial: Assignment, saveFailure = false
           questions: state.copy.items.map(({ id, number, stem }) => ({ id, number, stem })) }], cursor: null } });
       case "/sessions/session":
         return route.fulfill({ json: state });
-      case "/sessions/session/submit":
-        expect(route.request().postDataJSON().revision).toBe(state.revision);
-        state.submitted = true;
-        state.reviewAvailable = true;
-        state.revision++;
-        state.counts = { correct: 1, incorrect: 0, omitted: size - 1 };
-        return route.fulfill({ json: state });
-      case "/sessions/session/review":
-        expect(state.submitted).toBeTruthy();
-        return route.fulfill({ json: { items: [{ itemId: "q1", index: 2, reason: "Supported by the reading.",
-          evidence: [{ ref: "a1", quote: "Evidence in the reading" }], choices: [], judgments: [] }] } });
       default:
+        if (path.includes("/explanations/")) {
+          const itemId = path.split("/").at(-1)!;
+          explanations.push(itemId);
+          return route.fulfill({ json: { itemId, index: 2, reason: `Supported by the reading for ${itemId}.`,
+            evidence: [{ ref: "a1", quote: "Evidence in the reading" }], choices: [], judgments: [] } });
+        }
+        expect(path).not.toMatch(/\/(submit|review)$/);
         if (path.includes("/answers/")) {
           const edit = route.request().postDataJSON();
           used.push(edit);
@@ -86,7 +83,7 @@ async function mockPractice(page: Page, initial: Assignment, saveFailure = false
         await route.fulfill({ status: 404, json: { code: "missingSession" } });
     }
   });
-  return { used, requests, release: () => { ready = true; } };
+  return { used, requests, explanations, release: () => { ready = true; } };
 }
 
 for (const fixture of [
@@ -97,7 +94,7 @@ for (const fixture of [
 ] as const) {
   test(`LEET ${fixture.language} ${fixture.category} ${fixture.width}`, async ({ page }) => {
     const { width, ...assignment } = fixture;
-    const { used, requests, release } = await mockPractice(page, assignment, true);
+    const { used, requests, explanations, release } = await mockPractice(page, assignment, true);
     await page.setViewportSize({ width, height: 830 });
     await page.goto("/");
     await page.getByRole("button", { name: /LEET Reading comprehension and logical reasoning/ }).click();
@@ -107,6 +104,7 @@ for (const fixture of [
     for (const name of ["Format", "Profile", "Reading set"]) {
       await expect(page.getByRole("combobox", { name, exact: true })).toHaveCount(0);
     }
+    await expect(page.getByRole("checkbox", { name: "Student copy only" })).toHaveCount(0);
     const difficulty = page.getByRole("combobox", { name: "Difficulty" });
     await expect(difficulty).toHaveValue("medium");
     await expect(difficulty.locator("option")).toHaveText(["Easy", "Medium", "Hard"]);
@@ -130,21 +128,34 @@ for (const fixture of [
     await expect(radios).toHaveCount(5);
     await expect(radios.first()).toHaveAccessibleName(/^①/);
     await radios.first().focus();
+    await page.getByRole("button", { name: "Show Answer", exact: true }).click();
+    await expect(page.getByText("Supported by the reading for q1.")).toBeVisible();
+    expect(explanations).toEqual(["q1"]);
+    expect(used).toHaveLength(0);
+    await radios.first().focus();
     await page.keyboard.press("Space");
     await expect(page.getByText(/waiting to sync/)).toBeVisible();
     await radios.nth(1).check();
-    await expect(page.getByRole("button", { name: "Submit practice" })).toBeEnabled();
+    await expect(page.getByText(/waiting to sync/)).toHaveCount(0);
     expect(used[0].operationId).toBe(used[1].operationId);
     expect(used[2].revision).toBe(1);
     await page.reload();
     if (fixture.category === "RC" && fixture.width < 760) await page.getByRole("button", { name: "Question", exact: true }).click();
     await expect(radios.nth(1)).toBeChecked();
-    await expect(page.getByRole("button", { name: "Show answer key" })).toHaveCount(0);
-    await page.getByRole("button", { name: "Submit practice" }).click();
-    if (fixture.category === "RC") await page.getByRole("button", { name: "Submit with omissions" }).click();
-    await expect(page.getByText(/1 correct/)).toBeVisible();
-    await page.getByRole("button", { name: "Show answer key" }).click();
-    await expect(page.getByText("Supported by the reading.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Submit practice" })).toHaveCount(0);
+    await expect(page.getByText("Supported by the reading for q1.")).toHaveCount(0);
+    await page.getByRole("button", { name: "Show Answer", exact: true }).click();
+    await expect(page.getByText("Supported by the reading for q1.")).toBeVisible();
+    expect(explanations).toEqual(["q1", "q1"]);
+    if (fixture.category === "RC") {
+      await page.getByRole("button", { name: /^Question 2 · / }).click();
+      await expect(page.getByText("Supported by the reading for q1.")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Show Answer", exact: true })).toBeVisible();
+      expect(explanations).toEqual(["q1", "q1"]);
+      await page.getByRole("button", { name: "Show Answer", exact: true }).click();
+      await expect(page.getByText("Supported by the reading for q2.")).toBeVisible();
+      expect(explanations).toEqual(["q1", "q1", "q2"]);
+    }
     await page.getByRole("link", { name: "Evidence in the reading" }).click();
     await expect(page.locator("#leet-evidence-a1")).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

@@ -9,7 +9,6 @@ export interface Assignment {
   skill?: string;
   topic?: string;
   difficulty?: "easy" | "medium" | "hard";
-  output?: "student_only" | "student_and_key";
 }
 export interface Options {
   enabled: boolean;
@@ -59,27 +58,29 @@ export type Block =
       edges: { id: string; from: string; to: string; text: string }[] };
 type Item = { id: string; number: number; stem: string; display: Block[]; statements: { label: string; text: string }[];
   choices: { index: number; label: string; text: string }[] };
-export interface Attempt {
+export interface Session {
+  id: string;
+  cost: GenerationCost;
   answers: Record<string, number>;
   revision: number;
   submitted: boolean;
-  counts: { correct: number; incorrect: number; omitted: number } | null;
-  reviewAvailable: boolean;
-}
-export interface Session extends Attempt {
-  id: string;
-  cost: GenerationCost;
   copy: { language: PracticeLanguage; category: Category; format: Format; adapted: boolean;
     directions: string; passages: { label: string; blocks: Block[] }[]; items: Item[] };
 }
-export interface Review {
-  items: { itemId: string; index: number; reason: string; evidence: { ref: string; quote: string }[];
-    choices: { index: number; reason: string; refs: string[] }[];
-    judgments: { label: string; matches: boolean; reason: string; refs: string[] }[] }[];
+export interface Explanation {
+  itemId: string;
+  index: number;
+  reason: string;
+  evidence: { ref: string; quote: string }[];
+  choices: { index: number; reason: string; refs: string[] }[];
+  judgments: { label: string; matches: boolean; reason: string; refs: string[] }[];
 }
-export type LeetWrite =
-  | { kind: "answer"; itemId: string; index: number | null; revision: number; operationId: string }
-  | { kind: "submit"; revision: number; operationId: string };
+export interface LeetWrite {
+  itemId: string;
+  index: number | null;
+  revision: number;
+  operationId: string;
+}
 
 const root = "/api/leet";
 const jobPath = (id: string) => `${root}/jobs/${encodeURIComponent(id)}`;
@@ -96,10 +97,9 @@ export const getLeetLibrary = (cursor?: string, signal?: AbortSignal) =>
   fetchJson<{ results: SavedUnit[]; cursor: string | null }>(`${root}/library${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`, signal);
 export const questionPath = (session: string, item: string) => `/leet/sessions/${encodeURIComponent(session)}/questions/${encodeURIComponent(item)}`;
 export const getLeetSession = (id: string, signal?: AbortSignal) => fetchJson<Session>(sessionPath(id), signal);
-export const getLeetReview = (id: string, signal?: AbortSignal) => fetchJson<Review>(`${sessionPath(id)}/review`, signal);
+export const getLeetExplanation = (id: string, itemId: string) =>
+  fetchJson<Explanation>(`${sessionPath(id)}/explanations/${encodeURIComponent(itemId)}`);
 export function writeLeet(id: string, write: LeetWrite) {
-  const { operationId, revision } = write;
-  return write.kind === "answer" ?
-    putJson<{ revision: number; submitted?: never }>(`${sessionPath(id)}/answers/${encodeURIComponent(write.itemId)}`, { operationId, revision, index: write.index }) :
-    postJson<Attempt>(`${sessionPath(id)}/submit`, { operationId, revision });
+  const { operationId, revision, itemId, index } = write;
+  return putJson<{ revision: number }>(`${sessionPath(id)}/answers/${encodeURIComponent(itemId)}`, { operationId, revision, index });
 }

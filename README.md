@@ -67,9 +67,10 @@ runs during deployment.
 
 The LEET subject offers original, unofficial reading comprehension and logical
 reasoning in English or Korean. Generate one reading set or reasoning problem,
-leave while it is checked, then resume from Recent practice. Answers can be edited
-until the whole unit is submitted. The optional answer key opens after submission.
-Student-copy-only sessions show neither grades nor a key. **All questions** opens
+leave while it is checked, then resume from Recent practice. Choose **Show answer**
+on any question to see the correct choice, explanation and cited evidence. You
+can reveal answers before making a selection, and choosing an option saves it
+for later. **All questions** opens
 the saved question library, and **Latest question** opens the newest approved
 unit. Generation progress, history, and saved practice show a USD estimate based
 on reported model token usage, including verification and retries.

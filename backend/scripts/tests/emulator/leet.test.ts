@@ -43,7 +43,7 @@ function privateFields(value: string) {
   assert.doesNotMatch(value, /"evidence"|"verdicts"|"difficulty"|"support"|"anchors"|"keyHash"|"expected"|"workflow"/);
 }
 
-test("duplicate acceptance, immutable release, conflict, replay, grading and private review", async () => {
+test("duplicate acceptance, immutable release and unscored per-question explanation", async () => {
   const { job, body } = await make();
   const duplicate = await post("jobs", body);
   assert.equal(duplicate.json().id, job.id);
@@ -67,6 +67,16 @@ test("duplicate acceptance, immutable release, conflict, replay, grading and pri
   assert.equal(session.json().copy.format, "LEET");
   assert.equal(session.json().copy.items[0].choices[0].label, "①");
   const itemId = session.json().copy.items[0].id;
+  const revealed = await app.inject(url(`${path}/explanations/${itemId}`));
+  assert.equal(revealed.statusCode, 200, revealed.body);
+  assert.deepEqual(Object.keys(revealed.json()).sort(), ["choices", "evidence", "index", "itemId", "judgments", "reason"]);
+  assert.equal(revealed.json().itemId, itemId);
+  assert.equal(revealed.json().index, 2);
+  assert.match(revealed.json().reason, /noon/);
+  assert.equal(revealed.headers["cache-control"], "private, no-store");
+  assert.equal((await app.inject(url(`${path}/explanations/not-in-session`))).statusCode, 404);
+  assert.deepEqual((await app.inject(url(path))).json(), session.json());
+
   const edit = { revision: 0, operationId: randomUUID(), index: 2 };
   const put = (payload: object) => app.inject({ method: "PUT", url: url(`${path}/answers/${itemId}`), payload });
   assert.deepEqual((await put(edit)).json(), { revision: 1 });
@@ -81,10 +91,15 @@ test("duplicate acceptance, immutable release, conflict, replay, grading and pri
   assert.equal(review.json().items[0].index, 2);
 });
 
-test("student only has neither scores nor a review after submission", async () => {
-  const { job } = await make({ output: "student_only" });
+test("older student-copy attempts can reveal an explanation", async () => {
+  const { job } = await make();
+  await db.doc(`leet_jobs/${job.id}`).update({ "assignment.output": "student_only" });
   await finish(job.id);
   const path = `sessions/${job.id}`;
+  const itemId = (await app.inject(url(path))).json().copy.items[0].id;
+  const response = await app.inject(url(`${path}/explanations/${itemId}`));
+  assert.equal(response.statusCode, 200, response.body);
+  assert.equal(response.json().index, 2);
   const result = await post(`${path}/submit`, { revision: 0, operationId: randomUUID() });
   assert.equal(result.json().counts, null);
   assert.equal(result.json().reviewAvailable, false);

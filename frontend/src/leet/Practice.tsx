@@ -5,11 +5,15 @@ import type { TranslationKey } from "../i18n/translations";
 import { useAuth } from "../auth/context";
 import { useAnswerOutbox } from "../hooks/useAnswerOutbox";
 import { acknowledgeLeetFailure, enqueueLeetWrite, pendingLeetWrites } from "../utils/answerOutbox";
-import { getLeetReview, getLeetSession, type Block, type LeetWrite, type Review, type Session } from "../api/leet";
+import { getLeetExplanation, getLeetSession, type Block, type Explanation, type LeetWrite, type Session } from "../api/leet";
 import GenerationCost from "./GenerationCost";
 import { errorMessage, sectionKey } from "./LeetRoutes";
 
+type Reveal = { state: "loading" } | { state: "ready"; answer: Explanation } |
+  { state: "error"; message: TranslationKey };
+
 const linkId = (ref: string) => `leet-evidence-${ref}`;
+const answerId = (itemId: string) => `leet-answer-${itemId}`;
 function Display({ block }: { block: Block }) {
   if (block.kind === "text") return <p id={linkId(block.id)} tabIndex={-1} className="leet-prose">
     {block.label && <strong className="mr-2">{block.label}</strong>}{block.text}
@@ -43,11 +47,8 @@ export default function Practice({ id, initialItemId }: { id: string; initialIte
   const [selectedItem, setSelectedItem] = useState(initialItemId);
   const [pane, setPane] = useState<"reading" | "question">(initialItemId ? "question" : "reading");
   const [error, setError] = useState<TranslationKey | null>(null);
-  const [reviewError, setReviewError] = useState<TranslationKey | null>(null);
   const [refresh, setRefresh] = useState(0);
-  const [review, setReview] = useState<Review | null>(null);
-  const [loadingReview, setLoadingReview] = useState(false);
-  const [confirm, setConfirm] = useState(false);
+  const [reveals, setReveals] = useState<Record<string, Reveal>>({});
   const [jump, setJump] = useState<string | null>(null);
   const reader = useRef<HTMLElement>(null);
   const readingTop = useRef(0);
@@ -86,16 +87,15 @@ export default function Practice({ id, initialItemId }: { id: string; initialIte
   const { copy } = session;
   const answers = { ...session.answers };
   for (const write of writes) {
-    if (write.kind !== "answer" || write.revision < session.revision) continue;
+    if (write.revision < session.revision) continue;
     if (write.index === null) delete answers[write.itemId];
     else answers[write.itemId] = write.index;
   }
-  const omitted = copy.items.filter(item => answers[item.id] === undefined).length;
   const itemIndex = Math.max(0, copy.items.findIndex(question => question.id === selectedItem));
   const item = copy.items[itemIndex];
-  const solution = review?.items.find(key => key.itemId === item.id);
-  const submitting = writes.some(write => write.kind === "submit");
-  const open = !session.submitted && !submitting && !error;
+  const reveal = reveals[item.id];
+  const solution = reveal?.state === "ready" ? reveal.answer : null;
+  const open = !session.submitted && !error;
   const usePanes = copy.category === "RC";
   const stemFirst = copy.category === "LR" && copy.format === "LEET";
   const source = <div lang={copy.language}>
@@ -111,8 +111,6 @@ export default function Practice({ id, initialItemId }: { id: string; initialIte
       const result = await enqueueLeetWrite(id, operation);
       setSession(previous => {
         if (!previous || previous.revision > result.revision) return previous;
-        if (result.submitted !== undefined) return { ...previous, ...result };
-        if (operation.kind !== "answer") return previous;
         const answers = { ...previous.answers };
         if (operation.index === null) delete answers[operation.itemId];
         else answers[operation.itemId] = operation.index;
@@ -124,19 +122,18 @@ export default function Practice({ id, initialItemId }: { id: string; initialIte
     if (!session || !open) return;
     const tail = pendingLeetWrites(id).at(-1);
     const revision = Math.max(session.revision, tail ? tail.revision + 1 : 0);
-    void send({ kind: "answer", itemId: item.id, index, revision, operationId: crypto.randomUUID() });
+    void send({ itemId: item.id, index, revision, operationId: crypto.randomUUID() });
   }
-  function submit() {
-    if (!session || !open || pendingLeetWrites(id).length) return;
-    setConfirm(false);
-    void send({ kind: "submit", revision: session.revision, operationId: crypto.randomUUID() });
-  }
-  async function showReview() {
-    setLoadingReview(true);
-    setReviewError(null);
-    try { setReview(await getLeetReview(id)); }
-    catch (err) { setReviewError(errorMessage(err)); }
-    finally { setLoadingReview(false); }
+  async function showAnswer() {
+    const itemId = item.id;
+    setReveals(previous => ({ ...previous, [itemId]: { state: "loading" } }));
+    try {
+      const answer = await getLeetExplanation(id, itemId);
+      setReveals(previous => ({ ...previous, [itemId]: { state: "ready", answer } }));
+      requestAnimationFrame(() => document.getElementById(answerId(itemId))?.focus());
+    } catch (err) {
+      setReveals(previous => ({ ...previous, [itemId]: { state: "error", message: errorMessage(err) } }));
+    }
   }
   function selectPane(next: "reading" | "question") {
     if (pane === "reading" && next === "question" && reader.current) readingTop.current = reader.current.scrollTop;
@@ -165,14 +162,6 @@ export default function Practice({ id, initialItemId }: { id: string; initialIte
     {writes.length > 0 && <p role="status" className="app-meta mt-2">{t("leetSaving")}
       <button className="app-button app-button-secondary ml-3" onClick={outbox.flush}>{t("leetRetry")}</button>
     </p>}
-    {session.submitted && <section className="leet-card mt-4" aria-label={t("leetSubmitted")}>
-      <h2 className="app-section-title">{t("leetSubmitted")}</h2>
-      {session.counts && <p className="app-meta">{t("leetResult").replace("{correct}", String(session.counts.correct))
-        .replace("{incorrect}", String(session.counts.incorrect)).replace("{omitted}", String(session.counts.omitted))}</p>}
-      {session.reviewAvailable && !review && <button disabled={loadingReview} onClick={() => void showReview()}
-        className="app-button app-button-primary mt-3">{t("leetShowKey")}</button>}
-      {reviewError && <p role="alert">{t(reviewError)}</p>}
-    </section>}
     <nav className="leet-question-controls mt-4" aria-label={t("leetQuestions")}>
       {copy.items.map((question, i) => <button key={question.id} aria-current={itemIndex === i ? "step" : undefined}
         aria-label={`${t("leetQuestion")} ${question.number} · ${t(answers[question.id] ? "leetAnswered" : "leetUnanswered")}`}
@@ -200,9 +189,15 @@ export default function Practice({ id, initialItemId }: { id: string; initialIte
             </label>)}
           </fieldset>
         </div>
-        {open && answers[item.id] !== undefined && <button className="app-button app-button-secondary mt-3" onClick={() => edit(null)}>{t("leetClear")}</button>}
+        <div className="action-row mt-3">
+          {!solution && <button className="app-button app-button-primary" disabled={reveal?.state === "loading"}
+            onClick={() => void showAnswer()}>{t(reveal?.state === "loading" ? "leetLoading" : "showAnswer")}</button>}
+          {open && answers[item.id] !== undefined && <button className="app-button app-button-secondary"
+            onClick={() => edit(null)}>{t("leetClear")}</button>}
+        </div>
+        {reveal?.state === "error" && <p role="alert" className="mt-2">{t(reveal.message)}</p>}
         {solution && <section className="leet-key mt-4" aria-label={t("leetKey")}>
-          <h3 className="app-section-title">{t("leetKey")} · {item.choices[solution.index - 1].label}</h3>
+          <h3 id={answerId(item.id)} tabIndex={-1} className="app-section-title">{t("leetKey")} · {item.choices[solution.index - 1].label}</h3>
           <div lang={copy.language}>
             <p className="leet-prose">{solution.reason}</p>
             <ul>{solution.evidence.map(({ ref, quote }, i) => <li key={`${ref}-${i}`}>
@@ -214,17 +209,5 @@ export default function Practice({ id, initialItemId }: { id: string; initialIte
         </section>}
       </section>
     </div>
-    {!session.submitted && <section className="leet-card mt-4">
-      <p className="app-meta">{t("leetOmitted").replace("{count}", String(omitted))}</p>
-      {!confirm ? <button className="app-button app-button-primary mt-2" disabled={!open || !!writes.length}
-        onClick={() => omitted ? setConfirm(true) : submit()}>{t("leetSubmit")}</button> :
-        <div role="group" aria-label={t("leetConfirmOmissions")} className="mt-2">
-          <p>{t("leetConfirmOmissions")}</p>
-          <div className="action-row mt-2">
-            <button className="app-button app-button-primary" disabled={!open || !!writes.length} onClick={submit}>{t("leetSubmitAnyway")}</button>
-            <button className="app-button app-button-secondary" onClick={() => setConfirm(false)}>{t("leetKeepWorking")}</button>
-          </div>
-        </div>}
-    </section>}
   </main>;
 }

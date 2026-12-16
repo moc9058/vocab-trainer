@@ -12,7 +12,7 @@ test("disabled jobs and rejected OIDC requests do not reach Firestore", async ()
   assert.equal(options.json().available, false);
   assert.deepEqual(options.json().formats, ["LEET"]);
   assert.deepEqual(options.json().profiles, []);
-  for (const settings of [{ format: "LSAT" }, { profile: "LEET_2026_T" }, { set: 1 }, { difficulty: "mixed" }]) {
+  for (const settings of [{ format: "LSAT" }, { profile: "LEET_2026_T" }, { set: 1 }, { difficulty: "mixed" }, { output: "student_only" }]) {
     const resolve = await app.inject({ method: "POST", url: "/api/leet/resolve", payload: settings });
     assert.equal(resolve.statusCode, 400);
     const create = await app.inject({ method: "POST", url: "/api/leet/jobs",

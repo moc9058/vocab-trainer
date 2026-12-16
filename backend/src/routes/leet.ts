@@ -3,7 +3,7 @@ import { z } from "zod";
 import { generationRequest, options, Unresolvable } from "../leet/catalog.js";
 import { choice, id, operation } from "../leet/contracts.js";
 import { configured, emulator, verifyWorker, visible } from "../leet/dispatch.js";
-import { cancelJob, createJob, history, library, LeetError, mutate, preview, readJob, readSession, reconcile, review, runTask } from "../leet/store.js";
+import { cancelJob, createJob, explanation, history, library, LeetError, mutate, preview, readJob, readSession, reconcile, review, runTask } from "../leet/store.js";
 
 const version = z.string().regex(/^[0-9a-f]{64}$/);
 const revision = z.number().int().nonnegative();
@@ -44,8 +44,14 @@ export const leetRoutes: FastifyPluginAsync = async app => {
     return library(limit, cursor);
   }, reply));
   app.get("/sessions/:id", (req, reply) => guarded(async () => readSession(parseId(req.params)), reply));
+  const itemParams = z.strictObject({ id, itemId: id });
+  app.get("/sessions/:id/explanations/:itemId", (req, reply) => guarded(async () => {
+    const params = itemParams.parse(req.params);
+    reply.header("Cache-Control", "private, no-store");
+    return explanation(params.id, params.itemId);
+  }, reply));
   app.put("/sessions/:id/answers/:itemId", { bodyLimit: 1024 }, (req, reply) => guarded(async () => {
-    const params = z.strictObject({ id, itemId: id }).parse(req.params);
+    const params = itemParams.parse(req.params);
     const { revision, operationId, index } = edit.parse(req.body);
     const saved = await mutate(params.id, revision, operationId, { itemId: params.itemId, index });
     return { revision: saved.revision };

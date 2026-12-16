@@ -427,14 +427,28 @@ async function readKey(tx: Transaction, session: Session) {
   }
   return key.items;
 }
+function explain(key: Key) {
+  return { itemId: key.itemId, index: key.index, evidence: key.evidence, reason: key.reason,
+    choices: key.verdicts.map(({ index, reason, refs }) => ({ index, reason, refs })),
+    judgments: key.judgments.map(({ label, matches, reason, refs }) => ({ label, matches, reason, refs })) };
+}
+
+export async function explanation(id: string, itemId: string) {
+  return db.runTransaction(async tx => {
+    const session = sessionFrom(await tx.get(sessions.doc(id)));
+    if (!session.copy.items.some(item => item.id === itemId)) throw new LeetError(404, "missingItem");
+    const key = (await readKey(tx, session)).find(item => item.itemId === itemId);
+    if (!key) throw new LeetError(503, "keyUnavailable");
+    return explain(key);
+  }, { readOnly: true });
+}
+
+// Older bundled clients use the original whole-attempt review flow.
 export async function review(id: string) {
   return db.runTransaction(async tx => {
     const session = sessionFrom(await tx.get(sessions.doc(id)));
     const attempt = (await tx.get(attempts.doc(id))).data() as Attempt;
     if (session.output !== "student_and_key" || !attempt.submitted) throw new LeetError(404, "reviewUnavailable");
-    const keys = await readKey(tx, session);
-    return { items: keys.map(key => ({ itemId: key.itemId, index: key.index, evidence: key.evidence,
-      reason: key.reason, choices: key.verdicts.map(({ index, reason, refs }) => ({ index, reason, refs })),
-      judgments: key.judgments.map(({ label, matches, reason, refs }) => ({ label, matches, reason, refs })) })) };
-  });
+    return { items: (await readKey(tx, session)).map(explain) };
+  }, { readOnly: true });
 }
