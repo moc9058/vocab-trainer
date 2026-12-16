@@ -940,6 +940,7 @@ Medium or Hard difficulty, with Medium as the default.
 | `GET /options` and `POST /resolve` | Options and a cost-free preview with a version, format, adaptation, difficulty and unit size |
 | `POST /jobs` | Idempotent acceptance with `assignment`, preview `version` and UUID `operationId` |
 | `GET /jobs/:id` and `POST /jobs/:id/cancel` | Poll or cancel the durable job |
+| `GET /jobs/:id/draft` | Read the latest saved question draft or stimulus for a failed or withheld job |
 | `GET /sessions?limit=&cursor=` and `GET /sessions/:id` | List generation history and its latest approved question, or resume an approved attempt |
 | `GET /library?limit=&cursor=` | List each approved unit with links to its individual questions |
 | `PUT /sessions/:id/answers/:itemId` | Save choice `index` 1–5 or null with `revision` and a UUID `operationId` |
@@ -965,7 +966,11 @@ idempotency receipts. The infrastructure script configures a seven-day TTL on
 the four internal audit collections. Published history, current job summaries,
 attempts, keys, and receipts have no TTL. Access to internal audit records
 follows the backend Firestore IAM boundary. The application does not expose a
-private-record route.
+private-record route. The durable `leet_drafts` record holds displayable
+generated material for the job page. Failed and withheld jobs show the latest
+saved question draft or, if writing stopped earlier, the saved stimulus.
+Verified explanations are available through approved sessions.
+Earlier jobs can recover draft material from surviving checkpoints.
 
 ### Generation cost and question library
 

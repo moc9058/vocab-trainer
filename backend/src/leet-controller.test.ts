@@ -233,3 +233,18 @@ test("index-keyed verdicts can arrive in any order without changing the printed 
   assert.deepEqual(state.keys?.[0].verdicts.map(v => v.index), [1, 2, 3, 4, 5]);
   assert.equal(state.polished?.items[0].choices[1].text, "At noon");
 });
+
+test("single-stimulus layout and multiple verbatim anchors do not block the question stage", async () => {
+  const a = resolveGeneration({ category: "LR", language: "ko", skill: "dialogue" });
+  const result = await run(async (role, input) => {
+    const output = await scriptedModel(role, input);
+    if (role !== "author") return output;
+    const stimulus = output as Result<"author">;
+    stimulus.passages[0].label = "A";
+    stimulus.anchors.push({ ...stimulus.anchors[0], quote: "at noon." });
+    return stimulus;
+  }, a);
+  assert.equal(result.stage, "approved");
+  assert.equal(result.sourceRewrites, 0);
+  assert.equal(result.polished?.passages[0].label, "");
+});

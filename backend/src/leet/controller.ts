@@ -80,13 +80,24 @@ const sharedBlocks = (draft: Pick<Student, "passages">) => draft.passages.flatMa
 function textBlocks(blocks: Block[]): boolean {
   try { references(blocks); return true; } catch { return false; }
 }
-function validSource(a: Assignment, source: Result<"author">) {
-  const labels = a.reading?.kind === "pair" ? "A,B" : "";
-  if (source.passages.map(p => p.label).join() !== labels || !textBlocks(sharedBlocks(source))) return false;
-  const refs = references(sharedBlocks(source));
-  return new Set(source.anchors.map(anchor => anchor.ref)).size === source.anchors.length &&
-    source.anchors.every(anchor => refs.get(anchor.ref)?.includes(anchor.quote)) &&
-    source.passages.every(p => source.anchors.some(anchor => references(p.blocks).has(anchor.ref)));
+function sourceProblem(a: Assignment, source: Result<"author">): string | null {
+  const labels = a.reading?.kind === "pair" ? ["A", "B"] : [""];
+  if (source.passages.length !== labels.length || source.passages.some((p, i) => p.label !== labels[i])) {
+    return labels.length === 2 ? "Return exactly two passages labeled A and B." :
+      "Return exactly one passage with an empty label.";
+  }
+  const blocks = sharedBlocks(source);
+  if (!textBlocks(blocks)) {
+    return "Use unique reference IDs and make table rows and diagram links match their definitions.";
+  }
+  const refs = references(blocks);
+  if (!source.anchors.every(anchor => refs.get(anchor.ref)?.includes(anchor.quote))) {
+    return "Each anchor must use a visible reference ID and quote text from that reference verbatim.";
+  }
+  if (!source.passages.every(p => source.anchors.some(anchor => references(p.blocks).has(anchor.ref)))) {
+    return "Cite at least one visible anchor in each passage.";
+  }
+  return null;
 }
 const normalize = (text: string) => text.normalize("NFKC").toLowerCase().replace(/[\p{P}\s]+/gu, "");
 const sorted = (values: string[]) => [...values].sort().join();
@@ -225,8 +236,13 @@ export async function advance(state: Workflow, a: Assignment, recent: Recent, mo
     case "author": {
       const source = await ask("author", { structure: state.plan!.structure, constraints: state.plan!.constraints,
         language: a.language, format: a.format, reading: a.reading, length: a.length, topic: a.topic,
+        passageLabels: a.reading?.kind === "pair" ? ["A", "B"] : [""],
         defect: state.defect?.kind === "source" ? state.defect : null });
-      if (!validSource(a, source)) return repair(state, issue("source", "invalidSource"));
+      // A lone passage has no A/B counterpart. An ornamental label does not
+      // affect its content or its evidence references.
+      if (a.reading?.kind !== "pair" && source.passages.length === 1) source.passages[0].label = "";
+      const problem = sourceProblem(a, source);
+      if (problem) return repair({ ...state, source }, issue("source", "invalidSource", problem));
       return { state: { ...state, stage: "engineer", source, defect: null } };
     }
     case "engineer": {

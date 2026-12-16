@@ -6,7 +6,7 @@ import { LLM_WORKER_LEET_MS } from "../llm-budget.js";
 import { acceptsLeetModel, pinVersion, pins, rolePrompt, roles } from "./assets.js";
 import { canonical, hash, resolveGeneration, type Assignment, type GenerationRequest, type Recent } from "./catalog.js";
 import { advance, initialWorkflow, RoleContractError, type Model, type Step, type Workflow } from "./controller.js";
-import { responseSchema, type Key, type Role } from "./contracts.js";
+import { responseSchema, roleSchemas, studentSchema, type Key, type Role } from "./contracts.js";
 import { configured, dispatch, emulator, priceLimits, workerConfigured, type Task } from "./dispatch.js";
 import { addCost, costView, emptyCost, priceModels, receiptCost, type CostTotals, type Rates } from "./cost.js";
 import { render, type PrintedUnit } from "./render.js";
@@ -14,6 +14,7 @@ import { render, type PrintedUnit } from "./render.js";
 const jobs = db.collection("leet_jobs");
 const generations = db.collection("leet_generation");
 const evaluations = db.collection("leet_evaluations");
+const drafts = db.collection("leet_drafts");
 const keys = db.collection("leet_keys");
 const sessions = db.collection("leet_sessions");
 const attempts = db.collection("leet_attempts");
@@ -26,7 +27,7 @@ const retentionMs = 7 * 24 * 60 * 60_000;
 const maxCalls = 200;
 const maxActive = 4;
 type Status = "queued" | "writing" | "checking" | "ready" | "withheld" | "failed" | "cancelled";
-type Reason = "answerDisputed" | "sourceInsufficient" | "invalidModelOutput" | "workerUnavailable" | "budgetExhausted" | "versionUnavailable";
+type Reason = "answerDisputed" | "sourceValidation" | "sourceInsufficient" | "invalidModelOutput" | "workerUnavailable" | "budgetExhausted" | "versionUnavailable";
 interface Job {
   id: string; assignment: Assignment; recent: Recent; createdAt: number; deadline: number;
   status: Status; reason: Reason | null; sessionId: string | null; completed: number;
@@ -157,13 +158,58 @@ export async function createJob(input: GenerationRequest, version: string, opera
   return statusView((await recoverCosts([saved]))[0]);
 }
 export async function readJob(id: string) {
-  return statusView((await recoverCosts([getJob(await jobs.doc(id).get())]))[0]);
+  const [job] = await recoverCosts([getJob(await jobs.doc(id).get())]);
+  // Older withheld jobs grouped a structural source rejection together with
+  // reviewer findings about whether the evidence was sufficient.
+  if (job.reason === "sourceInsufficient" && (await stageState(id).get()).get("workflow.defect.code") === "invalidSource") {
+    return statusView({ ...job, reason: "sourceValidation" });
+  }
+  return statusView(job);
+}
+
+function draftSnapshot(assignment: Assignment, workflow: Workflow) {
+  const result: { question?: PrintedUnit; stimulus?: PrintedUnit } = {};
+  for (const candidate of [workflow.polished, workflow.draft]) {
+    if (!candidate || JSON.stringify(candidate).length > 65_000) continue;
+    const parsed = studentSchema.safeParse(candidate);
+    if (parsed.success) {
+      result.question = render(assignment, parsed.data);
+      return result;
+    }
+  }
+  const source = roleSchemas.author.safeParse(workflow.source);
+  if (source.success) {
+    const { directions, passages } = source.data;
+    const visible = { directions, passages, items: [] };
+    if (JSON.stringify(visible).length <= 65_000) result.stimulus = render(assignment, visible);
+  }
+  return result;
+}
+
+export async function readDraft(id: string) {
+  const job = getJob(await jobs.doc(id).get());
+  if (job.status !== "withheld" && job.status !== "failed") throw new LeetError(404, "missingDraft");
+  const saved = (await drafts.doc(id).get()).data() as ReturnType<typeof draftSnapshot> | undefined;
+  if (saved) return { copy: saved.question ?? saved.stimulus ?? null };
+  // Earlier workers kept displayable drafts only in their audit checkpoints.
+  const history = await generations.where("jobId", "==", id).get();
+  const revisions = history.docs.sort((a, b) => Number(b.get("sequence")) - Number(a.get("sequence")));
+  let stimulus: PrintedUnit | undefined;
+  for (const revision of revisions) {
+    const workflow = revision.get("workflow") as Workflow | undefined;
+    if (!workflow) continue;
+    const display = draftSnapshot(job.assignment, workflow);
+    if (display.question) return { copy: display.question };
+    stimulus ??= display.stimulus;
+  }
+  return { copy: stimulus ?? null };
 }
 
 async function finish(tx: Transaction, job: Job, fields: Partial<Job>, release?: { copy: PrintedUnit; keys: Key[] }) {
   const count = (await tx.get(active)).get("count") as number | undefined;
   tx.set(active, { count: Math.max(0, (count ?? 0) - 1) });
   tx.update(jobs.doc(job.id), { ...fields, lease: null, nextWakeAt: -1 });
+  if (release || fields.status === "cancelled") tx.delete(drafts.doc(job.id));
   if (release) {
     const keyHash = hash(canonical([release.copy, release.keys]));
     const record: Session = { id: job.id, createdAt: Date.now(), copy: release.copy,
@@ -290,7 +336,9 @@ export async function runTask(task: Task, adapter?: Model) {
       await finish(tx, current, { status: "ready", completed: job.assignment.items.length, sessionId: job.id },
         { copy: render(job.assignment, state.polished!), keys: state.keys! });
     } else if (state.stage === "withheld") {
-      await finish(tx, current, { status: "withheld", reason: state.defect?.kind === "source" ? "sourceInsufficient" : "answerDisputed" });
+      const reason = state.defect?.code === "invalidSource" ? "sourceValidation" :
+        state.defect?.kind === "source" ? "sourceInsufficient" : "answerDisputed";
+      await finish(tx, current, { status: "withheld", reason });
     } else {
       const checking = ["review", "polisher", "final", "editor"].includes(state.stage);
       tx.update(ref, { sequence, nextWakeAt, lease: null, retries: 0, status: checking ? "checking" : "writing",
@@ -298,6 +346,10 @@ export async function runTask(task: Task, adapter?: Model) {
     }
     tx.set(stageState(job.id), { workflow: state, cleanupAt: cleanupAt() });
     const checkpoint = `${job.id}-${sequence}`;
+    if (state.stage !== "approved" && ["author", "engineer", "polisher"].includes(workflow.stage)) {
+      const display = draftSnapshot(job.assignment, step.rejectedWorkflow ?? state);
+      if (display.question || display.stimulus) tx.set(drafts.doc(job.id), display, { merge: true });
+    }
     if (step.evaluation || step.editorial) tx.create(evaluations.doc(checkpoint), {
       jobId: job.id, revision: workflow.revision, stage: workflow.stage, item: workflow.cursor,
       evaluation: step.evaluation ?? null, editorial: step.editorial ?? null,

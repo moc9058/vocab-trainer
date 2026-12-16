@@ -58,14 +58,22 @@ export type Block =
       edges: { id: string; from: string; to: string; text: string }[] };
 type Item = { id: string; number: number; stem: string; display: Block[]; statements: { label: string; text: string }[];
   choices: { index: number; label: string; text: string }[] };
+export interface PracticeCopy {
+  language: PracticeLanguage;
+  category: Category;
+  format: Format;
+  adapted: boolean;
+  directions: string;
+  passages: { label: string; blocks: Block[] }[];
+  items: Item[];
+}
 export interface Session {
   id: string;
   cost: GenerationCost;
   answers: Record<string, number>;
   revision: number;
   submitted: boolean;
-  copy: { language: PracticeLanguage; category: Category; format: Format; adapted: boolean;
-    directions: string; passages: { label: string; blocks: Block[] }[]; items: Item[] };
+  copy: PracticeCopy;
 }
 export interface Explanation {
   itemId: string;
@@ -90,6 +98,8 @@ export const resolveLeet = (assignment: Assignment, signal?: AbortSignal) => pos
 export const generateLeet = (assignment: Assignment, version: string, operationId: string) =>
   postJson<Job>(`${root}/jobs`, { assignment, version, operationId });
 export const getLeetJob = (id: string, signal?: AbortSignal) => fetchJson<Job>(jobPath(id), signal);
+export const getLeetDraft = (id: string, signal?: AbortSignal) =>
+  fetchJson<{ copy: PracticeCopy | null }>(`${jobPath(id)}/draft`, signal);
 export const cancelLeetJob = (id: string) => postJson<Job>(`${jobPath(id)}/cancel`, {});
 export const getLeetHistory = (cursor?: string) =>
   fetchJson<{ results: Job[]; cursor: string | null; latest: QuestionLink | null }>(`${root}/sessions${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);

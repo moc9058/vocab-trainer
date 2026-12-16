@@ -3,7 +3,7 @@ import { z } from "zod";
 import { generationRequest, options, Unresolvable } from "../leet/catalog.js";
 import { choice, id, operation } from "../leet/contracts.js";
 import { configured, emulator, verifyWorker, visible } from "../leet/dispatch.js";
-import { cancelJob, createJob, explanation, history, library, LeetError, mutate, preview, readJob, readSession, reconcile, review, runTask } from "../leet/store.js";
+import { cancelJob, createJob, explanation, history, library, LeetError, mutate, preview, readDraft, readJob, readSession, reconcile, review, runTask } from "../leet/store.js";
 
 const version = z.string().regex(/^[0-9a-f]{64}$/);
 const revision = z.number().int().nonnegative();
@@ -33,6 +33,10 @@ export const leetRoutes: FastifyPluginAsync = async app => {
     return reply.header("Location", statusUrl).code(202).send({ ...job, statusUrl });
   }, reply));
   app.get("/jobs/:id", (req, reply) => guarded(async () => readJob(parseId(req.params)), reply));
+  app.get("/jobs/:id/draft", (req, reply) => guarded(async () => {
+    reply.header("Cache-Control", "private, no-store");
+    return readDraft(parseId(req.params));
+  }, reply));
   app.post("/jobs/:id/cancel", (req, reply) => guarded(async () => cancelJob(parseId(req.params)), reply));
   const page = z.strictObject({ limit: z.coerce.number().int().min(1).max(30).default(10), cursor: id.optional() });
   app.get("/sessions", (req, reply) => guarded(async () => {

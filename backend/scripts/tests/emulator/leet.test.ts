@@ -59,6 +59,7 @@ test("duplicate acceptance, immutable release and unscored per-question explanat
   await finish(job.id);
   const status = await app.inject(url(`jobs/${job.id}`));
   privateFields(status.body);
+  assert.equal((await app.inject(url(`jobs/${job.id}/draft`))).statusCode, 404);
   const path = `sessions/${job.id}`;
   assert.equal((await app.inject(url(`${path}/review`))).statusCode, 404);
   const session = await app.inject(url(path));
@@ -163,4 +164,44 @@ test("library pages individual saved questions and historical reported costs sur
   await Promise.all(receipts.docs.map(receipt => receipt.ref.delete()));
   const original = await app.inject(url(`jobs/${job.id}`));
   assert.deepEqual(original.json().cost, { usd: 0.028, complete: true });
+});
+
+test("a withheld job exposes a readable draft without releasing a question key", async () => {
+  const { job } = await make();
+  const path = `jobs/${job.id}/draft`;
+  assert.equal((await app.inject(url(path))).statusCode, 404);
+  for (let i = 0; i < 15 && (await store.readJob(job.id)).status !== "withheld"; i++) {
+    await store.reconcile(async (role, input) => {
+      if (role === "solver") return { index: null, confidence: 0, refs: [], reason: "The answer is disputed." };
+      return scriptedModel(role, input);
+    });
+  }
+  assert.equal((await store.readJob(job.id)).status, "withheld");
+  const snapshot = await app.inject(url(path));
+  assert.equal(snapshot.statusCode, 200);
+  assert.ok(snapshot.json().copy.items[0].stem);
+  assert.match(snapshot.json().copy.passages[0].blocks[0].text, /courier/);
+  assert.equal(snapshot.json().copy.items[0].choices.length, 5);
+  privateFields(snapshot.body);
+  assert.equal((await app.inject(url(`sessions/${job.id}`))).statusCode, 404);
+  await db.doc(`leet_drafts/${job.id}`).delete();
+  assert.deepEqual((await app.inject(url(path))).json(), snapshot.json());
+});
+
+test("a source validation failure preserves the stimulus when no question was produced", async () => {
+  const { job } = await make();
+  for (let i = 0; i < 6 && (await store.readJob(job.id)).status !== "withheld"; i++) {
+    await store.reconcile(async (role, input) => {
+      assert.notEqual(role, "engineer");
+      const output = await scriptedModel(role, input);
+      return role === "author" ? { ...output as object, anchors: [{ ref: "absent", quote: "Missing",
+        speaker: "Narrator", role: "Reported action", limits: "None" }] } : output;
+    });
+  }
+  assert.equal((await store.readJob(job.id)).reason, "sourceValidation");
+  const result = await app.inject(url(`jobs/${job.id}/draft`));
+  assert.equal(result.statusCode, 200);
+  assert.deepEqual(result.json().copy.items, []);
+  assert.match(result.json().copy.passages[0].blocks[0].text, /courier/);
+  privateFields(result.body);
 });

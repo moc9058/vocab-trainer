@@ -7,6 +7,7 @@ import {
 } from "../api/leet";
 import { useI18n } from "../i18n/context";
 import type { TranslationKey } from "../i18n/translations";
+import Draft from "./Draft";
 import GenerationCost from "./GenerationCost";
 import Practice from "./Practice";
 import "./leet.css";
@@ -19,7 +20,7 @@ const statuses = {
 const reasons: Partial<Record<string, TranslationKey>> = {
   noMatch: "leetNoMatch", unknownSkill: "leetNoMatch",
   generationDisabled: "leetDisabled", previewChanged: "leetPreviewChanged", queueFull: "leetQueueFull",
-  answerDisputed: "leetDisputed", sourceInsufficient: "leetSourceInsufficient", invalidModelOutput: "leetInvalidModel",
+  answerDisputed: "leetDisputed", sourceInsufficient: "leetSourceInsufficient", sourceValidation: "leetSourceValidation", invalidModelOutput: "leetInvalidModel",
   workerUnavailable: "leetWorkerUnavailable", budgetExhausted: "leetBudget", versionUnavailable: "leetWorkerUnavailable",
 };
 export function errorMessage(error: unknown): TranslationKey {
@@ -248,13 +249,14 @@ function JobProgress({ id }: { id: string }) {
       {job && <p className="app-meta mt-1"><GenerationCost estimate={job.cost} /></p>}
       {job?.status === "checking" && <p className="app-meta">{t("leetVerified").replace("{done}", String(job.completed)).replace("{count}", String(job.count))}</p>}
       {job?.reason && <p className="app-meta">{t(reasons[job.reason] ?? "leetWorkerUnavailable")}</p>}
-      {job?.status === "withheld" && <p className="app-meta">{t("leetShortfall").replace("{count}", String(job.count))}</p>}
       {error && <p role="alert" className="mt-3">{t(error)} <button className="app-button app-button-secondary" onClick={() => setRefresh(n => n + 1)}>{t("leetRetry")}</button></p>}
       {pending && job && <div className="mt-4"><button disabled={cancelling} className="app-button app-button-secondary" onClick={() => void cancel()}>{t("leetCancel")}</button>
         <p className="app-meta mt-2">{t("leetLeave")}</p></div>}
       {job?.sessionId && <Link className="app-button app-button-primary mt-4" to={`/leet/sessions/${job.sessionId}`}>{t("leetOpenPractice")}</Link>}
       {job && !pending && !job.sessionId && <Link className="app-button app-button-secondary mt-4" to="/leet">{t("leetNewRequest")}</Link>}
     </section>
+    {job && (job.status === "withheld" || job.status === "failed") &&
+      <Draft id={id} />}
   </main>;
 }
 

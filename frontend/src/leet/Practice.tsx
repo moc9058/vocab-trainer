@@ -5,38 +5,15 @@ import type { TranslationKey } from "../i18n/translations";
 import { useAuth } from "../auth/context";
 import { useAnswerOutbox } from "../hooks/useAnswerOutbox";
 import { acknowledgeLeetFailure, enqueueLeetWrite, pendingLeetWrites } from "../utils/answerOutbox";
-import { getLeetExplanation, getLeetSession, type Block, type Explanation, type LeetWrite, type Session } from "../api/leet";
+import { getLeetExplanation, getLeetSession, type Explanation, type LeetWrite, type Session } from "../api/leet";
+import Display, { linkId } from "./Display";
 import GenerationCost from "./GenerationCost";
 import { errorMessage, sectionKey } from "./LeetRoutes";
 
 type Reveal = { state: "loading" } | { state: "ready"; answer: Explanation } |
   { state: "error"; message: TranslationKey };
 
-const linkId = (ref: string) => `leet-evidence-${ref}`;
 const answerId = (itemId: string) => `leet-answer-${itemId}`;
-function Display({ block }: { block: Block }) {
-  if (block.kind === "text") return <p id={linkId(block.id)} tabIndex={-1} className="leet-prose">
-    {block.label && <strong className="mr-2">{block.label}</strong>}{block.text}
-  </p>;
-  if (block.kind === "table") return <div className="leet-table" role="region" aria-label={block.label} tabIndex={0}>
-    <table id={linkId(block.id)} tabIndex={-1}>
-      <caption>{block.label}</caption>
-      <thead><tr>{block.columns.map(col => <th key={col} scope="col">{col}</th>)}</tr></thead>
-      <tbody>{block.rows.map(row => <tr key={row.id} id={linkId(row.id)} tabIndex={-1}>
-        {row.cells.map(cell => <td key={cell.id} id={linkId(cell.id)} tabIndex={-1}>{cell.text}</td>)}
-      </tr>)}</tbody>
-    </table>
-  </div>;
-  const nodeName = (id: string) => block.nodes.find(node => node.id === id)?.text ?? id;
-  return <figure id={linkId(block.id)} tabIndex={-1}>
-    <figcaption>{block.label}</figcaption>
-    <p className="leet-prose">{block.equivalent}</p>
-    <ul>{block.nodes.map(node => <li key={node.id} id={linkId(node.id)} tabIndex={-1}>{node.text}</li>)}</ul>
-    <ul>{block.edges.map(edge => <li key={edge.id} id={linkId(edge.id)} tabIndex={-1}>
-      {nodeName(edge.from)} → {nodeName(edge.to)} · {edge.text}
-    </li>)}</ul>
-  </figure>;
-}
 
 export default function Practice({ id, initialItemId }: { id: string; initialItemId?: string }) {
   const { t } = useI18n();

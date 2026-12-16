@@ -132,6 +132,7 @@ for (const fixture of [
     await expect(page.getByText("Supported by the reading for q1.")).toBeVisible();
     expect(explanations).toEqual(["q1"]);
     expect(used).toHaveLength(0);
+    await expect(page.getByRole("heading", { name: /Answer and evidence/ })).toBeFocused();
     await radios.first().focus();
     await page.keyboard.press("Space");
     await expect(page.getByText(/waiting to sync/)).toBeVisible();
@@ -192,4 +193,37 @@ test("older LSAT practice retains its saved pair and A–E labels", async ({ pag
   await expect(page.getByRole("radio").first()).toHaveAccessibleName(/^A/);
   await page.getByRole("button", { name: "Reading", exact: true }).click();
   await expect(page.getByRole("region", { name: "Reading B" })).toBeVisible();
+});
+
+test("withheld generation shows the readable question as an unverified draft", async ({ page }) => {
+  await mockPractice(page, { language: "en", category: "LR" });
+  await page.route("**/api/leet/jobs/job", route => route.fulfill({ json: {
+    id: "job", status: "withheld", reason: "answerDisputed", sessionId: null, count: 1,
+    cost: { usd: 0.215078, complete: true },
+  } }));
+  await page.route("**/api/leet/jobs/job/draft", route => route.fulfill({ json: { copy: {
+    language: "en", category: "LR", format: "LEET", adapted: true, directions: "Choose the best answer.",
+    passages: [{ label: "", blocks: [{ kind: "text", id: "s1", label: "", text: "The textile archive opens at noon." }] }],
+    items: [{ id: "q1", number: 1, stem: "When does the archive open?", display: [], statements: [],
+      choices: ["Dawn", "Noon", "Dusk", "Midnight", "Sunrise"].map((text, i) => ({ label: String(i + 1), index: i + 1, text })) }],
+  } } }));
+  await page.goto("/leet/jobs/job");
+  await expect(page.getByRole("heading", { name: "Unverified question draft" })).toBeVisible();
+  await expect(page.getByText("When does the archive open?")).toBeVisible();
+  await expect(page.getByText("The textile archive opens at noon.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show Answer" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open practice" })).toHaveCount(0);
+  await expect(page.getByText(/0\.215078/)).toBeVisible();
+});
+
+test("a historical withheld job describes a missing draft directly", async ({ page }) => {
+  await mockPractice(page, { language: "ko", category: "LR" });
+  await page.route("**/api/leet/jobs/job", route => route.fulfill({ json: {
+    id: "job", status: "withheld", reason: "sourceValidation", sessionId: null, count: 1,
+    cost: { usd: 0.215078, complete: true },
+  } }));
+  await page.route("**/api/leet/jobs/job/draft", route => route.fulfill({ json: { copy: null } }));
+  await page.goto("/leet/jobs/job");
+  await expect(page.getByText("No viewable draft was saved for this run.")).toBeVisible();
+  await expect(page.getByText(/structure and evidence-reference checks/)).toBeVisible();
 });

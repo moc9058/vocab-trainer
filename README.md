@@ -73,7 +73,9 @@ can reveal answers before making a selection, and choosing an option saves it
 for later. **All questions** opens
 the saved question library, and **Latest question** opens the newest approved
 unit. Generation progress, history, and saved practice show a USD estimate based
-on reported model token usage, including verification and retries.
+on reported model token usage, including verification and retries. If verification fails,
+the generation page shows any saved question draft or stimulus with its status.
+The question library contains approved practice.
 
 New practice uses LEET format in both languages, with English labeled as
 adapted. The server selects a pattern from past LEET exams automatically.
