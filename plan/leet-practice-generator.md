@@ -42,7 +42,7 @@ below are proposed changes.
    tables, labeled passages, statement lists and five radio choices. Save by
    stable item ID, permit changes before submission, show unanswered items and
    confirm omissions. Keep focus, keyboard selection, touch targets and native
-   safe areas consistent with [the study UI](app-visual-redesign.md).
+   safe areas consistent with [the shared study UI styles](../frontend/src/index.css).
 5. **Submit the whole unit.** The server locks the attempt and compares indices
    against the frozen key. Show raw correct, incorrect and omitted counts. Only
    then offer the separate key with links back to the relevant text. This keeps
