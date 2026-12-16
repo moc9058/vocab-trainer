@@ -17,7 +17,7 @@ await app.register(leetRoutes, { prefix: "/api/leet" });
 await app.register(leetWorkerRoutes, { prefix: "/internal/leet" });
 after(async () => { await app.close(); await db.terminate(); });
 
-const assignment = { category: "LR", profile: "LSAT_2025_04_LR1", skill: "dialogue" };
+const assignment = { category: "LR", language: "en", skill: "dialogue" };
 const url = (path: string) => `/api/leet/${path}`;
 async function post(path: string, payload = {}) {
   return app.inject({ method: "POST", url: url(path), payload });
@@ -64,6 +64,8 @@ test("duplicate acceptance, immutable release, conflict, replay, grading and pri
   const session = await app.inject(url(path));
   assert.equal(session.statusCode, 200);
   privateFields(session.body);
+  assert.equal(session.json().copy.format, "LEET");
+  assert.equal(session.json().copy.items[0].choices[0].label, "①");
   const itemId = session.json().copy.items[0].id;
   const edit = { revision: 0, operationId: randomUUID(), index: 2 };
   const put = (payload: object) => app.inject({ method: "PUT", url: url(`${path}/answers/${itemId}`), payload });

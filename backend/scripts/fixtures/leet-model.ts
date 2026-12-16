@@ -29,7 +29,27 @@ export const scriptedModel: Model = async (role, input) => {
         distinction: "The reported time", needsBoth: false, finite: false,
       })) };
     case "author": return structuredClone(source);
-    case "engineer": return engineer((input as { tasks: { itemId: string }[] }).tasks.map(t => t.itemId));
+    case "engineer": {
+      const tasks = (input as { tasks: { itemId: string; mode: string }[] }).tasks;
+      const block = engineer(tasks.map(t => t.itemId));
+      for (const [i, task] of tasks.entries()) {
+        if (task.mode !== "combination") continue;
+        const item = block.items[i];
+        item.stem = "Which statements are supported by the passage?";
+        item.statements = [
+          { label: "ㄱ", text: "The receipt was placed at noon." },
+          { label: "ㄴ", text: "The receipt was placed at dawn." },
+          { label: "ㄷ", text: "The receipt was placed at dusk." },
+        ];
+        item.choices = [[], ["ㄱ"], ["ㄴ"], ["ㄷ"], ["ㄱ", "ㄴ"]]
+          .map(subset => ({ text: "", subset })) as typeof item.choices;
+        block.keys[i].judgments = item.statements.map(({ label }, index) => ({
+          label, matches: index === 0,
+          reason: index === 0 ? "The source gives noon." : "The source gives a different time.", refs: ["s1"],
+        }));
+      }
+      return block;
+    }
     case "solver": return { index: 2, confidence: 1, refs: ["s1"], reason: "The source states noon." };
     case "adversary": return { best: [2], defect: "none", reason: "Only noon matches.",
       verdicts: Array.from({ length: 5 }, (_, i) => ({ index: i + 1, defensible: i === 1, refs: ["s1"],

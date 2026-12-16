@@ -1,13 +1,13 @@
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { z } from "zod";
-import { assignmentRequest, options, Unresolvable } from "../leet/catalog.js";
+import { generationRequest, options, Unresolvable } from "../leet/catalog.js";
 import { choice, id, operation } from "../leet/contracts.js";
 import { configured, emulator, verifyWorker, visible } from "../leet/dispatch.js";
 import { cancelJob, createJob, history, library, LeetError, mutate, preview, readJob, readSession, reconcile, review, runTask } from "../leet/store.js";
 
 const version = z.string().regex(/^[0-9a-f]{64}$/);
 const revision = z.number().int().nonnegative();
-const jobRequest = z.strictObject({ assignment: assignmentRequest, version, operationId: operation });
+const jobRequest = z.strictObject({ assignment: generationRequest, version, operationId: operation });
 const mutation = z.strictObject({ revision, operationId: operation });
 const edit = mutation.extend({ index: choice.nullable() });
 const scripted = () => emulator() && process.env.LEET_SCRIPTED_EMULATOR === "true";
@@ -25,7 +25,7 @@ export const leetRoutes: FastifyPluginAsync = async app => {
     reply.code(error.statusCode && error.statusCode < 500 ? error.statusCode : 503).send({ code: "invalidRequest" }));
   app.get("/options", async () => options(visible() || scripted(), configured() || scripted()));
   app.post("/resolve", { bodyLimit: 4096 }, (req, reply) => guarded(async () =>
-    (await preview(assignmentRequest.parse(req.body))).view, reply));
+    (await preview(generationRequest.parse(req.body))).view, reply));
   app.post("/jobs", { bodyLimit: 4096 }, (req, reply) => guarded(async () => {
     const { assignment, version, operationId } = jobRequest.parse(req.body);
     const job = await createJob(assignment, version, operationId, scripted());

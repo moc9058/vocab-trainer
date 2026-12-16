@@ -926,16 +926,18 @@ No prompt/config upload or data migration is required.
 
 ## LEET practice generator
 
-The `/leet` study subject uses the nine QuestionProfiles v3.0 patterns with
-operational prompts derived from ExamWriter and DesignGuide edition 3. The
+The `/leet` study subject selects LEET patterns from QuestionProfiles v3.0
+automatically. The full source catalog and both renderings still support saved
+practice. Operational prompts derive from ExamWriter and DesignGuide edition 3. The
 [asset manifest](../backend/src/leet/assets/README.md) records provenance and
 hashes. Only a single RC set or LR item is enabled. An explicit API request can
 also resolve one RC item with its full source. Timed forms and human calibration
-are outside the initial rollout.
+are outside the initial rollout. New requests use LEET format and accept Easy,
+Medium or Hard difficulty, with Medium as the default.
 
 | API under `/api/leet` | Purpose |
 | --- | --- |
-| `GET /options` and `POST /resolve` | Options and a cost-free preview with a version, format, adaptation, profile change and unit size |
+| `GET /options` and `POST /resolve` | Options and a cost-free preview with a version, format, adaptation, difficulty and unit size |
 | `POST /jobs` | Idempotent acceptance with `assignment`, preview `version` and UUID `operationId` |
 | `GET /jobs/:id` and `POST /jobs/:id/cancel` | Poll or cancel the durable job |
 | `GET /sessions?limit=&cursor=` and `GET /sessions/:id` | List generation history and its latest approved question, or resume an approved attempt |
@@ -996,8 +998,8 @@ npm run test:browser --prefix frontend -- leet.pw.ts
 For a manual scripted run, start the normal local API with
 `LEET_SCRIPTED_EMULATOR=true npm run dev:local --prefix backend` and start
 `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npm run dev:leet-worker --prefix backend`
-in another terminal. Select English, Logical Reasoning, the `LSAT_2025_04_LR1`
-profile, and Dialogue in the setup form to exercise the scripted fixture.
+in another terminal. Select English, Logical Reasoning, and Dialogue in the
+setup form to exercise the scripted fixture.
 The worker refuses to connect without an emulator host. No paid calls are made.
 
 ### Cloud Run rollout and recovery

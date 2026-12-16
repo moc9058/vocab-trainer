@@ -1,11 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Assignment, Job, Preview, Session } from "../../src/api/leet";
 
-async function mockPractice(page: Page, initial: Assignment, saveFailure = false) {
-  const paired = initial.profile === "LSAT_2025_04_RC";
+async function mockPractice(page: Page, initial: Assignment, saveFailure = false, legacyPaired = false) {
+  const paired = legacyPaired;
   const cat = initial.category ?? "LR";
   const lang = initial.language ?? "en";
-  const format = initial.format ?? (lang === "ko" ? "LEET" : "LSAT");
+  const format = legacyPaired ? "LSAT" : "LEET";
   const adapted = format === "LSAT" ? lang === "ko" : lang === "en";
   const size = paired ? 8 : cat === "RC" ? 3 : 1;
   const choices = (format === "LSAT" ? [..."ABCDE"] : [..."①②③④⑤"]).map((label, i) => ({ label, index: i + 1, text: lang === "ko" ? `선택지 ${i + 1}` : `Choice ${i + 1}` }));
@@ -31,22 +31,19 @@ async function mockPractice(page: Page, initial: Assignment, saveFailure = false
   await page.route("**/api/leet/**", async route => {
     const path = new URL(route.request().url()).pathname.replace("/api/leet", "");
     switch (path) {
-      case "/options": return route.fulfill({ json: { enabled: true, available: true, formats: ["LSAT", "LEET"],
-        profiles: [{ id: "LSAT_2025_04_RC", category: "RC", format: "LSAT", sets: [1, 2, 3, 4] },
-          { id: "LEET_2026_T", category: "LR", format: "LEET", sets: [] }],
+      case "/options": return route.fulfill({ json: { enabled: true, available: true, formats: ["LEET"], profiles: [],
         skills: { LR: { rules: { en: "Rules", ko: "규칙" } }, RC: {} } } });
       case "/resolve": {
         const input = route.request().postDataJSON() as Assignment;
         requests.push(input);
-        const profile = input.profile ?? null;
+        expect(input).not.toHaveProperty("profile");
+        expect(input).not.toHaveProperty("format");
+        expect(input).not.toHaveProperty("set");
         const category = input.category ?? "LR";
         const language = input.language ?? "en";
-        const format = input.format ?? (language === "ko" ? "LEET" : "LSAT");
-        const pair = profile === "LSAT_2025_04_RC" && input.set === 2;
-        const preview: Preview = { version: `fixture-${requests.length}`, category, language, format, profile,
-          adapted: format === "LSAT" ? language === "ko" : language === "en", substituted: false, set: input.set ?? null,
-          size: pair ? 8 : category === "LR" ? 1 : 3, mode: category === "LR" ? "one_item" : "one_set",
-          paired: pair, topic: input.topic ?? "archive access" };
+        const preview: Preview = { version: `fixture-${requests.length}`, category, language, format: "LEET",
+          adapted: language === "en", size: category === "LR" ? 1 : 3, mode: category === "LR" ? "one_item" : "one_set",
+          topic: input.topic ?? "archive access", difficulty: input.difficulty ?? "medium" };
         return route.fulfill({ json: preview });
       }
       case "/jobs":
@@ -97,26 +94,25 @@ for (const fixture of [
   { language: "en", category: "RC", width: 768 },
   { language: "ko", category: "LR", width: 390 },
   { language: "ko", category: "RC", width: 320 },
-  { language: "ko", category: "RC", format: "LSAT", profile: "LSAT_2025_04_RC", set: 2, width: 390 },
-  { language: "en", category: "LR", format: "LEET", profile: "LEET_2026_T", skill: "rules", width: 320 },
 ] as const) {
-  test(`LEET ${fixture.language} ${fixture.category} ${fixture.width}${"format" in fixture ? " adapted " + fixture.format : ""}`, async ({ page }) => {
+  test(`LEET ${fixture.language} ${fixture.category} ${fixture.width}`, async ({ page }) => {
     const { width, ...assignment } = fixture;
     const { used, requests, release } = await mockPractice(page, assignment, true);
     await page.setViewportSize({ width, height: 830 });
     await page.goto("/");
-    await page.getByRole("button", { name: /LEET LSAT and LEET practice/ }).click();
+    await page.getByRole("button", { name: /LEET Reading comprehension and logical reasoning/ }).click();
     await page.getByRole("combobox", { name: "Practice language", exact: true }).selectOption(fixture.language);
     await page.getByRole("combobox", { name: "Section", exact: true }).selectOption(fixture.category);
-    if ("format" in fixture) {
-      await page.getByText("Advanced settings").click();
-      await page.getByRole("combobox", { name: "Format", exact: true }).selectOption(fixture.format);
-      await page.getByRole("combobox", { name: "Profile", exact: true }).selectOption(fixture.profile);
-      if ("set" in fixture) await page.getByRole("combobox", { name: "Reading set", exact: true }).selectOption(String(fixture.set));
-      if ("skill" in fixture) await page.getByRole("combobox", { name: "Skill", exact: true }).selectOption(fixture.skill);
-      await expect(page.getByText(/Adapted language/)).toBeVisible();
-      if ("set" in fixture) await expect(page.getByText(/8 question/)).toBeVisible();
+    await page.getByText("Advanced settings").click();
+    for (const name of ["Format", "Profile", "Reading set"]) {
+      await expect(page.getByRole("combobox", { name, exact: true })).toHaveCount(0);
     }
+    const difficulty = page.getByRole("combobox", { name: "Difficulty" });
+    await expect(difficulty).toHaveValue("medium");
+    await expect(difficulty.locator("option")).toHaveText(["Easy", "Medium", "Hard"]);
+    if (fixture.language === "en") await expect(page.getByText(/LEET · .*Adapted language/)).toBeVisible();
+    if (fixture.category === "LR") await page.getByRole("combobox", { name: "Skill" }).selectOption("rules");
+    await difficulty.selectOption(fixture.category === "LR" ? "hard" : "easy");
     await page.getByRole("button", { name: "Generate", exact: true }).click();
     await expect(page.getByText("Queued", { exact: true })).toBeVisible();
     await expect(page.getByText(/Estimated generation cost.*0\.184762/)).toBeVisible();
@@ -130,10 +126,9 @@ for (const fixture of [
       await expect(page.getByRole("table", { name: "Visits" })).toBeVisible();
       await page.getByRole("button", { name: "Question", exact: true }).click();
     }
-    const expected = ("format" in fixture ? fixture.format === "LEET" : fixture.language === "ko") ? "①" : "A";
     const radios = page.getByRole("radio");
     await expect(radios).toHaveCount(5);
-    await expect(radios.first()).toHaveAccessibleName(new RegExp(expected));
+    await expect(radios.first()).toHaveAccessibleName(/^①/);
     await radios.first().focus();
     await page.keyboard.press("Space");
     await expect(page.getByText(/waiting to sync/)).toBeVisible();
@@ -153,7 +148,7 @@ for (const fixture of [
     await page.getByRole("link", { name: "Evidence in the reading" }).click();
     await expect(page.locator("#leet-evidence-a1")).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    expect(requests.some(r => r.language === fixture.language && r.category === fixture.category)).toBeTruthy();
+    expect(requests.some(r => r.language === fixture.language && r.category === fixture.category && r.difficulty === (fixture.category === "LR" ? "hard" : "easy"))).toBeTruthy();
   });
 }
 
@@ -173,4 +168,17 @@ test("saved questions can be opened directly from the library or latest shortcut
   await expect(page.getByRole("heading", { name: "Question 2", exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Question 2", exact: true })).toBeVisible();
+});
+
+test("older LSAT practice retains its saved pair and A–E labels", async ({ page }) => {
+  const { release } = await mockPractice(page, { language: "ko", category: "RC" }, false, true);
+  release();
+  await page.setViewportSize({ width: 390, height: 830 });
+  await page.goto("/leet/library");
+  await expect(page.getByRole("heading", { name: /^LSAT/ })).toBeVisible();
+  await page.getByRole("link", { name: /^8\./ }).click();
+  await expect(page.getByRole("heading", { name: "Question 8", exact: true })).toBeVisible();
+  await expect(page.getByRole("radio").first()).toHaveAccessibleName(/^A/);
+  await page.getByRole("button", { name: "Reading", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Reading B" })).toBeVisible();
 });

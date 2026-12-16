@@ -82,6 +82,14 @@ export const assignmentRequest = z.strictObject({
   topic: z.string().trim().min(1).max(160).optional(), difficulty: z.enum(["easy", "medium", "hard", "mixed"]).optional(),
   output: z.enum(["student_only", "student_and_key"]).optional(),
 });
+export const generationRequest = assignmentRequest.pick({
+  category: true, language: true, mode: true, skill: true, topic: true, output: true,
+}).extend({
+  format: z.literal("LEET").optional(),
+  difficulty: z.enum(["easy", "medium", "hard"]).optional(),
+});
+export type GenerationRequest = z.output<typeof generationRequest>;
+
 export type AssignmentRequest = z.output<typeof assignmentRequest>;
 export type Recent = { topic: string; skills: string[] }[];
 export class Unresolvable extends Error {}
@@ -143,8 +151,13 @@ export function resolve(request: AssignmentRequest, recent: Recent = []) {
 }
 export type Assignment = ReturnType<typeof resolve>;
 
+export function resolveGeneration(request: GenerationRequest, recent: Recent = []) {
+  return resolve({ ...request, format: "LEET", language: request.language ?? "en",
+    difficulty: request.difficulty ?? "medium" }, recent);
+}
+
 export function options(enabled: boolean, available: boolean) {
-  return { enabled, available, formats: format.options, profiles: [...profiles.values()].map(p =>
-    ({ id: p.id, category: p.category, format: p.format, sets: p.readings?.map(r => r.set) ?? [] })),
+  // Older bundled clients expect a profile array even when no profiles are selectable.
+  return { enabled, available, formats: ["LEET"], profiles: [],
     skills: { RC: catalog.categories.RC.skills, LR: catalog.categories.LR.skills } };
 }

@@ -4,7 +4,7 @@ import { db, getLLMModelConfig, getTokenCostConfig } from "../firestore.js";
 import { callLLM, recordUsage } from "../llm.js";
 import { LLM_WORKER_LEET_MS } from "../llm-budget.js";
 import { acceptsLeetModel, pinVersion, pins, rolePrompt, roles } from "./assets.js";
-import { canonical, hash, resolve, type Assignment, type AssignmentRequest, type Recent } from "./catalog.js";
+import { canonical, hash, resolveGeneration, type Assignment, type GenerationRequest, type Recent } from "./catalog.js";
 import { advance, initialWorkflow, RoleContractError, type Model, type Step, type Workflow } from "./controller.js";
 import { responseSchema, type Key, type Role } from "./contracts.js";
 import { configured, dispatch, emulator, priceLimits, workerConfigured, type Task } from "./dispatch.js";
@@ -100,9 +100,9 @@ async function recoverCosts(records: Job[]): Promise<Job[]> {
   return records.map(job => byId.get(job.id) ?? job);
 }
 
-const normalizeAssignment = (assignment: AssignmentRequest) => Object.fromEntries(
+const normalizeAssignment = (assignment: GenerationRequest) => Object.fromEntries(
   Object.entries(assignment).sort(([a], [b]) => a.localeCompare(b)),
-) as AssignmentRequest;
+) as GenerationRequest;
 
 async function recentHistory() {
   const latest = await jobs.orderBy("createdAt", "desc").limit(12).get();
@@ -111,17 +111,16 @@ async function recentHistory() {
     return { topic: a.topic, skills: [...new Set(a.items.map(i => i.skill))] };
   });
 }
-export async function preview(input: AssignmentRequest) {
-  resolve(input); // Reject impossible requests before querying history.
+export async function preview(input: GenerationRequest) {
+  resolveGeneration(input); // Reject impossible requests before querying history.
   const recent = await recentHistory();
-  const a = resolve(normalizeAssignment(input), recent);
+  const a = resolveGeneration(normalizeAssignment(input), recent);
   return { a, recent, view: {
     version: hash(JSON.stringify([pinVersion, a])), category: a.category, language: a.language,
-    format: a.format, adapted: a.adapted, profile: a.profile, substituted: a.substituted,
-    set: a.profile ? a.set : null, size: a.items.length, mode: a.mode, topic: a.topic, paired: a.reading?.kind === "pair",
+    format: a.format, adapted: a.adapted, size: a.items.length, mode: a.mode, topic: a.topic, difficulty: a.difficulty,
   } };
 }
-export async function createJob(input: AssignmentRequest, version: string, operationId: string, scripted = false) {
+export async function createJob(input: GenerationRequest, version: string, operationId: string, scripted = false) {
   if (!(scripted ? emulator() : configured())) throw new LeetError(503, "generationDisabled");
   const receipt = receiptPath("create", operationId);
   const digest = hash(JSON.stringify([normalizeAssignment(input), version]));

@@ -74,9 +74,10 @@ the saved question library, and **Latest question** opens the newest approved
 unit. Generation progress, history, and saved practice show a USD estimate based
 on reported model token usage, including verification and retries.
 
-English defaults to LSAT and Korean defaults to LEET. Advanced settings can
-combine either language with either exam format and select a profile, reading set,
-skill, topic, and difficulty. Cross-language formats are labeled adapted.
+New practice uses LEET format in both languages, with English labeled as
+adapted. The server selects a pattern from past LEET exams automatically.
+Advanced settings offer skill, topic, and Easy, Medium, or Hard difficulty.
+Medium is the default. Previously saved LSAT practice remains in the library.
 For emulator verification and gated Cloud Run setup, see the
 [development reference](docs/development-reference.md#leet-practice-generator).
 

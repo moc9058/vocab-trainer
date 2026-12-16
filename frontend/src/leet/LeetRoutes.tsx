@@ -3,7 +3,7 @@ import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { ApiError, isRetryableError } from "../api/client";
 import {
   cancelLeetJob, generateLeet, getLeetHistory, getLeetJob, getLeetLibrary, getLeetOptions, questionPath, resolveLeet,
-  type Assignment, type Category, type Format, type Job, type Options, type PracticeLanguage, type Preview, type QuestionLink, type SavedUnit,
+  type Assignment, type Category, type Job, type Options, type PracticeLanguage, type Preview, type QuestionLink, type SavedUnit,
 } from "../api/leet";
 import { useI18n } from "../i18n/context";
 import type { TranslationKey } from "../i18n/translations";
@@ -17,7 +17,7 @@ const statuses = {
 } as const;
 
 const reasons: Partial<Record<string, TranslationKey>> = {
-  noMatch: "leetNoMatch", unknownSet: "leetNoMatch", unknownSkill: "leetNoMatch", unknownProfile: "leetNoMatch",
+  noMatch: "leetNoMatch", unknownSkill: "leetNoMatch",
   generationDisabled: "leetDisabled", previewChanged: "leetPreviewChanged", queueFull: "leetQueueFull",
   answerDisputed: "leetDisputed", sourceInsufficient: "leetSourceInsufficient", invalidModelOutput: "leetInvalidModel",
   workerUnavailable: "leetWorkerUnavailable", budgetExhausted: "leetBudget", versionUnavailable: "leetWorkerUnavailable",
@@ -41,7 +41,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 function Setup() {
   const { t, language: interfaceLanguage } = useI18n();
   const navigate = useNavigate();
-  const [assignment, setAssignment] = useState<Assignment>({ language: "en", category: "LR" });
+  const [assignment, setAssignment] = useState<Assignment>({ language: "en", category: "LR", difficulty: "medium" });
   const [options, setOptions] = useState<Options | null>(null);
   const [preview, setPreview] = useState<{ request: Assignment; value: Preview } | null>(null);
   const [previewError, setPreviewError] = useState<TranslationKey | null>(null);
@@ -92,9 +92,6 @@ function Setup() {
   const current = preview?.request === assignment ? preview.value : null;
   const category = assignment.category ?? "LR";
   const language = assignment.language ?? "en";
-  const format = assignment.format ?? current?.format ?? (language === "ko" ? "LEET" : "LSAT");
-  const profile = options?.profiles.find(p => p.id === assignment.profile);
-  const profiles = options?.profiles.filter(p => (p.category === category && p.format === format) || p.id === profile?.id) ?? [];
   async function generate() {
     if (!current || sending) return;
     pending.current = pending.current?.version === current.version ? pending.current :
@@ -152,7 +149,7 @@ function Setup() {
           </select>
         </Field>
         <Field label={t("leetSection")}>
-          <select className="app-field" value={category} onChange={e => update({ category: e.target.value as Category, skill: undefined, set: undefined })}>
+          <select className="app-field" value={category} onChange={e => update({ category: e.target.value as Category, skill: undefined })}>
             <option value="RC">{t("leetRC")}</option><option value="LR">{t("leetLR")}</option>
           </select>
         </Field>
@@ -160,23 +157,6 @@ function Setup() {
       <details className="mt-4">
         <summary>{t("leetAdvanced")}</summary>
         <fieldset disabled={sending} className="leet-fields mt-4">
-          <Field label={t("leetFormat")}>
-            <select className="app-field" value={assignment.format ?? ""} onChange={e => update({ format: (e.target.value || undefined) as Format | undefined, set: undefined })}>
-              <option value="">{t("leetAutomatic")}</option><option>LSAT</option><option>LEET</option>
-            </select>
-          </Field>
-          <Field label={t("leetProfile")}>
-            <select className="app-field" value={assignment.profile ?? ""} onChange={e => update({ profile: e.target.value || undefined, set: undefined })}>
-              <option value="">{t("leetPracticeMix")}</option>
-              {profiles.map(p => <option key={p.id}>{p.id}</option>)}
-            </select>
-          </Field>
-          {!!profile?.sets.length && category === "RC" && <Field label={t("leetSet")}>
-            <select className="app-field" value={assignment.set ?? ""} onChange={e => update({ set: Number(e.target.value) || undefined })}>
-              <option value="">{t("leetAutomatic")}</option>
-              {profile.sets.map(set => <option key={set}>{set}</option>)}
-            </select>
-          </Field>}
           <Field label={t("leetSkill")}>
             <select className="app-field" value={assignment.skill ?? ""} onChange={e => update({ skill: e.target.value || undefined })}>
               <option value="">{t("leetAutomatic")}</option>
@@ -189,8 +169,8 @@ function Setup() {
               onChange={e => update({ topic: e.target.value || undefined })} />
           </Field>
           <Field label={t("leetDifficulty")}>
-            <select className="app-field" value={assignment.difficulty ?? "mixed"} onChange={e => update({ difficulty: e.target.value as Assignment["difficulty"] })}>
-              <option value="mixed">{t("leetMixed")}</option><option value="easy">{t("leetEasy")}</option>
+            <select className="app-field" value={assignment.difficulty ?? "medium"} onChange={e => update({ difficulty: e.target.value as Assignment["difficulty"] })}>
+              <option value="easy">{t("leetEasy")}</option>
               <option value="medium">{t("leetMedium")}</option><option value="hard">{t("leetHard")}</option>
             </select>
           </Field>
@@ -200,9 +180,8 @@ function Setup() {
       </details>
       {!current && !previewError && options && <p role="status" className="app-meta mt-4">{t("leetResolving")}</p>}
       {current && <p role="status" className="app-meta mt-4">
-        {current.format} · {current.profile || t("leetPracticeMix")} · {t("leetQuestionCount").replace("{count}", String(current.size))}
-        {current.paired && ` · ${t("leetPair")}`}{current.adapted && ` · ${t("leetAdapted")}`}
-        {current.substituted && <span className="block">{t("leetSubstituted")}</span>}
+        {current.format} · {t("leetQuestionCount").replace("{count}", String(current.size))}
+        {current.adapted && ` · ${t("leetAdapted")}`}
       </p>}
       {(error || previewError) && <p role="alert" className="mt-3">{t((error || previewError)!)}
         {previewError === "leetUnavailable" && <button onClick={retry} className="app-button app-button-secondary ml-3">{t("leetRetry")}</button>}

@@ -6,19 +6,14 @@ export type PracticeLanguage = "en" | "ko";
 export interface Assignment {
   category?: Category;
   language?: PracticeLanguage;
-  format?: Format;
-  profile?: string;
-  set?: number;
   skill?: string;
   topic?: string;
-  difficulty?: "easy" | "medium" | "hard" | "mixed";
+  difficulty?: "easy" | "medium" | "hard";
   output?: "student_only" | "student_and_key";
 }
 export interface Options {
   enabled: boolean;
   available: boolean;
-  formats: Format[];
-  profiles: { id: string; category: Category; format: Format; sets: number[] }[];
   skills: Record<Category, Record<string, Record<PracticeLanguage, string>>>;
 }
 export interface Preview {
@@ -27,13 +22,10 @@ export interface Preview {
   language: PracticeLanguage;
   format: Format;
   adapted: boolean;
-  profile: string | null;
-  substituted: boolean;
-  set: number | null;
   size: number;
   mode: "one_set" | "one_item";
   topic: string;
-  paired: boolean;
+  difficulty: NonNullable<Assignment["difficulty"]>;
 }
 export type JobStatus = "queued" | "writing" | "checking" | "ready" | "withheld" | "failed" | "cancelled";
 export interface GenerationCost { usd: number | null; complete: boolean }

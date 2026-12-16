@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { acceptsLeetModel } from "./leet/assets.js";
-import { assignmentRequest, resolve, profiles } from "./leet/catalog.js";
+import { assignmentRequest, generationRequest, resolve, resolveGeneration, profiles } from "./leet/catalog.js";
 import { checkFinite, type Result } from "./leet/contracts.js";
 import { advance, initialWorkflow, RoleContractError, type Model } from "./leet/controller.js";
 import { printedProblem, render } from "./leet/render.js";
@@ -43,6 +43,26 @@ test("the exact nine profiles resolve in both languages and keep section convent
   assert.throws(() => assignmentRequest.parse({ recent_history: [] }));
   assert.equal(resolve({}).format, "LSAT");
   assert.equal(resolve({ language: "ko", category: "RC" }).items.length, 3);
+});
+
+test("public generation chooses LEET profiles internally and defaults difficulty to medium", () => {
+  for (const language of ["en", "ko"] as const) {
+    for (const category of ["RC", "LR"] as const) {
+      const a = resolveGeneration(generationRequest.parse({ language, category }));
+      assert.equal(a.format, "LEET");
+      assert.equal(a.language, language);
+      assert.equal(a.difficulty, "medium");
+      assert.equal(a.adapted, language === "en");
+      assert.equal(a.profile, null);
+      assert.equal(a.items.length, category === "RC" ? 3 : 1);
+      assert.ok(profilesFor(category).some(pattern =>
+        a.items.every(item => pattern.items.some(position => position.q === item.q && position.mode === item.mode))));
+    }
+  }
+  assert.equal(resolveGeneration({ difficulty: "hard" }).difficulty, "hard");
+  function profilesFor(category: "RC" | "LR") {
+    return [...profiles.values()].filter(p => p.format === "LEET" && p.category === category);
+  }
 });
 
 test("blind calls receive exactly one printed problem and final review runs even for identical polish", async () => {
