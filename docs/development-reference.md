@@ -996,11 +996,14 @@ charged against the job cap before a paid call, including uncertain usage
 after a crash. The input reservation uses UTF-8 bytes plus schema and message
 overhead and the output reservation uses the role's token ceiling.
 
-Set explicit dated model snapshots for `leet-architect`, `leet-author`,
+Set explicit API model IDs for `leet-architect`, `leet-author`,
 `leet-engineer`, `leet-solver`, `leet-adversary`, `leet-polisher`,
 `leet-editor`, and `leet-keycheck` in LLM Models. Choose models that support
-strict schema output. Use strong native writers for prose and reasoning models
-for planning and verification. Configure `LEET_INPUT_USD_PER_MILLION` and
+strict schema output. Use dated snapshots where the provider publishes them.
+GPT-6.3 Astra and GPT-6.2 Sol currently expose release IDs without date suffixes.
+Each job freezes the exact configured ID. Provider updates to a release ID can
+affect future calls using that ID. Use strong native writers for prose and reasoning
+models for planning and verification. Configure `LEET_INPUT_USD_PER_MILLION` and
 `LEET_OUTPUT_USD_PER_MILLION` at or above the highest cost of the chosen models,
 and `LEET_JOB_USD_LIMIT` (up to 25 USD). Run a bounded, separately authorized pilot
 before making paid generation generally available. `LEET_GENERATION_ENABLED=true`

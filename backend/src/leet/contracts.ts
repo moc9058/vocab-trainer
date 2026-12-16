@@ -84,3 +84,20 @@ export function checkFinite(model: NonNullable<Key["finite"]>): boolean[] | null
     }
   });
 }
+
+export function responseSchema(role: Role): Record<string, unknown> {
+  const raw = z.toJSONSchema(roleSchemas[role]);
+  const schema: unknown = JSON.parse(JSON.stringify(raw, (key, value) => {
+    if (key === "$schema") return undefined;
+    if (value && typeof value === "object" && Object.hasOwn(value, "const")) {
+      const { const: literal, ...rest } = value;
+      return { ...rest, enum: [literal] };
+    }
+    if (value && typeof value === "object" && Array.isArray(value.oneOf)) {
+      const { oneOf, ...rest } = value;
+      return { ...rest, anyOf: oneOf };
+    }
+    return value;
+  }));
+  return { name: `leet_${role}`, strict: true, schema };
+}

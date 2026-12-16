@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 const [project, region, option] = process.argv.slice(2);
 if (!project || !region || !/^[a-z0-9-]+$/.test(project + region) || (option && option !== "--provision")) {
@@ -80,9 +81,11 @@ if (enabled) {
   });
   if (!config.ok) throw new Error(`Cannot verify LEET model mappings in Firestore (HTTP ${config.status})`);
   const feature = (await config.json()).fields?.features?.mapValue?.fields ?? {};
+  const modelIds = new Set(JSON.parse(readFileSync(new URL("../src/leet/assets/model-ids.json", import.meta.url), "utf8")));
   for (const role of ["architect", "author", "engineer", "solver", "adversary", "polisher", "editor", "keycheck"]) {
-    if (!/\d{4}-\d{2}-\d{2}$/.test(feature[`leet-${role}`]?.stringValue ?? "")) {
-      throw new Error(`An explicit versioned model is required for leet-${role}`);
+    const model = feature[`leet-${role}`]?.stringValue;
+    if (!model || (!modelIds.has(model) && !/\d{4}-\d{2}-\d{2}$/.test(model))) {
+      throw new Error(`An explicit supported API model ID is required for leet-${role}`);
     }
   }
 }

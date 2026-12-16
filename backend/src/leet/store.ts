@@ -2,12 +2,11 @@ import { randomUUID } from "node:crypto";
 import { FieldPath, type Transaction } from "@google-cloud/firestore";
 import { db, getLLMModelConfig } from "../firestore.js";
 import { callLLM, recordUsage } from "../llm.js";
-import { z } from "zod";
 import { LLM_WORKER_LEET_MS } from "../llm-budget.js";
-import { pinVersion, pins, rolePrompt, roles } from "./assets.js";
+import { acceptsLeetModel, pinVersion, pins, rolePrompt, roles } from "./assets.js";
 import { canonical, hash, resolve, type Assignment, type AssignmentRequest, type Recent } from "./catalog.js";
 import { advance, initialWorkflow, RoleContractError, type Model, type Step, type Workflow } from "./controller.js";
-import { roleSchemas, type Key, type Role } from "./contracts.js";
+import { responseSchema, type Key, type Role } from "./contracts.js";
 import { configured, dispatch, emulator, priceLimits, workerConfigured, type Task } from "./dispatch.js";
 import { render, type PrintedUnit } from "./render.js";
 
@@ -96,7 +95,7 @@ export async function createJob(input: AssignmentRequest, version: string, opera
   if (view.version !== version) throw new LeetError(409, "previewChanged");
   const settings = scripted ? null : await getLLMModelConfig();
   const models = Object.fromEntries(roles.map(role => [role, scripted ? "scripted" : settings?.features?.[`leet-${role}`]]));
-  if (!scripted && roles.some(role => !/\d{4}-\d{2}-\d{2}$/.test(models[role] ?? ""))) {
+  if (!scripted && roles.some(role => !acceptsLeetModel(models[role]))) {
     throw new LeetError(503, "generationDisabled");
   }
   const id = randomUUID();
@@ -144,23 +143,6 @@ export async function cancelJob(id: string) {
     if (!terminal(job)) await finish(tx, job, { status: "cancelled" });
   });
   return readJob(id);
-}
-
-function responseSchema(role: Role): Record<string, unknown> {
-  const raw = z.toJSONSchema(roleSchemas[role]);
-  const schema: unknown = JSON.parse(JSON.stringify(raw, (key, value) => {
-    if (key === "$schema") return undefined;
-    if (value && typeof value === "object" && Object.hasOwn(value, "const")) {
-      const { const: literal, ...rest } = value;
-      return { ...rest, enum: [literal] };
-    }
-    if (value && typeof value === "object" && Array.isArray(value.oneOf)) {
-      const { oneOf, ...rest } = value;
-      return { ...rest, anyOf: oneOf };
-    }
-    return value;
-  }));
-  return { name: `leet_${role}`, strict: true, schema };
 }
 
 function leased(job: Job, token: string) {

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { acceptsLeetModel } from "./leet/assets.js";
 import { assignmentRequest, resolve, profiles } from "./leet/catalog.js";
 import { checkFinite, type Result } from "./leet/contracts.js";
 import { advance, initialWorkflow, RoleContractError, type Model } from "./leet/controller.js";
@@ -191,4 +192,12 @@ test("paired drills hide all other questions from blind reviews and require both
   assert.equal(state.stage, "approved");
   assert.equal(intact, 16);
   assert.equal(removed, 4);
+});
+
+test("LEET accepts official release IDs and dated snapshots without permitting arbitrary aliases", () => {
+  assert.equal(acceptsLeetModel("gpt-6.3-astra"), true);
+  assert.equal(acceptsLeetModel("gpt-6.2-sol"), true);
+  assert.equal(acceptsLeetModel("model-2026-09-01"), true);
+  assert.equal(acceptsLeetModel("latest"), false);
+  assert.equal(acceptsLeetModel(undefined), false);
 });
