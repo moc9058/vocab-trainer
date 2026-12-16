@@ -201,3 +201,15 @@ test("LEET accepts official release IDs and dated snapshots without permitting a
   assert.equal(acceptsLeetModel("latest"), false);
   assert.equal(acceptsLeetModel(undefined), false);
 });
+
+test("index-keyed verdicts can arrive in any order without changing the printed choices", async () => {
+  const state = await run(async (role, input) => {
+    const result = await scriptedModel(role, input);
+    if (role === "engineer") (result as Result<"engineer">).keys[0].verdicts.reverse();
+    if (role === "adversary") (result as Result<"adversary">).verdicts.reverse();
+    return result;
+  });
+  assert.equal(state.stage, "approved");
+  assert.deepEqual(state.keys?.[0].verdicts.map(v => v.index), [1, 2, 3, 4, 5]);
+  assert.equal(state.polished?.items[0].choices[1].text, "At noon");
+});

@@ -171,10 +171,13 @@ export function checkDraft(a: Assignment, plan: Result<"architect">, draft: Stud
     if ((task.finite || ["must", "could", "cannot"].includes(position.task)) && !key.finite) return issue("item", "missingFiniteModel");
     if (key.finite) {
       const result = checkFinite(key.finite);
+      if (!result) return issue("item", "invalidFiniteModel",
+        "The finite model could not be evaluated. Use declared variables and domain values in every clause, stay within 4,096 candidate states, and make sure at least one state satisfies all rules.");
       const expected = combination ? key.judgments.map(j => j.matches) : key.verdicts.map(v => v.matches);
-      if (!result || !allExist(key.finite.ruleRefs) ||
+      if (!allExist(key.finite.ruleRefs) ||
           (["must", "could", "cannot"].includes(position.task) && key.finite.quantifier !== position.task) ||
-          result.join() !== expected.join()) return issue("item", "invalidFiniteModel");
+          result.join() !== expected.join()) return issue("item", "invalidFiniteModel",
+        "Match the stem's quantifier, cite visible rules and align each predicate in printed option or component order with the verified verdict.");
     }
   }
   return null;
@@ -230,6 +233,9 @@ export async function advance(state: Workflow, a: Assignment, recent: Recent, mo
       const { directions, passages, anchors } = state.source!;
       const { items, keys } = await ask("engineer", { plan: state.plan, passages, anchors, format: a.format, language: a.language,
         tasks: a.items.map(item => ({ ...item, itemId: itemId(item.q) })), defect: state.defect?.kind === "item" ? state.defect : null });
+      // Verdicts are keyed by choice index. Normalize editorial record order
+      // without changing the order or text of any printed choice.
+      for (const key of keys) key.verdicts.sort((a, b) => a.index - b.index);
       const draft = { directions, passages, items };
       const defect = checkDraft(a, state.plan!, draft, keys);
       if (defect) return repair({ ...state, draft, keys }, defect);
@@ -256,6 +262,8 @@ export async function advance(state: Workflow, a: Assignment, recent: Recent, mo
         state.stage === "final" ? ask("keycheck", { problem, key }) : Promise.resolve(null),
         ...transferChecks,
       ]);
+      adversary.best.sort((a, b) => a - b);
+      adversary.verdicts.sort((a, b) => a.index - b.index);
       const refs = references([...sharedBlocks(student), ...student.items[index].display]);
       const expectedRefs = new Set([...key.evidence.map(e => e.ref), ...key.verdicts[key.index - 1].refs]);
       const validRefs = (ids: string[]) => ids.every(id => refs.has(id));
