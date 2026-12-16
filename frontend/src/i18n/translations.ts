@@ -1,6 +1,8 @@
 const translations = {
   en: {
     leetSourceValidation: "The draft reading or stimulus did not pass its structure and evidence-reference checks.",
+    leetItemValidation: "One or more questions failed checks on their structure, evidence or logic.",
+    leetVersionUnavailable: "This job used an earlier generation version. Start a new request to use the current version.",
     leetUnverifiedDraft: "Unverified question draft",
     leetStimulusDraft: "Reading or stimulus draft",
     leetDraftNotice: "Verification did not pass. The draft may be incomplete or contain errors.",
@@ -971,6 +973,8 @@ const translations = {
   },
   ja: {
     leetSourceValidation: "本文または論証の下書きが構成と根拠参照の検証を通過しませんでした。",
+    leetItemValidation: "設問の構成、根拠、または論理の検証を通過しなかった問題があります。",
+    leetVersionUnavailable: "この作成依頼は以前のバージョンを使用しています。最新版を使うには、新しく作成してください。",
     leetUnverifiedDraft: "未検証の問題案",
     leetStimulusDraft: "本文または論証の下書き",
     leetDraftNotice: "検証を通過していません。問題案には不足や誤りがある場合があります。",
@@ -1938,6 +1942,8 @@ const translations = {
   },
   ko: {
     leetSourceValidation: "지문 또는 논증 초안이 구성 및 근거 참조 검증을 통과하지 못했습니다.",
+    leetItemValidation: "문항의 구조, 근거 또는 논리 검증을 통과하지 못한 문제가 있습니다.",
+    leetVersionUnavailable: "이 작업은 이전 생성 버전을 사용했습니다. 현재 버전을 사용하려면 새로 요청하세요.",
     leetUnverifiedDraft: "검증되지 않은 문항 초안",
     leetStimulusDraft: "지문 또는 논증 초안",
     leetDraftNotice: "검증을 통과하지 못했습니다. 초안에 누락이나 오류가 있을 수 있습니다.",

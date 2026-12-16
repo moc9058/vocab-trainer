@@ -29,8 +29,9 @@ export interface LLMFeature {
 
 export const LLM_FEATURES: LLMFeature[] = [
   ...["architect", "author", "engineer", "solver", "adversary", "polisher", "editor", "keycheck"].map(role => ({
-    key: `leet-${role}`, routes: [`leet/${role}`], defaultTier: "full" as const, label: `LEET: ${role}`,
-    description: "Original bilingual practice generation and independent verification.",
+    key: `leet-${role}`, routes: [`leet/${role}`], defaultTier: "full" as const, label: role === "engineer" ? "LEET writer" : role === "solver" ? "LEET blind solver" : `LEET legacy: ${role}`,
+    description: role === "engineer" ? "Writes original bilingual practice and repairs flagged material." :
+      role === "solver" ? "Independently verifies one printed question at a time." : "Retained for rollback and historical usage.",
   })),
   ...["generate", "validate", "grade"].map(name => ({ key: `math-${name}`, routes: [`math/${name}`], defaultTier: "full" as const, label: `Mathematics: ${name}`, description: "Textbook-grounded mathematics tests." })),
   {

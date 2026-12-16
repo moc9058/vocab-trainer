@@ -958,6 +958,22 @@ Checkpoint commits are fenced by a lease
 and dispatch sequence. A Scheduler tick redrives due work with a fresh task
 name. A missing version safely ends the job.
 
+Standard writes one complete unit and validates its structure, references,
+choice and component mappings, and required finite models before freezing the
+printed copy. The solver receives one printed question per call. Publication
+requires one defensible answer per item and agreement with the writer's key.
+The sealed keys use the solver's verified citations and explanations. The
+student copy, sealed keys, initial attempt, and ready status commit together.
+
+Each checkpoint makes at most one model call. The worker persists one shared
+rewrite and two item rewrites per unit. An item repair can replace only its
+assigned item and key. Its siblings keep approval only while their printed
+input, writer key, and review configuration stay identical. Shared repairs
+invalidate all approvals. Style advisories are recorded without consuming
+a repair. Malformed and truncated responses record the role and stage and
+stop with a format failure. Transient worker failures use the existing retry
+limit. Published sessions keep their existing format and review routes.
+
 Drafts and rejections live in `leet_generation`, progress in `leet_workflows`,
 reviews in `leet_evaluations`, spend reservations in `leet_usage`, and sealed
 answer keys in `leet_keys`. Only the approved study copy appears in
@@ -1031,16 +1047,18 @@ charged against the job cap before a paid call, including uncertain usage
 after a crash. The input reservation uses UTF-8 bytes plus schema and message
 overhead and the output reservation uses the role's token ceiling.
 
-Set explicit API model IDs for `leet-architect`, `leet-author`,
-`leet-engineer`, `leet-solver`, `leet-adversary`, `leet-polisher`,
-`leet-editor`, and `leet-keycheck` in LLM Models. Choose models that support
-strict schema output. Use dated snapshots where the provider publishes them.
-GPT-6.3 Astra and GPT-6.2 Sol currently expose release IDs without date suffixes.
-Each job freezes the exact configured ID. Provider updates to a release ID can
-affect future calls using that ID. Use strong native writers for prose and reasoning
-models for planning and verification. Configure `LEET_INPUT_USD_PER_MILLION` and
-`LEET_OUTPUT_USD_PER_MILLION` at or above the highest cost of the chosen models,
-and `LEET_JOB_USD_LIMIT` (up to 25 USD). Run a bounded, separately authorized pilot
+Set explicit API model IDs for `leet-engineer` (writer) and `leet-solver`
+(blind solver) in LLM Models. The earlier feature mappings remain available
+for rollback and historical usage. Choose models that support strict schema
+output. Each job freezes the configured model IDs. Call reservations include
+output ceilings of 12,288 completion tokens for the writer and 4,096 for the
+solver, within the existing 110-second model timeout. Configure
+`LEET_INPUT_USD_PER_MILLION` and `LEET_OUTPUT_USD_PER_MILLION` at or above the
+highest cost of the chosen models, and `LEET_JOB_USD_LIMIT` (up to 25 USD).
+Disable new starts and drain active jobs before changing the pinned workflow.
+Use `check-leet-jobs.mjs PROJECT REGION --validate-disabled` to check worker
+readiness, pricing and model mappings while starts are disabled. Run a
+bounded, separately authorized pilot
 before making paid generation generally available. `LEET_GENERATION_ENABLED=true`
 opens paid starts, while `LEET_VISIBLE=true` shows the subject card. The separate
 flags let the backend ship first and preserve access to saved history on rollback.

@@ -27,6 +27,8 @@ export interface Preview {
   difficulty: NonNullable<Assignment["difficulty"]>;
 }
 export type JobStatus = "queued" | "writing" | "checking" | "ready" | "withheld" | "failed" | "cancelled";
+export type JobReason = "answerDisputed" | "sourceValidation" | "sourceInsufficient" | "itemValidation" |
+  "invalidModelOutput" | "workerUnavailable" | "budgetExhausted" | "versionUnavailable";
 export interface GenerationCost { usd: number | null; complete: boolean }
 export interface QuestionLink { sessionId: string; itemId: string }
 export interface SavedUnit {
@@ -41,7 +43,7 @@ export interface SavedUnit {
 export interface Job {
   id: string;
   status: JobStatus;
-  reason: string | null;
+  reason: JobReason | null;
   sessionId: string | null;
   completed: number;
   count: number;

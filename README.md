@@ -80,7 +80,11 @@ The question library contains approved practice.
 New practice uses LEET format in both languages, with English labeled as
 adapted. The server selects a pattern from past LEET exams automatically.
 Advanced settings offer skill, topic, and Easy, Medium, or Hard difficulty.
-Medium is the default. Previously saved LSAT practice remains in the library.
+Medium is the default. One writer prepares the full unit, then a blind solver
+checks each question against the same copy shown in practice. Checking a clean
+reasoning problem takes two model calls and a clean three-question reading set
+takes four. When a check pinpoints a problem, the writer revises the affected
+material. Previously saved LSAT practice remains in the library.
 For emulator verification and gated Cloud Run setup, see the
 [development reference](docs/development-reference.md#leet-practice-generator).
 

@@ -15,10 +15,10 @@ export function render(assignment: Assignment, draft: Student) {
 }
 export type PrintedUnit = ReturnType<typeof render>;
 
-export function printedProblem(unit: PrintedUnit, index: number, onlyPassage?: number) {
+export function printedProblem(unit: PrintedUnit, index: number) {
   const item = unit.items[index];
   const stem = { stem: item.stem };
-  const source = { passages: onlyPassage === undefined ? unit.passages : [unit.passages[onlyPassage]] };
+  const source = { passages: unit.passages };
   return {
     directions: unit.directions,
     sections: unit.category === "LR" && unit.format === "LEET" ? [stem, source] : [source, stem],

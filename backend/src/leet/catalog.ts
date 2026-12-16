@@ -158,7 +158,12 @@ export function resolveGeneration(request: GenerationRequest, recent: Recent = [
 }
 
 export function options(enabled: boolean, available: boolean) {
+  const skills = (category: "RC" | "LR") => {
+    const eligible = new Set([...profiles.values()].filter(p => p.format === "LEET" && p.category === category)
+      .flatMap(p => p.items.map(item => item.skill)));
+    return Object.fromEntries(Object.entries(catalog.categories[category].skills).filter(([skill]) => eligible.has(skill)));
+  };
   // Older bundled clients expect a profile array even when no profiles are selectable.
   return { enabled, available, formats: ["LEET"], profiles: [],
-    skills: { RC: catalog.categories.RC.skills, LR: catalog.categories.LR.skills } };
+    skills: { RC: skills("RC"), LR: skills("LR") } };
 }

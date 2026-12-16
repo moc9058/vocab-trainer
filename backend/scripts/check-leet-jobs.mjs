@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 const [project, region, option] = process.argv.slice(2);
-if (!project || !region || !/^[a-z0-9-]+$/.test(project + region) || (option && option !== "--provision")) {
-  throw new Error("Usage: node backend/scripts/check-leet-jobs.mjs PROJECT REGION [--provision]");
+if (!project || !region || !/^[a-z0-9-]+$/.test(project + region) || (option && !["--provision", "--validate-disabled"].includes(option))) {
+  throw new Error("Usage: node backend/scripts/check-leet-jobs.mjs PROJECT REGION [--provision | --validate-disabled]");
 }
 const windows = process.platform === "win32";
 function gcloud(args) {
@@ -63,7 +63,8 @@ if (option === "--provision") {
 }
 
 const enabled = env.LEET_GENERATION_ENABLED === "true";
-if (!enabled && !env.LEET_TASK_QUEUE) {
+const validateModels = enabled || option === "--validate-disabled";
+if (!validateModels && !env.LEET_TASK_QUEUE) {
   console.log("LEET generation is disabled and its worker is unconfigured.");
   process.exit(0);
 }
@@ -71,18 +72,18 @@ if (env.LEET_TASK_PROJECT !== project || env.LEET_TASK_REGION !== region || !env
     !env.LEET_TASK_QUEUE || env.LEET_WORKER_URL !== service.status.url) {
   throw new Error("LEET generation worker configuration does not match this deployment");
 }
-if (enabled && (!["LEET_INPUT_USD_PER_MILLION", "LEET_OUTPUT_USD_PER_MILLION", "LEET_JOB_USD_LIMIT"].every(k =>
+if (validateModels && (!["LEET_INPUT_USD_PER_MILLION", "LEET_OUTPUT_USD_PER_MILLION", "LEET_JOB_USD_LIMIT"].every(k =>
     Number.isFinite(Number(env[k])) && Number(env[k]) > 0) || Number(env.LEET_JOB_USD_LIMIT) > 25)) {
   throw new Error("LEET requires explicit input/output price ceilings and a positive job budget of at most 25 USD");
 }
-if (enabled) {
+if (validateModels) {
   const config = await fetch(`https://firestore.googleapis.com/v1/projects/${project}/databases/vocab-database/documents/config/llm_models`, {
     headers: { Authorization: `Bearer ${gcloud(["auth", "print-access-token"])}` }, signal: AbortSignal.timeout(10_000),
   });
   if (!config.ok) throw new Error(`Cannot verify LEET model mappings in Firestore (HTTP ${config.status})`);
   const feature = (await config.json()).fields?.features?.mapValue?.fields ?? {};
   const modelIds = new Set(JSON.parse(readFileSync(new URL("../src/leet/assets/model-ids.json", import.meta.url), "utf8")));
-  for (const role of ["architect", "author", "engineer", "solver", "adversary", "polisher", "editor", "keycheck"]) {
+  for (const role of ["engineer", "solver"]) {
     const model = feature[`leet-${role}`]?.stringValue;
     if (!model || (!modelIds.has(model) && !/\d{4}-\d{2}-\d{2}$/.test(model))) {
       throw new Error(`An explicit supported API model ID is required for leet-${role}`);

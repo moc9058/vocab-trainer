@@ -32,12 +32,13 @@ export default function Draft({ id }: { id: string }) {
     {passage.blocks.map((block, i) => <Display key={i} block={block} linkable={false} />)}
   </section>);
   const stemFirst = copy.category === "LR" && copy.format === "LEET";
+  const hasQuestions = copy.items.length > 0;
   return <section className="leet-card mt-4" aria-labelledby="leet-draft-title">
-    <h2 className="app-section-title" id="leet-draft-title">{t(copy.items.length ? "leetUnverifiedDraft" : "leetStimulusDraft")}</h2>
-    <p className="app-meta mt-1">{t(copy.items.length ? "leetDraftNotice" : "leetStimulusNotice")}</p>
+    <h2 className="app-section-title" id="leet-draft-title">{t(hasQuestions ? "leetUnverifiedDraft" : "leetStimulusDraft")}</h2>
+    <p className="app-meta mt-1">{t(hasQuestions ? "leetDraftNotice" : "leetStimulusNotice")}</p>
     <div lang={copy.language} className="mt-4">
       <p className="leet-prose">{copy.directions}</p>
-      {(!stemFirst || !copy.items.length) && passages}
+      {(!stemFirst || !hasQuestions) && passages}
       {copy.items.map((item, index) => <section className="mt-4" key={index}>
         <h3 className="app-section-title">{t("leetQuestion")} {item.number}</h3>
         <p className="leet-prose">{item.stem}</p>

@@ -227,3 +227,23 @@ test("a historical withheld job describes a missing draft directly", async ({ pa
   await expect(page.getByText("No viewable draft was saved for this run.")).toBeVisible();
   await expect(page.getByText(/structure and evidence-reference checks/)).toBeVisible();
 });
+
+test("withheld item validation shows an unverified draft without answer controls", async ({ page }) => {
+  await mockPractice(page, { language: "en", category: "LR" });
+  await page.route("**/api/leet/jobs/job", route => route.fulfill({ json: {
+    id: "job", sessionId: null, status: "withheld", reason: "itemValidation", completed: 0, count: 1,
+    cost: { usd: 0.01, complete: true }, createdAt: Date.now(), category: "LR", language: "en", format: "LEET",
+  } satisfies Job }));
+  await page.route("**/api/leet/jobs/job/draft", route => route.fulfill({ json: { copy: {
+    language: "en", category: "LR", adapted: true, format: "LEET", directions: "Choose the best answer.",
+    passages: [{ label: "", blocks: [{ kind: "text", id: "p1", text: "The museum keeps a catalogue.", label: "" }] }],
+    items: [{ id: "q1", number: 1, stem: "What does the museum keep?", statements: [], display: [],
+      choices: [..."①②③④⑤"].map((label, i) => ({ index: i + 1, label, text: `Option ${i + 1}` })) }],
+  } } }));
+  await page.goto("/leet/jobs/job");
+  await expect(page.getByText(/questions failed checks/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: /unverified.*draft/i })).toBeVisible();
+  await expect(page.getByText("The museum keeps a catalogue.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /show answer/i })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open practice" })).toHaveCount(0);
+});

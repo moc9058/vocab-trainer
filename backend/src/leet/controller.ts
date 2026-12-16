@@ -1,116 +1,133 @@
-import { choicePolicy } from "./assets.js";
+import { choicePolicy, pinVersion } from "./assets.js";
 import { canonical, hash, type Assignment, type Recent } from "./catalog.js";
 import { checkFinite, roleSchemas, studentSchema, type Block, type Key, type Result, type Role, type Student } from "./contracts.js";
-import { printedProblem, render } from "./render.js";
+import { printedProblem, render, type PrintedUnit } from "./render.js";
 
 export const itemId = (position: number) => `q${position}`;
 export type Model = (role: Role, input: unknown) => Promise<unknown>;
-type Repair = { kind: "source" | "item"; code: string; detail: string };
-type Stage = "architect" | "author" | "engineer" | "review" | "polisher" | "final" | "editor" | "approved" | "withheld";
+type Candidate = Result<"engineer">;
+type Stage = "write" | "solve" | "approved" | "withheld";
+type Defect = {
+  stage: "sourceValidation" | "itemValidation" | "answerDisputed";
+  scope: "source" | "item";
+  itemId: string | null;
+  field: string;
+  rule: string;
+  feedback: string;
+};
+type Approval = { itemId: string; digest: string; publishedKey: Key };
 export interface Workflow {
   stage: Stage;
   revision: number;
   sourceRewrites: number;
   itemRewrites: number;
-  cursor: number;
-  defect: Repair | null;
-  plan: Result<"architect"> | null;
-  source: Result<"author"> | null;
-  draft: Student | null;
-  polished: Student | null;
-  keys: Key[] | null;
+  defect: Defect | null;
+  candidate: Candidate | null;
+  printed: PrintedUnit | null;
+  approvals: Approval[];
 }
+
 export const initialWorkflow = (): Workflow => ({
-  stage: "architect", revision: 0, sourceRewrites: 0, itemRewrites: 0, cursor: 0,
-  defect: null, plan: null, source: null, draft: null, polished: null, keys: null,
+  stage: "write", revision: 0, sourceRewrites: 0, itemRewrites: 0,
+  defect: null, candidate: null, printed: null, approvals: [],
 });
-export class RoleContractError extends Error {}
-type Evaluation = { itemId: string; hash: string; solver: Result<"solver">; adversary: Result<"adversary">; transfer: Result<"solver">[]; keycheck: Result<"keycheck"> | null; advisories: string[] };
+
+export class RoleContractError extends Error {
+  constructor(readonly role: Role, readonly rule: "schema" | "json" | "truncated" | "inputLimit",
+    readonly visible?: { draft: unknown; source: unknown }) {
+    super(`${role}: ${rule}`);
+  }
+}
+
 export interface Step {
   state: Workflow;
-  evaluation?: Evaluation;
-  editorial?: Result<"editor">;
-  rejection?: Repair;
-  rejectedWorkflow?: Workflow;
+  evaluation?: { itemId: string; digest: string; solver: Result<"solver">; advisories: string[] };
+  rejection?: Defect;
 }
-const issue = (kind: Repair["kind"], code: string, detail = code): Repair => ({ kind, code, detail });
 
-function repair(state: Workflow, defect: Repair): Step {
-  const { kind } = defect;
-  const exhausted = kind === "source" ? state.sourceRewrites >= 1 : state.itemRewrites >= 2;
-  if (exhausted) return { state: { ...state, stage: "withheld", defect }, rejection: defect, rejectedWorkflow: state };
-  return { state: { ...state, stage: kind === "source" ? "author" : "engineer", cursor: 0,
-    revision: state.revision + 1, defect, draft: null, polished: null, keys: null,
-    source: kind === "source" ? null : state.source,
-    sourceRewrites: state.sourceRewrites + Number(kind === "source"),
-    itemRewrites: state.itemRewrites + Number(kind === "item") }, rejection: defect, rejectedWorkflow: state };
+function repair(state: Workflow, defect: Defect): Step {
+  const shared = defect.scope === "source";
+  const exhausted = shared ? state.sourceRewrites >= 1 : state.itemRewrites >= 2;
+  return {
+    state: { ...state, defect, stage: exhausted ? "withheld" : "write",
+      approvals: shared ? [] : state.approvals.filter(a => a.itemId !== defect.itemId),
+      revision: state.revision + Number(!exhausted),
+      sourceRewrites: state.sourceRewrites + Number(shared && !exhausted),
+      itemRewrites: state.itemRewrites + Number(!shared && !exhausted) },
+    rejection: defect,
+  };
 }
+
+const sourceIssue = (field: string, rule: string, feedback: string): Defect =>
+  ({ stage: "sourceValidation", scope: "source", itemId: null, field, rule, feedback });
+const itemIssue = (id: string, field: string, rule: string, feedback: string): Defect =>
+  ({ stage: "itemValidation", scope: "item", itemId: id, field, rule, feedback });
 
 function references(blocks: Block[]) {
   const map = new Map<string, string>();
   function add(id: string, text: string) {
-    if (map.has(id)) throw new Error("Repeated reference");
+    if (map.has(id)) throw new Error(`Reference "${id}" occurs more than once. Give distinct content distinct IDs.`);
     map.set(id, text);
   }
+
   for (const block of blocks) {
     switch (block.kind) {
-      case "text": add(block.id, block.text); break;
+      case "text":
+        add(block.id, block.text);
+        break;
       case "table":
         add(block.id, block.label);
-        if (new Set(block.columns).size !== block.columns.length) throw new Error("Duplicate column");
+        if (new Set(block.columns).size !== block.columns.length) throw new Error(`Table "${block.id}" has duplicate columns.`);
         for (const row of block.rows) {
+          if (row.cells.length !== block.columns.length) throw new Error(`Row "${row.id}" in "${block.id}" must have ${block.columns.length} cells.`);
           add(row.id, row.cells.map(c => c.text).join(" | "));
-          if (row.cells.length !== block.columns.length) throw new Error("Mismatched columns");
           row.cells.forEach(cell => add(cell.id, cell.text));
         }
         break;
       case "diagram": {
         add(block.id, block.equivalent);
         const ids = new Set(block.nodes.map(node => node.id));
-        if (block.edges.some(edge => !ids.has(edge.from) || !ids.has(edge.to))) throw new Error("Missing diagram node");
         block.nodes.forEach(node => add(node.id, node.text));
-        block.edges.forEach(edge => add(edge.id, edge.text));
+        for (const edge of block.edges) {
+          if (!ids.has(edge.from) || !ids.has(edge.to)) throw new Error(`Edge "${edge.id}" must connect declared nodes of diagram "${block.id}".`);
+          add(edge.id, edge.text);
+        }
         break;
       }
     }
   }
   return map;
 }
-const sharedBlocks = (draft: Pick<Student, "passages">) => draft.passages.flatMap(p => p.blocks);
-function textBlocks(blocks: Block[]): boolean {
-  try { references(blocks); return true; } catch { return false; }
-}
-function sourceProblem(a: Assignment, source: Result<"author">): string | null {
-  const labels = a.reading?.kind === "pair" ? ["A", "B"] : [""];
-  if (source.passages.length !== labels.length || source.passages.some((p, i) => p.label !== labels[i])) {
-    return labels.length === 2 ? "Return exactly two passages labeled A and B." :
-      "Return exactly one passage with an empty label.";
-  }
-  const blocks = sharedBlocks(source);
-  if (!textBlocks(blocks)) {
-    return "Use unique reference IDs and make table rows and diagram links match their definitions.";
-  }
-  const refs = references(blocks);
-  if (!source.anchors.every(anchor => refs.get(anchor.ref)?.includes(anchor.quote))) {
-    return "Each anchor must use a visible reference ID and quote text from that reference verbatim.";
-  }
-  if (!source.passages.every(p => source.anchors.some(anchor => references(p.blocks).has(anchor.ref)))) {
-    return "Cite at least one visible anchor in each passage.";
-  }
-  return null;
-}
-const normalize = (text: string) => text.normalize("NFKC").toLowerCase().replace(/[\p{P}\s]+/gu, "");
-const sorted = (values: string[]) => [...values].sort().join();
-const fullIndices = (records: { index: number }[]) => records.every((v, i) => v.index === i + 1);
-const choiceLength = (text: string) => Array.from(text.replace(/\s/gu, "")).length;
 
-function cueAdvisories(a: Assignment, draft: Student, index: number, key: Key): string[] {
-  const item = draft.items[index];
+const sharedBlocks = (passages: Student["passages"]) => passages.flatMap(p => p.blocks);
+const normalize = (text: string) => text.normalize("NFKC").toLowerCase().replace(/[\p{P}\s]+/gu, "");
+const fullIndices = (records: { index: number }[]) => records.length === 5 &&
+  new Set(records.map(v => v.index)).size === 5;
+const choiceLength = (text: string) => Array.from(text.replace(/\s/gu, "")).length;
+const message = (error: unknown) => error instanceof Error ? error.message : String(error);
+
+function evidenceProblem(refs: Map<string, string>, anchors: Key["evidence"]) {
+  const broken = anchors.find(anchor => !refs.get(anchor.ref)?.includes(anchor.quote));
+  return broken ? `Quote exact visible text from "${broken.ref}" or replace the citation with a valid reference and quote.` : null;
+}
+
+function badReference(refs: Map<string, string>, records: { refs: string[] }[]) {
+  return records.flatMap(record => record.refs).find(ref => !refs.has(ref));
+}
+
+function cueAdvisories(a: Assignment, index: number, item: Student["items"][number], key: Key, refs: Map<string, string>) {
   if (item.statements.length || a.items[index].mode === "diagram") return [];
+  const lengths = item.choices.map(o => choiceLength(o.text));
+  const ownLength = lengths[key.index - 1];
+  const mean = (lengths.reduce((n, v) => n + v, 0) - ownLength) / 4;
+  const numeric = item.choices.every(o => /^\s*[+-]?\d[\d.,%/ +−-]*\s*$/.test(o.text));
+  const long = !numeric && mean >= choicePolicy.minMeanLength &&
+    ownLength / mean > choicePolicy.lengthRatio && ownLength - mean >= choicePolicy.lengthDifference;
+
   const token = (value: string) => a.language === "ko" ?
     Array.from(normalize(value)).filter(ch => /[가-힣]/u.test(ch)) :
     (value.toLowerCase().match(/[a-z]{4,}/g) ?? []);
-  const source = new Set(token([...references([...sharedBlocks(draft), ...item.display]).values()].join(" ")));
+  const source = new Set(token([...refs.values()].join(" ")));
   const ratios = item.choices.map(option => {
     const words = [...new Set(token(option.text))];
     return words.length >= 3 ? words.filter(word => source.has(word)).length / words.length : 0;
@@ -120,194 +137,239 @@ function cueAdvisories(a: Assignment, draft: Student, index: number, key: Key): 
     own - Math.max(...ratios.filter((_, i) => i !== key.index - 1)) > choicePolicy.overlapLead;
   const hedged = item.choices.map(c => /\b(?:sometimes|might|possibly|can|may|some)\b|수 있다|가능성이|때때로|일부/iu.test(c.text));
   return [
+    ...(long ? ["choiceLength"] : []),
     ...(overlap ? ["uniqueSourceOverlap"] : []),
     ...(hedged[key.index - 1] && hedged.filter(Boolean).length === 1 ? ["uniqueHedge"] : []),
   ];
 }
 
-export function checkDraft(a: Assignment, plan: Result<"architect">, draft: Student, keys: Key[]): Repair | null {
-  if (!studentSchema.safeParse(draft).success || draft.items.length !== a.items.length || keys.length !== draft.items.length ||
-      JSON.stringify(draft).length > 65_000) return issue("item", "invalidDraft");
-  const source = sharedBlocks(draft);
-  if (!textBlocks(source) || draft.passages.map(p => p.label).join() !== (a.reading?.kind === "pair" ? "A,B" : "")) {
-    return issue("source", "invalidSource");
+// Only exact shared blocks can disappear from an item. Preserve conflicting
+// blocks in the private candidate for the repair call and audit.
+function normalizeCandidate(a: Assignment, candidate: Candidate) {
+  if (a.reading?.kind !== "pair" && candidate.passages?.length === 1) candidate.passages[0].label = "";
+  const shared = new Map(sharedBlocks(candidate.passages ?? []).map(block => [block.id, canonical(block)]));
+  for (const item of candidate.items) {
+    item.display = item.display.filter(block => shared.get(block.id) !== canonical(block));
   }
-  for (const [index, item] of draft.items.entries()) {
+  for (const key of candidate.keys) {
+    if (fullIndices(key.verdicts)) key.verdicts.sort((a, b) => a.index - b.index);
+  }
+}
+
+function checkDraft(a: Assignment, draft: Candidate): Defect | null {
+  const { directions, passages, items, keys } = draft;
+  const labels = a.reading?.kind === "pair" ? ["A", "B"] : [""];
+  if (!directions || passages?.length !== labels.length || passages.some((p, i) => p.label !== labels[i])) {
+    return sourceIssue("directions/passages", "sourceLayout",
+      `Provide directions and ${labels.length === 2 ? "two passages labeled A and B" : "one passage with an empty label"}.`);
+  }
+  const source = sharedBlocks(passages);
+  let sharedRefs: Map<string, string>;
+  try { sharedRefs = references(source); }
+  catch (error) { return sourceIssue("passages.blocks", "sourceReferences", message(error)); }
+
+  const expectedIds = a.items.map(position => itemId(position.q));
+  const extra = [...items.map(item => item.id), ...keys.map(key => key.itemId)].find(id => !expectedIds.includes(id));
+  if (extra) return sourceIssue("items/keys", "unexpectedItem", `Remove unexpected item or key "${extra}". Use assigned IDs in order: ${expectedIds.join(", ")}.`);
+  for (const id of expectedIds) {
+    if (items.filter(item => item.id === id).length !== 1 || keys.filter(key => key.itemId === id).length !== 1) {
+      return itemIssue(id, "item/key", "itemMultiplicity", `Return one item and one key for "${id}".`);
+    }
+  }
+  if (items.some((item, i) => item.id !== expectedIds[i]) || keys.some((key, i) => key.itemId !== expectedIds[i])) {
+    return sourceIssue("items/keys", "itemOrder", `Use assigned question order in both arrays: ${expectedIds.join(", ")}.`);
+  }
+  if (JSON.stringify({ directions, passages, items }).length > 65_000) {
+    return sourceIssue("passages/items", "copySize", "Shorten the complete student copy to fit within 65,000 characters.");
+  }
+
+  const stems = new Set<string>();
+  for (const [index, item] of items.entries()) {
     const position = a.items[index];
-    const task = plan.tasks[index];
+    const requiredQuantifier = ["must", "could", "cannot"].includes(position.task) ? position.task : null;
     const key = keys[index];
-    if (item.id !== itemId(position.q) || key.itemId !== item.id || key.closest === key.index || !fullIndices(key.verdicts)) {
-      return issue("item", "invalidKey");
+    const issue = (field: string, rule: string, feedback: string) => itemIssue(item.id, field, rule, feedback);
+    if (stems.has(normalize(item.stem))) return issue("stem", "repeatedTask", "Ask a distinct question without giving away another answer.");
+    stems.add(normalize(item.stem));
+    if (key.closest === key.index || !fullIndices(key.verdicts)) {
+      return issue("key", "invalidKey", "Name a different closest rival and supply exactly one verdict for each choice index 1–5.");
     }
-    if (!textBlocks([...source, ...item.display])) {
-      return issue("item", "invalidDisplay", "Put only new item-specific evidence in display. Use unique reference IDs across the shared source and item display. Leave display empty when there is no supplement or display needed.");
-    }
-    const refs = references([...source, ...item.display]);
-    const allExist = (values: string[]) => values.every(ref => refs.has(ref));
-    if (!key.evidence.every(anchor => refs.get(anchor.ref)?.includes(anchor.quote)) ||
-        !key.verdicts.every(v => allExist(v.refs)) || !key.judgments.every(v => allExist(v.refs))) return issue("item", "missingEvidence");
-    const pair = task.needsBoth && draft.passages.length === 2;
-    if (pair && !draft.passages.every(p => key.evidence.some(e => references(p.blocks).has(e.ref)))) return issue("item", "pairEvidence");
-    if (key.verdicts.some(v => v.matches !== (position.negative ? v.index !== key.index : v.index === key.index)) ||
-        (position.negative && key.support !== "INFERENCE")) return issue("item", "wrongPolarity");
+    const conflict = item.display.find(block => sharedRefs.has(block.id));
+    if (conflict) return issue("display", "conflictingDisplay",
+      `Display block "${conflict.id}" conflicts with shared reference "${conflict.id}". Omit the repeated block or assign new content a unique ID.`);
+    let refs: Map<string, string>;
+    try { refs = references([...source, ...item.display]); }
+    catch (error) { return issue("display", "displayReferences", message(error)); }
+    const badQuote = evidenceProblem(refs, key.evidence);
+    const badRef = badReference(refs, [...key.verdicts, ...key.judgments]);
+    if (badQuote) return issue("key.evidence", "invalidQuote", badQuote);
+    if (badRef) return issue("key.verdicts/judgments", "missingReference", `Replace unknown reference "${badRef}" with a visible reference ID.`);
+
     const combination = position.mode === "combination";
+    const expected = (choice: number) => position.negative ? choice !== key.index : choice === key.index;
+    if (key.verdicts.some(v => v.matches !== expected(v.index))) {
+      return issue("key.verdicts", "wrongPolarity", "Match the stem's polarity: verdicts describe whether each choice satisfies the underlying positive criterion.");
+    }
     if (combination) {
       const labels = item.statements.map(s => s.label);
       if (labels.length < 3 || labels.join() !== ["ㄱ", "ㄴ", "ㄷ", "ㄹ"].slice(0, labels.length).join() ||
           key.judgments.map(j => j.label).join() !== labels.join() ||
-          new Set(item.choices.map(o => sorted(o.subset))).size !== 5 ||
-          item.choices.some(o => o.text || o.subset.some(v => !labels.includes(v)) || o.subset.join() !== labels.filter(v => o.subset.includes(v)).join()) ||
-          item.choices[key.index - 1].subset.join() !== key.judgments.filter(j => j.matches).map(j => j.label).join()) {
-        return issue("item", "invalidCombination");
+          new Set(item.choices.map(o => o.subset.join())).size !== 5 ||
+          item.choices.some(o => o.text || o.subset.join() !== labels.filter(v => o.subset.includes(v)).join())) {
+        return issue("statements/choices", "invalidCombination", "Use ordered component labels and five distinct, ordered subsets. Give one judgment per component.");
       }
-    } else {
-      if (item.statements.length || key.judgments.length || item.choices.some(o => o.subset.length || !normalize(o.text) ||
-          /^\s*(?:[A-E][.)\]:：]|[①②③④⑤])/.test(o.text)) ||
-          new Set(item.choices.map(o => normalize(o.text))).size !== 5) return issue("item", "invalidChoices");
-      const lengths = item.choices.map(o => choiceLength(o.text));
-      const keyLength = lengths[key.index - 1];
-      const mean = (lengths.reduce((n, v) => n + v, 0) - keyLength) / 4;
-      const numeric = item.choices.every(o => /^\s*[+-]?\d[\d.,%/ +−-]*\s*$/.test(o.text));
-      if (!numeric && position.mode !== "diagram" && mean >= choicePolicy.minMeanLength && keyLength / mean > choicePolicy.lengthRatio && keyLength - mean >= choicePolicy.lengthDifference) {
-        return issue("item", "choiceLength");
+      const supported = key.judgments.filter(j => j.matches).map(j => j.label).join();
+      if (item.choices.some((choice, i) => (choice.subset.join() === supported) !== expected(i + 1))) {
+        return issue("key.judgments", "combinationMismatch", "Make the component judgments, printed subsets, choice verdicts and key agree.");
       }
+    } else if (item.statements.length || key.judgments.length || item.choices.some(o => o.subset.length || !normalize(o.text) ||
+        /^\s*(?:[A-E][.)\]:：]|[①②③④⑤])/.test(o.text)) ||
+        new Set(item.choices.map(o => normalize(o.text))).size !== 5) {
+      return issue("choices", "invalidChoices", "Supply five distinct plain-text choices without labels or component subsets.");
     }
-    if (position.mode === "supplement" && !item.display.length) return issue("item", "missingSupplement");
+    if (position.mode === "supplement" && !item.display.length) return issue("display", "missingSupplement", "Add the item-specific supplement needed to solve this question.");
     if (position.mode === "diagram" && ![...source, ...item.display].some(b => b.kind === "diagram" || b.kind === "table")) {
-      return issue("item", "missingDiagram");
+      return issue("display", "missingDiagram", "Provide a referenced table or diagram.");
     }
-    if (position.mode === "completion" && ([
-      item.stem, ...references([...source, ...item.display]).values(),
-    ].join("\n").match(/\[BLANK\]/g) ?? []).length !== 1) return issue("item", "missingBlank");
-    if ((task.finite || ["must", "could", "cannot"].includes(position.task)) && !key.finite) return issue("item", "missingFiniteModel");
+    const blanks = ([item.stem, ...refs.values()].join("\n").match(/\[BLANK\]/g) ?? []).length;
+    if (blanks !== Number(position.mode === "completion")) {
+      const feedback = position.mode === "completion" ? "Include exactly one [BLANK] in the stimulus or stem." : "Remove the unexpected [BLANK].";
+      // An item-only rewrite cannot change a marker in the shared passage.
+      const sourceBlanks = [...sharedRefs.values()].join("\n").match(/\[BLANK\]/g)?.length ?? 0;
+      if (sourceBlanks > Number(position.mode === "completion")) return sourceIssue("passages", "invalidBlank", feedback);
+      return issue("stem/display", "invalidBlank", feedback);
+    }
+    if ((requiredQuantifier || key.requiresFinite) && !key.finite) {
+      return issue("key.finite", "missingFiniteModel",
+        `Encode this ${requiredQuantifier ?? "bounded"} task in an enumerable finite model.`);
+    }
     if (key.finite) {
       const result = checkFinite(key.finite);
-      if (!result) return issue("item", "invalidFiniteModel",
-        "The finite model could not be evaluated. Use declared variables and domain values in every clause, stay within 4,096 candidate states, and make sure at least one state satisfies all rules.");
-      const expected = combination ? key.judgments.map(j => j.matches) : key.verdicts.map(v => v.matches);
-      if (!allExist(key.finite.ruleRefs) ||
-          (["must", "could", "cannot"].includes(position.task) && key.finite.quantifier !== position.task) ||
-          result.join() !== expected.join()) return issue("item", "invalidFiniteModel",
-        "Match the stem's quantifier, cite visible rules and align each predicate in printed option or component order with the verified verdict.");
+      if ("feedback" in result) return issue(`key.finite.${result.field}`, "invalidFiniteModel", result.feedback);
+      if (requiredQuantifier && key.finite.quantifier !== requiredQuantifier) {
+        return issue("key.finite.quantifier", "wrongQuantifier", `Use the assigned "${requiredQuantifier}" quantifier.`);
+      }
+      const missing = key.finite.ruleRefs.find(ref => !refs.has(ref));
+      if (missing) return issue("key.finite.ruleRefs", "missingReference", `The rule cites unknown reference "${missing}".`);
+      const expected = combination ? key.judgments : key.verdicts;
+      if (expected.length !== result.verified.length) return issue("key.finite.predicates", "missingPredicate",
+        `Supply ${expected.length} predicates in printed ${combination ? "component" : "choice"} order.`);
+      const mismatch = expected.findIndex((verdict, i) => verdict.matches !== result.verified[i]);
+      if (mismatch >= 0) return issue(`key.finite.predicates[${mismatch}]`, "finiteVerdict",
+        `Predicate ${mismatch + 1} evaluates to ${result.verified[mismatch]} across ${result.feasible} feasible states. Reconcile the encoding, prose and verdict.`);
     }
   }
   return null;
 }
 
-const lockedTokens = (s: string) => s.match(/\d+(?:[.,]\d+)*|\b(?:no|not|never|none|unless|except|only|always|must|could|cannot|all|some|may|least|most)\b|않|없|제외|오직|모두|반드시/giu)?.map(t => t.toLowerCase()).join() ?? "";
-function preservation(before: Student, after: Student): Repair | null {
-  function structure(value: unknown): unknown {
-    if (typeof value === "string") return lockedTokens(value);
-    if (Array.isArray(value)) return value.map(entry => typeof entry === "object" ? structure(entry) : entry);
-    if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, v]) =>
-      [key, ["text", "stem", "directions", "equivalent", "columns"].includes(key) ? structure(v) :
-        typeof v === "object" ? structure(v) : v]));
-    return value;
-  }
-  if (canonical(structure(before.passages)) !== canonical(structure(after.passages))) return issue("source", "polishSource");
-  if (canonical(structure(before.items)) !== canonical(structure(after.items)) ||
-      lockedTokens(before.directions) !== lockedTokens(after.directions)) return issue("item", "polishItem");
-  return null;
-}
-
-async function settle<T extends unknown[]>(calls: { [K in keyof T]: Promise<T[K]> }): Promise<T> {
-  const results = await Promise.allSettled(calls);
-  return results.map(result => {
-    if (result.status === "rejected") throw result.reason;
-    return result.value;
-  }) as T;
-}
-
-export async function advance(state: Workflow, a: Assignment, recent: Recent, model: Model): Promise<Step> {
+export async function advance(state: Workflow, a: Assignment, recent: Recent, model: Model, reviewConfig = pinVersion): Promise<Step> {
   async function ask<R extends Role>(role: R, payload: unknown): Promise<Result<R>> {
-    const parsed = roleSchemas[role].safeParse(await model(role, payload));
-    if (!parsed.success) throw new RoleContractError(role);
+    const raw = await model(role, payload);
+    const parsed = roleSchemas[role].safeParse(raw);
+    if (!parsed.success) {
+      if (role === "engineer" && state.defect?.scope !== "item" && raw && typeof raw === "object") {
+        const { directions, passages, items } = raw as Partial<Candidate>;
+        throw new RoleContractError(role, "schema", { source: { directions, passages }, draft: { directions, passages, items } });
+      }
+      throw new RoleContractError(role, "schema");
+    }
     return parsed.data as Result<R>;
   }
-  switch (state.stage) {
-    case "architect": {
-      const { category, format, language, difficulty, topic, length, items, reading } = a;
-      const plan = await ask("architect", { category, format, language, difficulty, topic, length, reading,
-        tasks: items.map(item => ({ ...item, itemId: itemId(item.q) })), recent });
-      if (plan.tasks.map(t => t.itemId).join() !== items.map(t => itemId(t.q)).join() ||
-          (reading?.kind === "pair" && items.length > 1 && !plan.tasks.some(t => t.needsBoth))) throw new RoleContractError("architect");
-      return { state: { ...state, stage: "author", plan } };
-    }
-    case "author": {
-      const source = await ask("author", { structure: state.plan!.structure, constraints: state.plan!.constraints,
-        language: a.language, format: a.format, reading: a.reading, length: a.length, topic: a.topic,
-        passageLabels: a.reading?.kind === "pair" ? ["A", "B"] : [""],
-        defect: state.defect?.kind === "source" ? state.defect : null });
-      // A lone passage has no A/B counterpart. An ornamental label does not
-      // affect its content or its evidence references.
-      if (a.reading?.kind !== "pair" && source.passages.length === 1) source.passages[0].label = "";
-      const problem = sourceProblem(a, source);
-      if (problem) return repair({ ...state, source }, issue("source", "invalidSource", problem));
-      return { state: { ...state, stage: "engineer", source, defect: null } };
-    }
-    case "engineer": {
-      const { directions, passages, anchors } = state.source!;
-      const { items, keys } = await ask("engineer", { plan: state.plan, passages, anchors, format: a.format, language: a.language,
-        tasks: a.items.map(item => ({ ...item, itemId: itemId(item.q) })), defect: state.defect?.kind === "item" ? state.defect : null });
-      // Verdicts are keyed by choice index. Normalize editorial record order
-      // without changing the order or text of any printed choice.
-      for (const key of keys) key.verdicts.sort((a, b) => a.index - b.index);
-      const draft = { directions, passages, items };
-      const defect = checkDraft(a, state.plan!, draft, keys);
-      if (defect) return repair({ ...state, draft, keys }, defect);
-      return { state: { ...state, stage: "review", draft, keys, cursor: 0, defect: null } };
-    }
-    case "polisher": {
-      const polished = await ask("polisher", state.draft!);
-      const defect = preservation(state.draft!, polished) ?? checkDraft(a, state.plan!, polished, state.keys!);
-      if (defect) return repair({ ...state, polished }, defect);
-      return { state: { ...state, stage: "final", polished, cursor: 0 } };
-    }
-    case "review":
-    case "final": {
-      const student = state.stage === "review" ? state.draft! : state.polished!;
-      const printed = render(a, student);
-      const index = state.cursor;
-      const problem = printedProblem(printed, index);
-      const transferChecks = state.plan!.tasks[index].needsBoth && printed.passages.length === 2
-        ? [ask("solver", printedProblem(printed, index, 0)), ask("solver", printedProblem(printed, index, 1))]
-        : [];
-      const key = state.keys![index];
-      const [solver, adversary, keycheck, ...transfer] = await settle([
-        ask("solver", problem), ask("adversary", problem),
-        state.stage === "final" ? ask("keycheck", { problem, key }) : Promise.resolve(null),
-        ...transferChecks,
-      ]);
-      adversary.best.sort((a, b) => a - b);
-      adversary.verdicts.sort((a, b) => a.index - b.index);
-      const refs = references([...sharedBlocks(student), ...student.items[index].display]);
-      const expectedRefs = new Set([...key.evidence.map(e => e.ref), ...key.verdicts[key.index - 1].refs]);
-      const validRefs = (ids: string[]) => ids.every(id => refs.has(id));
-      if (!fullIndices(adversary.verdicts) || !validRefs(solver.refs) ||
-          !adversary.verdicts.every(v => validRefs(v.refs)) ||
-          adversary.best.join() !== adversary.verdicts.filter(v => v.defensible).map(v => v.index).join()) {
-        throw new RoleContractError("review");
+
+  if (state.stage === "approved" || state.stage === "withheld") return { state };
+  if (state.stage === "write") {
+    const { category, language, difficulty, topic, length, reading } = a;
+    const tasks = a.items.map(({ q, skill, task, mode, negative }) => ({ itemId: itemId(q), skill, task, mode, negative }));
+    const previous = state.candidate;
+    const request = state.defect;
+    const target = request?.scope === "item" ? request.itemId : null;
+    const output = await ask("engineer", {
+      category, language, difficulty, topic, length, passageKind: reading?.kind ?? "single",
+      tasks: target ? tasks.filter(t => t.itemId === target) : tasks,
+      recent: previous ? [] : recent,
+      repair: request && previous ? {
+        defect: request,
+        candidate: target ? { ...previous, items: previous.items.filter(i => i.id === target),
+          keys: previous.keys.filter(k => k.itemId === target) } : previous,
+        siblingStems: target ? previous.items.filter(i => i.id !== target).map(i => i.stem) : [],
+      } : null,
+    });
+    let candidate = output;
+    if (target && previous) {
+      if (output.directions !== null || output.passages !== null ||
+          output.items.length !== 1 || output.items[0].id !== target ||
+          output.keys.length !== 1 || output.keys[0].itemId !== target) {
+        return repair(state, itemIssue(target, "repair", "scopeViolation",
+          `Return only one replacement item and key for "${target}". Set directions and passages to null.`));
       }
-      const evaluation: Evaluation = { itemId: key.itemId, hash: hash(JSON.stringify(problem)), solver, adversary, transfer, keycheck,
-        advisories: cueAdvisories(a, student, index, key) };
-      let defect: Repair | null = null;
-      if (keycheck?.defect === "source") defect = issue("source", "keyDefect", keycheck.reason);
-      else if (adversary.defect !== "none") defect = issue(adversary.defect, "reviewDefect", adversary.reason);
-      else if (keycheck?.defect === "item") defect = issue("item", "keyDefect", keycheck.reason);
-      else if (solver.index !== key.index || adversary.best.join() !== String(key.index)) defect = issue("item", "disputedAnswer");
-      else if (!solver.refs.some(ref => expectedRefs.has(ref)) ||
-        !adversary.verdicts[key.index - 1].refs.some(ref => expectedRefs.has(ref))) defect = issue("item", "evidenceDisagreement");
-      if (!defect && transfer.some(review => review.index !== null)) defect = issue("item", "insufficientTransfer");
-      if (defect) return { ...repair(state, defect), evaluation };
-      const cursor = index + 1;
-      const stage = cursor === printed.items.length ? (state.stage === "review" ? "polisher" : "editor") : state.stage;
-      return { state: { ...state, stage, cursor }, evaluation };
+      const order = tasks.map(task => task.itemId);
+      candidate = { ...previous, items: [...previous.items.filter(i => i.id !== target), output.items[0]]
+        .sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id)),
+      keys: [...previous.keys.filter(k => k.itemId !== target), output.keys[0]]
+        .sort((x, y) => order.indexOf(x.itemId) - order.indexOf(y.itemId)) };
     }
-    case "editor": {
-      const editorial = await ask("editor", { before: render(a, state.draft!), after: render(a, state.polished!) });
-      if (editorial.defect !== "none") return { ...repair(state, issue(editorial.defect, "editorDefect", editorial.reason)), editorial };
-      return { state: { ...state, stage: "approved" }, editorial };
-    }
-    default: return { state };
+    normalizeCandidate(a, candidate);
+    const next = { ...state, candidate, printed: null };
+    const defect = checkDraft(a, candidate);
+    if (defect) return repair(next, defect);
+
+    const printed = render(a, studentSchema.parse({
+      directions: candidate.directions, passages: candidate.passages, items: candidate.items,
+    }));
+    const approvals = state.approvals.filter(approval => {
+      const index = printed.items.findIndex(i => i.id === approval.itemId);
+      return index >= 0 && approval.digest === reviewDigest(printed, index, candidate.keys[index], reviewConfig);
+    });
+    return { state: { ...next, printed, approvals, defect: null, stage: "solve" } };
   }
+
+  const printed = state.printed!;
+  const candidate = state.candidate!;
+  const index = printed.items.findIndex(item => !state.approvals.some(approval => approval.itemId === item.id));
+  const key = candidate.keys[index];
+  const solver = await ask("solver", printedProblem(printed, index));
+  if (!fullIndices(solver.verdicts)) throw new RoleContractError("solver", "schema");
+  solver.verdicts.sort((a, b) => a.index - b.index);
+  solver.defensible.sort((a, b) => a - b);
+  const defensible = solver.verdicts.filter(v => v.defensible).map(v => v.index);
+  if (solver.defensible.join() !== defensible.join() || solver.index !== (defensible.length === 1 ? defensible[0] : null)) {
+    throw new RoleContractError("solver", "schema");
+  }
+
+  const refs = references([...sharedBlocks(printed.passages), ...printed.items[index].display]);
+  const badQuote = evidenceProblem(refs, solver.evidence);
+  const badRef = badReference(refs, [...solver.verdicts, ...solver.judgments]);
+  const labels = printed.items[index].statements.map(s => s.label);
+  if (badQuote || badRef || (solver.defect !== "none" && !solver.feedback.trim()) ||
+      ((solver.index !== null || solver.judgments.length > 0) && labels.join() !== solver.judgments.map(j => j.label).join())) {
+    throw new RoleContractError("solver", "schema");
+  }
+  const digest = reviewDigest(printed, index, key, reviewConfig);
+  const advisories = cueAdvisories(a, index, candidate.items[index], key, refs);
+  const evaluation = { itemId: key.itemId, digest, solver, advisories };
+  const dispute = (field: string, rule: string, feedback: string, scope: Defect["scope"] = "item") =>
+    ({ ...repair(state, { stage: "answerDisputed", scope, itemId: key.itemId, field, rule, feedback }), evaluation });
+
+  if (solver.defect !== "none") return dispute("printedProblem", "unresolvedPremise", solver.feedback, solver.defect);
+  if (solver.negative !== a.items[index].negative) return dispute("stem", "stemPolarity",
+    "Make the printed stem unambiguously match the assigned polarity and check which choice answers that wording.");
+  if (solver.index !== key.index) return dispute("key.index", "differentAnswer",
+    `The blind solver found ${defensible.length ? defensible.join(", ") : "no defensible answer"}. Reconcile the question and evidence. ${solver.verdicts[key.index - 1].reason}`);
+  if (!solver.evidence.length || solver.verdicts.some(v => !v.refs.length) ||
+      !solver.verdicts[key.index - 1].refs.some(ref => solver.evidence.some(e => e.ref === ref))) {
+    throw new RoleContractError("solver", "schema");
+  }
+  if (solver.judgments.some((j, i) => j.matches !== key.judgments[i].matches)) {
+    return dispute("key.judgments", "differentJudgments", "Reconcile the component judgments with the visible evidence and printed subsets.");
+  }
+  if (solver.evidence.map(e => e.ref).sort().join() !== key.evidence.map(e => e.ref).sort().join()) advisories.push("differentEvidence");
+  const publishedKey: Key = { ...key, evidence: solver.evidence, reason: solver.verdicts[key.index - 1].reason,
+    verdicts: key.verdicts.map((v, i) => ({ ...v, reason: solver.verdicts[i].reason, refs: solver.verdicts[i].refs })),
+    judgments: solver.judgments };
+  const approvals = [...state.approvals, { itemId: key.itemId, digest, publishedKey }];
+  return { state: { ...state, approvals, stage: approvals.length === printed.items.length ? "approved" : "solve" }, evaluation };
+}
+
+function reviewDigest(printed: PrintedUnit, index: number, key: Key, config: string) {
+  return hash(canonical([printed.items[index], printedProblem(printed, index), key, config]));
 }

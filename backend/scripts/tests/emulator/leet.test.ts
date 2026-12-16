@@ -3,6 +3,7 @@ import { after, test } from "node:test";
 import { randomUUID } from "node:crypto";
 import Fastify from "fastify";
 import { FieldValue } from "@google-cloud/firestore";
+import type { Result } from "../../../src/leet/contracts.js";
 import { scriptedModel } from "../../fixtures/leet-model.js";
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error("Requires Firestore emulator");
@@ -172,8 +173,13 @@ test("a withheld job exposes a readable draft without releasing a question key",
   assert.equal((await app.inject(url(path))).statusCode, 404);
   for (let i = 0; i < 15 && (await store.readJob(job.id)).status !== "withheld"; i++) {
     await store.reconcile(async (role, input) => {
-      if (role === "solver") return { index: null, confidence: 0, refs: [], reason: "The answer is disputed." };
-      return scriptedModel(role, input);
+      const output = await scriptedModel(role, input);
+      if (role === "solver") {
+        const solver = output as Result<"solver">;
+        solver.defect = "item";
+        solver.feedback = "Clarify what the question is asking.";
+      }
+      return output;
     });
   }
   assert.equal((await store.readJob(job.id)).status, "withheld");
@@ -192,10 +198,11 @@ test("a source validation failure preserves the stimulus when no question was pr
   const { job } = await make();
   for (let i = 0; i < 6 && (await store.readJob(job.id)).status !== "withheld"; i++) {
     await store.reconcile(async (role, input) => {
-      assert.notEqual(role, "engineer");
-      const output = await scriptedModel(role, input);
-      return role === "author" ? { ...output as object, anchors: [{ ref: "absent", quote: "Missing",
-        speaker: "Narrator", role: "Reported action", limits: "None" }] } : output;
+      assert.equal(role, "engineer");
+      const output = await scriptedModel(role, input) as Result<"engineer">;
+      output.items = [];
+      output.passages![0].blocks.push(structuredClone(output.passages![0].blocks[0]));
+      return output;
     });
   }
   assert.equal((await store.readJob(job.id)).reason, "sourceValidation");
@@ -204,4 +211,52 @@ test("a source validation failure preserves the stimulus when no question was pr
   assert.deepEqual(result.json().copy.items, []);
   assert.match(result.json().copy.passages[0].blocks[0].text, /courier/);
   privateFields(result.body);
+});
+
+test("solver contract failure preserves the draft, usage and private role diagnostic", async () => {
+  const { job } = await make();
+  await store.reconcile(scriptedModel);
+  await store.reconcile(async () => ({ index: 2 }));
+  const status = await store.readJob(job.id);
+  assert.equal(status.reason, "invalidModelOutput");
+  assert.deepEqual(status.cost, { usd: 0, complete: true });
+  const trace = (await db.doc(`leet_generation/${job.id}-2`).get()).get("failure");
+  assert.deepEqual(trace, { role: "solver", rule: "schema" });
+  const draft = await app.inject(url(`jobs/${job.id}/draft`));
+  assert.ok(draft.json().copy.items.length);
+  privateFields(draft.body);
+  assert.equal((await app.inject(url(`sessions/${job.id}`))).statusCode, 404);
+});
+
+test("losing the pinned version after writing preserves the draft without another call", async () => {
+  const { job } = await make();
+  await store.reconcile(scriptedModel);
+  await db.doc(`leet_jobs/${job.id}`).update({ pin: "old-version" });
+  await store.reconcile(async () => assert.fail("Wrong-version checkpoint ran a model"));
+  assert.equal((await store.readJob(job.id)).reason, "versionUnavailable");
+  assert.ok((await store.readDraft(job.id)).copy?.items.length);
+  assert.equal((await db.collection("leet_usage").where("jobId", "==", job.id).get()).size, 1);
+});
+
+test("a reopened worker keeps repair counters and verified siblings, with a fenced replay", async () => {
+  const { job } = await make({ category: "RC", skill: "detail", language: "ko" });
+  const task = async (sequence: number, dispute: boolean = false) => store.runTask({ jobId: job.id, sequence }, async (role, input) => {
+    const result = await scriptedModel(role, input);
+    if (dispute && role === "solver") {
+      (result as Result<"solver">).defect = "item";
+      (result as Result<"solver">).feedback = "Clarify the scope of this question.";
+    }
+    return result;
+  });
+  for (let i = 0; i < 4; i++) await task(i, i === 3);
+  assert.equal((await store.readJob(job.id)).completed, 2);
+  const checkpoint = db.doc(`leet_workflows/${job.id}`);
+  assert.equal((await checkpoint.get()).get("workflow.itemRewrites"), 1);
+  await Promise.all([task(4), task(4)]);
+  await task(5);
+  assert.equal((await store.readJob(job.id)).status, "ready");
+  await task(5);
+  assert.equal((await db.collection("leet_usage").where("jobId", "==", job.id).get()).size, 6);
+  assert.equal((await checkpoint.get()).get("workflow.itemRewrites"), 1);
+  assert.equal((await app.inject(url(`jobs/${job.id}/draft`))).statusCode, 404);
 });

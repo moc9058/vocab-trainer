@@ -3,10 +3,10 @@ import { FieldPath, type Transaction } from "@google-cloud/firestore";
 import { db, getLLMModelConfig, getTokenCostConfig } from "../firestore.js";
 import { callLLM, recordUsage } from "../llm.js";
 import { LLM_WORKER_LEET_MS } from "../llm-budget.js";
-import { acceptsLeetModel, pinVersion, pins, rolePrompt, roles } from "./assets.js";
+import { acceptsLeetModel, outputTokens, pinVersion, pins, rolePrompt, roles } from "./assets.js";
 import { canonical, hash, resolveGeneration, type Assignment, type GenerationRequest, type Recent } from "./catalog.js";
 import { advance, initialWorkflow, RoleContractError, type Model, type Step, type Workflow } from "./controller.js";
-import { responseSchema, roleSchemas, studentSchema, type Key, type Role } from "./contracts.js";
+import { responseSchema, stimulusSchema, studentSchema, type Key, type Role } from "./contracts.js";
 import { configured, dispatch, emulator, priceLimits, workerConfigured, type Task } from "./dispatch.js";
 import { addCost, costView, emptyCost, priceModels, receiptCost, type CostTotals, type Rates } from "./cost.js";
 import { render, type PrintedUnit } from "./render.js";
@@ -27,7 +27,7 @@ const retentionMs = 7 * 24 * 60 * 60_000;
 const maxCalls = 200;
 const maxActive = 4;
 type Status = "queued" | "writing" | "checking" | "ready" | "withheld" | "failed" | "cancelled";
-type Reason = "answerDisputed" | "sourceValidation" | "sourceInsufficient" | "invalidModelOutput" | "workerUnavailable" | "budgetExhausted" | "versionUnavailable";
+type Reason = "answerDisputed" | "itemValidation" | "sourceValidation" | "sourceInsufficient" | "invalidModelOutput" | "workerUnavailable" | "budgetExhausted" | "versionUnavailable";
 interface Job {
   id: string; assignment: Assignment; recent: Recent; createdAt: number; deadline: number;
   status: Status; reason: Reason | null; sessionId: string | null; completed: number;
@@ -167,21 +167,27 @@ export async function readJob(id: string) {
   return statusView(job);
 }
 
-function draftSnapshot(assignment: Assignment, workflow: Workflow) {
+function draftSnapshot(assignment: Assignment, workflow: {
+  candidate?: Workflow["candidate"]; printed?: Workflow["printed"];
+  polished?: unknown; draft?: unknown; source?: unknown;
+}) {
   const result: { question?: PrintedUnit; stimulus?: PrintedUnit } = {};
-  for (const candidate of [workflow.polished, workflow.draft]) {
-    if (!candidate || JSON.stringify(candidate).length > 65_000) continue;
-    const parsed = studentSchema.safeParse(candidate);
+  if (workflow.printed) return { question: workflow.printed };
+  const candidate = workflow.candidate;
+  const visible = candidate && { directions: candidate.directions, passages: candidate.passages, items: candidate.items };
+  for (const copy of [visible, workflow.polished, workflow.draft]) {
+    if (!copy || JSON.stringify(copy).length > 65_000) continue;
+    const parsed = studentSchema.safeParse(copy);
     if (parsed.success) {
       result.question = render(assignment, parsed.data);
       return result;
     }
   }
-  const source = roleSchemas.author.safeParse(workflow.source);
+  const source = stimulusSchema.strip().safeParse(visible ?? workflow.source);
   if (source.success) {
     const { directions, passages } = source.data;
-    const visible = { directions, passages, items: [] };
-    if (JSON.stringify(visible).length <= 65_000) result.stimulus = render(assignment, visible);
+    const stimulus = { directions, passages, items: [] };
+    if (JSON.stringify(stimulus).length <= 65_000) result.stimulus = render(assignment, stimulus);
   }
   return result;
 }
@@ -251,8 +257,8 @@ function paidModel(job: Job, token: string, adapter?: Model): Model {
     const system = rolePrompt(role);
     const user = JSON.stringify(payload);
     const bytes = Buffer.byteLength(system + user);
-    const maxOutput = ["solver", "adversary", "editor", "keycheck"].includes(role) ? 2000 : 14_000;
-    if (bytes > 170_000) throw new RoleContractError("inputLimit");
+    const maxOutput = outputTokens[role];
+    if (bytes > 170_000) throw new RoleContractError(role, "inputLimit");
     // UTF-8 bytes upper-bound ordinary text tokenization. Allow for message/schema overhead.
     const schema = responseSchema(role);
     const inputLimit = bytes + Buffer.byteLength(JSON.stringify(schema)) + 512;
@@ -280,8 +286,11 @@ function paidModel(job: Job, token: string, adapter?: Model): Model {
           cachedTokens: report.prompt_tokens_details?.cached_tokens ?? 0, outputTokens: report.completion_tokens });
         await recordUsage(report, model, "callLLM", `leet/${role}`);
       } },
+    }).catch((err: unknown) => {
+      if (err instanceof Error && err.message === "IMPORT_OUTPUT_LIMIT") throw new RoleContractError(role, "truncated");
+      throw err;
     });
-    try { return JSON.parse(raw) as unknown; } catch { throw new RoleContractError(role); }
+    try { return JSON.parse(raw) as unknown; } catch { throw new RoleContractError(role, "json"); }
   };
 }
 
@@ -305,7 +314,7 @@ export async function runTask(task: Task, adapter?: Model) {
       return null;
     }
     const workflow = saved.get("workflow") as Workflow;
-    const checking = ["review", "polisher", "final", "editor"].includes(workflow.stage);
+    const checking = workflow.stage === "solve";
     tx.update(ref, { lease: token, nextWakeAt: Date.now() + leaseMs, status: checking ? "checking" : "writing", retries: job.retries + 1 });
     return { job, workflow };
   });
@@ -313,12 +322,17 @@ export async function runTask(task: Task, adapter?: Model) {
   const { job, workflow } = claim;
   let step: Step | undefined;
   let reason: Reason | null = null;
+  let failure: RoleContractError | null = null;
   try {
-    step = await advance(workflow, job.assignment, job.recent, paidModel(job, token, adapter));
+    step = await advance(workflow, job.assignment, job.recent, paidModel(job, token, adapter),
+      hash(canonical([job.pin, job.models.solver])));
   } catch (err) {
     if (err instanceof StopWork && err.message === "stale") return;
     if (err instanceof StopWork) reason = "budgetExhausted";
-    else if (err instanceof RoleContractError || (err instanceof Error && err.message === "IMPORT_OUTPUT_LIMIT")) reason = "invalidModelOutput";
+    else if (err instanceof RoleContractError) {
+      reason = "invalidModelOutput";
+      failure = err;
+    }
   }
   const result = await db.runTransaction(async tx => {
     const current = getJob(await tx.get(ref));
@@ -328,37 +342,42 @@ export async function runTask(task: Task, adapter?: Model) {
     if (!step) {
       if (reason || current.retries >= 3) await finish(tx, current, { status: "failed", reason: reason ?? "workerUnavailable" });
       else tx.update(ref, { sequence, nextWakeAt, lease: null });
+      if (failure?.visible) {
+        const display = draftSnapshot(job.assignment, failure.visible);
+        if (display.question || display.stimulus) tx.set(drafts.doc(job.id), display);
+      }
+      tx.create(generations.doc(`${job.id}-${sequence}`), { jobId: job.id, sequence, stage: workflow.stage,
+        failure: failure ? { role: failure.role, rule: failure.rule } :
+          { role: workflow.stage === "solve" ? "solver" : "engineer", rule: reason ?? "workerFailure" },
+        cleanupAt: cleanupAt() });
       return reason || current.retries >= 3 ? null : { ...current, sequence, nextWakeAt };
     }
     const state = step.state;
+    const completed = state.approvals.length;
     // All reads in finish must precede checkpoint writes.
     if (state.stage === "approved") {
-      await finish(tx, current, { status: "ready", completed: job.assignment.items.length, sessionId: job.id },
-        { copy: render(job.assignment, state.polished!), keys: state.keys! });
+      const copy = state.printed!;
+      const released = copy.items.map(item => state.approvals.find(a => a.itemId === item.id)!.publishedKey);
+      await finish(tx, current, { status: "ready", completed, sessionId: job.id }, { copy, keys: released });
     } else if (state.stage === "withheld") {
-      const reason = state.defect?.code === "invalidSource" ? "sourceValidation" :
-        state.defect?.kind === "source" ? "sourceInsufficient" : "answerDisputed";
-      await finish(tx, current, { status: "withheld", reason });
+      await finish(tx, current, { status: "withheld", completed, reason: state.defect!.stage });
     } else {
-      const checking = ["review", "polisher", "final", "editor"].includes(state.stage);
-      tx.update(ref, { sequence, nextWakeAt, lease: null, retries: 0, status: checking ? "checking" : "writing",
-        completed: state.stage === "final" ? state.cursor : state.stage === "editor" ? job.assignment.items.length : 0 });
+      tx.update(ref, { sequence, nextWakeAt, lease: null, retries: 0,
+        status: state.stage === "solve" ? "checking" : "writing", completed });
     }
     tx.set(stageState(job.id), { workflow: state, cleanupAt: cleanupAt() });
     const checkpoint = `${job.id}-${sequence}`;
-    if (state.stage !== "approved" && ["author", "engineer", "polisher"].includes(workflow.stage)) {
-      const display = draftSnapshot(job.assignment, step.rejectedWorkflow ?? state);
-      if (display.question || display.stimulus) tx.set(drafts.doc(job.id), display, { merge: true });
+    if (state.stage !== "approved" && workflow.stage === "write") {
+      const display = draftSnapshot(job.assignment, state);
+      if (display.question || display.stimulus) tx.set(drafts.doc(job.id), display);
     }
-    if (step.evaluation || step.editorial) tx.create(evaluations.doc(checkpoint), {
-      jobId: job.id, revision: workflow.revision, stage: workflow.stage, item: workflow.cursor,
-      evaluation: step.evaluation ?? null, editorial: step.editorial ?? null,
-      defect: step.rejection?.code ?? null, cleanupAt: cleanupAt(),
+    if (step.evaluation) tx.create(evaluations.doc(checkpoint), {
+      jobId: job.id, revision: workflow.revision, stage: workflow.stage,
+      evaluation: step.evaluation, defect: step.rejection ?? null, cleanupAt: cleanupAt(),
     });
-    if (step.rejection || ["architect", "author", "engineer", "polisher", "editor"].includes(workflow.stage)) {
-      const record = step.rejectedWorkflow ?? state;
-      tx.create(generations.doc(checkpoint), { jobId: job.id, sequence, revision: record.revision,
-        hash: hash(JSON.stringify(record.polished ?? record.draft ?? record.source ?? record.plan)), workflow: record,
+    if (step.rejection || workflow.stage === "write") {
+      tx.create(generations.doc(checkpoint), { jobId: job.id, sequence, revision: state.revision,
+        hash: hash(canonical(state.candidate)), workflow: state,
         rejection: step.rejection ?? null, cleanupAt: cleanupAt() });
     }
     return ["approved", "withheld"].includes(state.stage) ? null : { ...current, sequence, nextWakeAt };

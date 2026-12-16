@@ -20,8 +20,9 @@ const statuses = {
 const reasons: Partial<Record<string, TranslationKey>> = {
   noMatch: "leetNoMatch", unknownSkill: "leetNoMatch",
   generationDisabled: "leetDisabled", previewChanged: "leetPreviewChanged", queueFull: "leetQueueFull",
-  answerDisputed: "leetDisputed", sourceInsufficient: "leetSourceInsufficient", sourceValidation: "leetSourceValidation", invalidModelOutput: "leetInvalidModel",
-  workerUnavailable: "leetWorkerUnavailable", budgetExhausted: "leetBudget", versionUnavailable: "leetWorkerUnavailable",
+  answerDisputed: "leetDisputed", sourceInsufficient: "leetSourceInsufficient",
+  sourceValidation: "leetSourceValidation", itemValidation: "leetItemValidation", invalidModelOutput: "leetInvalidModel",
+  workerUnavailable: "leetWorkerUnavailable", budgetExhausted: "leetBudget", versionUnavailable: "leetVersionUnavailable",
 };
 export function errorMessage(error: unknown): TranslationKey {
   if (error instanceof ApiError) {
@@ -247,7 +248,7 @@ function JobProgress({ id }: { id: string }) {
     <section className="leet-card mt-5">
       <p role="status">{t(job ? statuses[job.status] : "leetLoading")}</p>
       {job && <p className="app-meta mt-1"><GenerationCost estimate={job.cost} /></p>}
-      {job?.status === "checking" && <p className="app-meta">{t("leetVerified").replace("{done}", String(job.completed)).replace("{count}", String(job.count))}</p>}
+      {job && (job.status === "checking" || (job.status === "writing" && job.completed > 0)) && <p className="app-meta">{t("leetVerified").replace("{done}", String(job.completed)).replace("{count}", String(job.count))}</p>}
       {job?.reason && <p className="app-meta">{t(reasons[job.reason] ?? "leetWorkerUnavailable")}</p>}
       {error && <p role="alert" className="mt-3">{t(error)} <button className="app-button app-button-secondary" onClick={() => setRefresh(n => n + 1)}>{t("leetRetry")}</button></p>}
       {pending && job && <div className="mt-4"><button disabled={cancelling} className="app-button app-button-secondary" onClick={() => void cancel()}>{t("leetCancel")}</button>
