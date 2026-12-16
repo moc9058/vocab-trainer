@@ -1418,7 +1418,10 @@ React hooks (`useState`, `useEffect`) + Context API (`I18nProvider` for UI langu
 
 ### Styling
 
-Tailwind CSS 4 utility classes only — no custom CSS beyond the Tailwind import.
+Tailwind CSS 4 utilities share the [study theme and responsive controls](frontend/src/index.css).
+[Mathematics](frontend/src/math/math.css) builds on the same theme. The
+[web and iPhone redesign plan](plan/study-interface-redesign.md) describes the
+proposed next steps and their dependencies on LEET.
 
 ---
 
