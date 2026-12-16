@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { ApiError, isRetryableError } from "../api/client";
 import {
-  cancelLeetJob, generateLeet, getLeetHistory, getLeetJob, getLeetLibrary, getLeetOptions, questionPath, resolveLeet,
+  cancelLeetJob, deleteLeetSession, generateLeet, getLeetHistory, getLeetJob, getLeetLibrary, getLeetOptions, questionPath, resolveLeet,
   type Assignment, type Category, type Job, type Options, type PracticeLanguage, type Preview, type QuestionLink, type SavedUnit,
 } from "../api/leet";
 import { useI18n } from "../i18n/context";
@@ -55,6 +55,7 @@ function Setup() {
   const [cursor, setCursor] = useState<string | null>(null);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const pending = useRef<{ version: string; operation: string } | null>(null);
@@ -123,6 +124,21 @@ function Setup() {
       setHistoryError(null);
     } catch (err) { setHistoryError(errorMessage(err)); }
     finally { setLoadingMore(false); }
+  }
+  async function remove(sessionId: string) {
+    if (deleting || !window.confirm(t("leetDeleteConfirm"))) return;
+    setDeleting(sessionId);
+    setHistoryError(null);
+    try {
+      await deleteLeetSession(sessionId);
+      setJobs(existing => existing.filter(job => job.sessionId !== sessionId));
+      setLatest(existing => existing?.sessionId === sessionId ? null : existing);
+      setRefresh(n => n + 1);
+    } catch (err) {
+      setHistoryError(errorMessage(err));
+    } finally {
+      setDeleting(null);
+    }
   }
   function update(values: Partial<Assignment>) {
     setError(null);
@@ -196,14 +212,19 @@ function Setup() {
       {loadingHistory && <p role="status" className="app-meta">{t("leetLoading")}</p>}
       {!loadingHistory && !jobs.length && !historyError && <p className="app-meta">{t("leetNoHistory")}</p>}
       <ul className="leet-history">
-        {jobs.map(job => <li key={job.id}><Link className="leet-card block"
+        {jobs.map(job => <li key={job.id} className="leet-card"><Link className="block"
           to={job.sessionId ? `/leet/sessions/${job.sessionId}` : `/leet/jobs/${job.id}`}>
           {job.format} · {languageName(job.language)} · {t(sectionKey(job.category))}
           <span className="app-meta block">{t(statuses[job.status])} · {new Date(job.createdAt).toLocaleString(interfaceLanguage, { dateStyle: "medium", timeStyle: "short" })}</span>
           <span className="app-meta block"><GenerationCost estimate={job.cost} /></span>
-        </Link></li>)}
+        </Link>
+          {job.sessionId && job.status === "ready" && <button className="app-button app-button-secondary mt-2"
+            disabled={deleting !== null || loadingMore} onClick={() => void remove(job.sessionId!)}>
+            {t("leetDeleteQuiz")}
+          </button>}
+        </li>)}
       </ul>
-      {cursor && <button disabled={loadingMore} className="app-button app-button-secondary mt-3" onClick={() => void more()}>{t("leetMore")}</button>}
+      {cursor && <button disabled={loadingMore || deleting !== null} className="app-button app-button-secondary mt-3" onClick={() => void more()}>{t("leetMore")}</button>}
     </section>
   </main>;
 }

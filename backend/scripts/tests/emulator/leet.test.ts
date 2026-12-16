@@ -260,3 +260,28 @@ test("a reopened worker keeps repair counters and verified siblings, with a fenc
   assert.equal((await checkpoint.get()).get("workflow.itemRewrites"), 1);
   assert.equal((await app.inject(url(`jobs/${job.id}/draft`))).statusCode, 404);
 });
+
+test("deleting a saved quiz removes it from history, library, and latest without breaking page cursors", async () => {
+  const { job } = await make();
+  await finish(job.id);
+  const sessionPath = `sessions/${job.id}`;
+  const item = (await store.readSession(job.id)).copy.items[0];
+  const edit = { revision: 0, operationId: randomUUID(), index: 2 };
+  const save = () => app.inject({ method: "PUT", url: url(`${sessionPath}/answers/${item.id}`), payload: edit });
+  assert.equal((await save()).statusCode, 200);
+  const history = (await app.inject(url("sessions?limit=1"))).json();
+  const library = (await app.inject(url("library?limit=1"))).json();
+  assert.equal(history.latest.sessionId, job.id);
+  assert.equal(library.results[0].id, job.id);
+  for (let i = 0; i < 2; i++) {
+    assert.equal((await app.inject({ method: "DELETE", url: url(sessionPath) })).statusCode, 204);
+  }
+  assert.equal((await app.inject(url(sessionPath))).statusCode, 404);
+  assert.equal((await app.inject(url(`${sessionPath}/explanations/${item.id}`))).statusCode, 404);
+  assert.equal((await save()).statusCode, 404);
+  assert.equal((await db.doc(`leet_attempts/${job.id}`).get()).exists, false);
+  assert.equal((await db.doc(`leet_keys/${job.id}`).get()).exists, false);
+  assert.notEqual((await store.history(1)).latest?.sessionId, job.id);
+  assert.equal((await app.inject(url(`sessions?cursor=${history.cursor}`))).statusCode, 200);
+  assert.equal((await app.inject(url(`library?cursor=${library.cursor}`))).statusCode, 200);
+});

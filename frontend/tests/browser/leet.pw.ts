@@ -247,3 +247,30 @@ test("withheld item validation shows an unverified draft without answer controls
   await expect(page.getByRole("button", { name: /show answer/i })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open practice" })).toHaveCount(0);
 });
+
+test("a saved quiz can be deleted from practice history after confirmation", async ({ page }) => {
+  await mockPractice(page, { language: "en", category: "LR" });
+  let deleted = false;
+  await page.route("**/api/leet/sessions", route => route.fulfill({ json: {
+    results: deleted ? [] : [{ id: "job", sessionId: "saved", status: "ready", reason: null,
+      completed: 1, count: 1, cost: { usd: 0, complete: true }, createdAt: Date.now(),
+      category: "LR", language: "en", format: "LEET" } satisfies Job],
+    cursor: null, latest: deleted ? null : { sessionId: "saved", itemId: "q1" },
+  } }));
+  await page.route("**/api/leet/sessions/saved", route => {
+    expect(route.request().method()).toBe("DELETE");
+    deleted = true;
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/leet");
+  const remove = page.getByRole("button", { name: "Delete quiz" });
+  page.once("dialog", dialog => dialog.dismiss());
+  await remove.click();
+  await expect(remove).toBeVisible();
+  expect(deleted).toBe(false);
+  page.once("dialog", dialog => dialog.accept());
+  await remove.click();
+  await expect(page.getByText("No practice yet.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Latest question" })).toHaveCount(0);
+  expect(deleted).toBe(true);
+});

@@ -67,7 +67,8 @@ runs during deployment.
 
 The LEET subject offers original, unofficial reading comprehension and logical
 reasoning in English or Korean. Generate one reading set or reasoning problem,
-leave while it is checked, then resume from Recent practice. Choose **Show answer**
+leave while it is checked, then resume from Recent practice. Use **Delete quiz**
+in that list to permanently remove a saved quiz and its answers. Choose **Show answer**
 on any question to see the correct choice, explanation and cited evidence. You
 can reveal answers before making a selection, and choosing an option saves it
 for later. **All questions** opens

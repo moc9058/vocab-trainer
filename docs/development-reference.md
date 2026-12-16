@@ -942,6 +942,7 @@ Medium or Hard difficulty, with Medium as the default.
 | `GET /jobs/:id` and `POST /jobs/:id/cancel` | Poll or cancel the durable job |
 | `GET /jobs/:id/draft` | Read the latest saved question draft or stimulus for a failed or withheld job |
 | `GET /sessions?limit=&cursor=` and `GET /sessions/:id` | List generation history and its latest approved question, or resume an approved attempt |
+| `DELETE /sessions/:id` | Remove a saved quiz and its answers from practice history and the question library |
 | `GET /library?limit=&cursor=` | List each approved unit with links to its individual questions |
 | `PUT /sessions/:id/answers/:itemId` | Save choice `index` 1–5 or null with `revision` and a UUID `operationId` |
 | `GET /sessions/:id/explanations/:itemId` | Reveal one approved question's answer and explanation without changing the saved attempt |

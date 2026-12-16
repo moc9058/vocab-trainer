@@ -407,11 +407,29 @@ export async function reconcile(adapter?: Model) {
   return due.size;
 }
 
+export async function deleteSession(id: string) {
+  await db.runTransaction(async tx => {
+    // An absent session is a successful replay. Active jobs have no session.
+    if (!(await tx.get(sessions.doc(id))).exists) return;
+    for (const collection of [sessions, attempts, keys, jobs, drafts]) tx.delete(collection.doc(id));
+  });
+}
+
+const pageCursor = (record: { id: string; createdAt: number }) => `p_${record.createdAt}_${record.id}`;
+function pagePosition(cursor: string): [number, string] | null {
+  const match = /^p_(\d{1,15})_([a-zA-Z0-9_-]+)$/.exec(cursor);
+  return match ? [Number(match[1]), match[2]] : null;
+}
+
 export async function history(limit: number, cursor?: string) {
   let query = jobs.orderBy("createdAt", "desc").orderBy(FieldPath.documentId(), "desc");
   if (cursor) {
-    const prior = getJob(await jobs.doc(cursor).get());
-    query = query.startAfter(prior.createdAt, prior.id);
+    const position = pagePosition(cursor);
+    if (position) query = query.startAfter(...position);
+    else {
+      const prior = getJob(await jobs.doc(cursor).get());
+      query = query.startAfter(prior.createdAt, prior.id);
+    }
   }
   const snap = await query.limit(limit + 1).get();
   const [records, newest] = await Promise.all([
@@ -421,14 +439,18 @@ export async function history(limit: number, cursor?: string) {
   const results = records.map(statusView);
   const newestSession = newest?.docs[0]?.data() as Session | undefined;
   const latest = newestSession ? { sessionId: newestSession.id, itemId: newestSession.copy.items[0].id } : null;
-  return { results, cursor: snap.size > limit ? results.at(-1)!.id : null, latest };
+  return { results, cursor: snap.size > limit ? pageCursor(results.at(-1)!) : null, latest };
 }
 
 export async function library(limit: number, cursor?: string) {
   let query = sessions.orderBy("createdAt", "desc").orderBy(FieldPath.documentId(), "desc");
   if (cursor) {
-    const prior = sessionFrom(await sessions.doc(cursor).get());
-    query = query.startAfter(prior.createdAt, prior.id);
+    const position = pagePosition(cursor);
+    if (position) query = query.startAfter(...position);
+    else {
+      const prior = sessionFrom(await sessions.doc(cursor).get());
+      query = query.startAfter(prior.createdAt, prior.id);
+    }
   }
   const snap = await query.limit(limit + 1).get();
   const approved = snap.docs.slice(0, limit).map(sessionFrom);
@@ -441,7 +463,7 @@ export async function library(limit: number, cursor?: string) {
       cost: costs.get(id) ?? { usd: null, complete: false },
       questions: copy.items.map(({ id, number, stem }) => ({ id, number, stem })),
     })),
-    cursor: snap.size > limit ? approved.at(-1)!.id : null,
+    cursor: snap.size > limit ? pageCursor(approved.at(-1)!) : null,
   };
 }
 
@@ -465,9 +487,9 @@ export async function mutate(id: string, revision: number, operationId: string, 
   const receipt = receiptPath(`attempt:${id}`, operationId);
   const digest = hash(JSON.stringify([revision, edit ?? null]));
   return db.runTransaction(async tx => {
+    const session = sessionFrom(await tx.get(sessions.doc(id)));
     const previous = replay<ReturnType<typeof attemptView>>(await tx.get(receipt), digest);
     if (previous) return previous;
-    const session = sessionFrom(await tx.get(sessions.doc(id)));
     const ref = attempts.doc(id);
     const attempt = (await tx.get(ref)).data() as Attempt;
     if (attempt.revision !== revision || attempt.submitted) throw new LeetError(409, "attemptConflict");

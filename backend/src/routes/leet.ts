@@ -3,7 +3,7 @@ import { z } from "zod";
 import { generationRequest, options, Unresolvable } from "../leet/catalog.js";
 import { choice, id, operation } from "../leet/contracts.js";
 import { configured, emulator, verifyWorker, visible } from "../leet/dispatch.js";
-import { cancelJob, createJob, explanation, history, library, LeetError, mutate, preview, readDraft, readJob, readSession, reconcile, review, runTask } from "../leet/store.js";
+import { cancelJob, createJob, deleteSession, explanation, history, library, LeetError, mutate, preview, readDraft, readJob, readSession, reconcile, review, runTask } from "../leet/store.js";
 
 const version = z.string().regex(/^[0-9a-f]{64}$/);
 const revision = z.number().int().nonnegative();
@@ -48,6 +48,10 @@ export const leetRoutes: FastifyPluginAsync = async app => {
     return library(limit, cursor);
   }, reply));
   app.get("/sessions/:id", (req, reply) => guarded(async () => readSession(parseId(req.params)), reply));
+  app.delete("/sessions/:id", (req, reply) => guarded(async () => {
+    await deleteSession(parseId(req.params));
+    return reply.code(204).send();
+  }, reply));
   const itemParams = z.strictObject({ id, itemId: id });
   app.get("/sessions/:id/explanations/:itemId", (req, reply) => guarded(async () => {
     const params = itemParams.parse(req.params);

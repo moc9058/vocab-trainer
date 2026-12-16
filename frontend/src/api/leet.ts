@@ -1,4 +1,4 @@
-import { fetchJson, postJson, putJson } from "./client";
+import { deleteRequest, fetchJson, postJson, putJson } from "./client";
 
 export type Category = "RC" | "LR";
 export type Format = "LSAT" | "LEET";
@@ -100,6 +100,7 @@ export const resolveLeet = (assignment: Assignment, signal?: AbortSignal) => pos
 export const generateLeet = (assignment: Assignment, version: string, operationId: string) =>
   postJson<Job>(`${root}/jobs`, { assignment, version, operationId });
 export const getLeetJob = (id: string, signal?: AbortSignal) => fetchJson<Job>(jobPath(id), signal);
+export const deleteLeetSession = (id: string) => deleteRequest(sessionPath(id));
 export const getLeetDraft = (id: string, signal?: AbortSignal) =>
   fetchJson<{ copy: PracticeCopy | null }>(`${jobPath(id)}/draft`, signal);
 export const cancelLeetJob = (id: string) => postJson<Job>(`${jobPath(id)}/cancel`, {});
