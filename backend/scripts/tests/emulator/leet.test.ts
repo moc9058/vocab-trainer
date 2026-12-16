@@ -1,0 +1,118 @@
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { randomUUID } from "node:crypto";
+import Fastify from "fastify";
+import { scriptedModel } from "../../fixtures/leet-model.js";
+
+if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error("Requires Firestore emulator");
+process.env.FIRESTORE_PROJECT = `demo-leet-${Date.now()}`;
+process.env.FIRESTORE_DATABASE_ID = "(default)";
+process.env.LEET_SCRIPTED_EMULATOR = "true";
+const { db } = await import("../../../src/firestore.js");
+const { leetRoutes, leetWorkerRoutes } = await import("../../../src/routes/leet.js");
+const store = await import("../../../src/leet/store.js");
+const app = Fastify();
+await app.register(leetRoutes, { prefix: "/api/leet" });
+await app.register(leetWorkerRoutes, { prefix: "/internal/leet" });
+after(async () => { await app.close(); await db.terminate(); });
+
+const assignment = { category: "LR", profile: "LSAT_2025_04_LR1", skill: "dialogue" };
+const url = (path: string) => `/api/leet/${path}`;
+async function post(path: string, payload = {}) {
+  return app.inject({ method: "POST", url: url(path), payload });
+}
+async function make(extra = {}) {
+  const input = { ...assignment, ...extra };
+  const response = await post("resolve", input);
+  assert.equal(response.statusCode, 200, response.body);
+  const body = { assignment: input, version: response.json().version, operationId: randomUUID() };
+  const created = await post("jobs", body);
+  assert.equal(created.statusCode, 202, created.body);
+  return { job: created.json(), body };
+}
+async function finish(id: string) {
+  for (let i = 0; i < 12; i++) {
+    const current = await store.readJob(id);
+    if (current.status === "ready") return;
+    await store.reconcile(scriptedModel);
+  }
+  assert.fail(JSON.stringify(await store.readJob(id)));
+}
+function privateFields(value: string) {
+  assert.doesNotMatch(value, /"evidence"|"verdicts"|"difficulty"|"support"|"anchors"|"keyHash"|"expected"|"workflow"/);
+}
+
+test("duplicate acceptance, immutable release, conflict, replay, grading and private review", async () => {
+  const { job, body } = await make();
+  const duplicate = await post("jobs", body);
+  assert.equal(duplicate.json().id, job.id);
+  const changed = await post("jobs", { ...body, assignment: { ...body.assignment, topic: "changed" } });
+  assert.equal(changed.statusCode, 409);
+  const jobs = await app.inject(url("sessions"));
+  privateFields(jobs.body);
+  assert.ok(jobs.json().results.some((r: { id: string }) => r.id === job.id));
+
+  await Promise.all([store.runTask({ jobId: job.id, sequence: 0 }, scriptedModel),
+    store.runTask({ jobId: job.id, sequence: 0 }, scriptedModel)]);
+  assert.equal((await db.collection("leet_usage").where("jobId", "==", job.id).get()).size, 1);
+  await finish(job.id);
+  const status = await app.inject(url(`jobs/${job.id}`));
+  privateFields(status.body);
+  const path = `sessions/${job.id}`;
+  assert.equal((await app.inject(url(`${path}/review`))).statusCode, 404);
+  const session = await app.inject(url(path));
+  assert.equal(session.statusCode, 200);
+  privateFields(session.body);
+  const itemId = session.json().copy.items[0].id;
+  const edit = { revision: 0, operationId: randomUUID(), index: 2 };
+  const put = (payload: object) => app.inject({ method: "PUT", url: url(`${path}/answers/${itemId}`), payload });
+  assert.deepEqual((await put(edit)).json(), { revision: 1 });
+  assert.deepEqual((await put(edit)).json(), { revision: 1 });
+  assert.equal((await put({ ...edit, operationId: randomUUID() })).statusCode, 409);
+  const submit = { revision: 1, operationId: randomUUID() };
+  const submitted = await post(`${path}/submit`, submit);
+  assert.equal(submitted.statusCode, 200, submitted.body);
+  assert.deepEqual(submitted.json().counts, { correct: 1, incorrect: 0, omitted: 0 });
+  assert.deepEqual((await post(`${path}/submit`, submit)).json(), submitted.json());
+  const review = await app.inject(url(`${path}/review`));
+  assert.equal(review.json().items[0].index, 2);
+});
+
+test("student only has neither scores nor a review after submission", async () => {
+  const { job } = await make({ output: "student_only" });
+  await finish(job.id);
+  const path = `sessions/${job.id}`;
+  const result = await post(`${path}/submit`, { revision: 0, operationId: randomUUID() });
+  assert.equal(result.json().counts, null);
+  assert.equal(result.json().reviewAvailable, false);
+  assert.equal((await app.inject(url(`${path}/review`))).statusCode, 404);
+});
+
+test("lease expiry fences a late worker, cancellation makes release impossible, and spend caps withhold", async () => {
+  const { job } = await make();
+  const doc = db.doc(`leet_jobs/${job.id}`);
+  let release!: () => void, called!: () => void;
+  const arrived = new Promise<void>(resolve => { called = resolve; });
+  const blocked = new Promise<void>(resolve => { release = resolve; });
+  const task = store.runTask({ jobId: job.id, sequence: 0 }, async (role, input) => {
+    called();
+    await blocked;
+    return scriptedModel(role, input);
+  });
+  await arrived;
+  await doc.update({ nextWakeAt: Date.now() - 5 });
+  await store.reconcile(scriptedModel);
+  assert.equal((await doc.get()).get("sequence"), 1);
+  release();
+  await task;
+  assert.equal((await doc.get()).get("sequence"), 1);
+  await post(`jobs/${job.id}/cancel`);
+  await store.reconcile(scriptedModel);
+  assert.equal((await store.readJob(job.id)).status, "cancelled");
+  assert.equal((await app.inject(url(`sessions/${job.id}`))).statusCode, 404);
+
+  const capped = await make();
+  await db.doc(`leet_jobs/${capped.job.id}`).update({ calls: 200 });
+  await store.reconcile(scriptedModel);
+  assert.equal((await store.readJob(capped.job.id)).reason, "budgetExhausted");
+});

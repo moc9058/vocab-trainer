@@ -180,6 +180,7 @@ fi
 
 node backend/scripts/check-import-jobs.mjs "${PROJECT_ID}" "${REGION}"
 node backend/scripts/check-integration-jobs.mjs "${PROJECT_ID}" "${REGION}"
+node backend/scripts/check-leet-jobs.mjs "${PROJECT_ID}" "${REGION}"
 
 # Deploy backend to Cloud Run
 echo "==> Deploying backend to Cloud Run..."

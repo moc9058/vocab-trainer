@@ -1,5 +1,6 @@
 import ExtensionConnections, { rememberExtensionApproval, CONNECTION_RETURN } from './components/ExtensionConnections';
 import { lazy, Suspense } from "react";
+const LeetRoutes = lazy(() => import("./leet/LeetRoutes"));
 const MathRoutes = lazy(() => import("./math/MathRoutes"));
 import CaptureLaunchNotice from './components/capture/CaptureLaunchNotice';
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
@@ -43,6 +44,7 @@ export default function App() {
       <Route path="/extension/connect" element={<ExtensionConnections />} />
       <Route path="/extension/connections" element={<ExtensionConnections />} />
       <Route path="/" element={<LanguageSelectPage />} />
+      <Route path="/leet/*" element={<Suspense fallback={<p role="status">{t("leetLoading")}</p>}><LeetRoutes /></Suspense>} />
       <Route path="/math/*" element={<Suspense fallback={<div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-700 border-t-blue-500" />}><MathRoutes /></Suspense>} />
       <Route path="/:language/*" element={<StudyLanguageRoute />} />
       <Route path="*" element={<Navigate to="/" replace />} />

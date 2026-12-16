@@ -1,3 +1,4 @@
+import { leetRoutes, leetWorkerRoutes } from "./routes/leet.js";
 import englishVocabularyRoutes from "./routes/english-vocabulary.js";
 import { integrationRoutes, integrationPublicPath } from "./routes/integrations.js";
 import extensionAuthRoutes from './routes/extension-auth.js';
@@ -85,7 +86,7 @@ const PUBLIC_PATH_PREFIXES = ["/api/auth/"];
 
 fastify.addHook("onRequest", async (request, reply) => {
   if (integrationPublicPath(request.method, request.url.split("?")[0])) return; // Dedicated scoped OAuth/OIDC hooks own these exact surfaces.
-  if (request.method === "POST" && ["/internal/import-analysis/run", "/internal/import-analysis/reconcile"].includes(request.url.split("?")[0])) return; // Dedicated OIDC hook, never an unauthenticated worker.
+  if (request.method === "POST" && ["/internal/import-analysis/run", "/internal/import-analysis/reconcile", "/internal/leet/run", "/internal/leet/reconcile"].includes(request.url.split("?")[0])) return; // Dedicated OIDC hook, never an unauthenticated worker.
   const cfg = getAuthConfig();
   if (!cfg && request.headers.authorization?.startsWith("Bearer ext_")) return reply.code(503).send({ error: "Extension authentication unavailable" });
   if (!cfg) return;
@@ -110,6 +111,8 @@ fastify.addHook('preHandler', async (request, reply) => {
 });
 
 await fastify.register(integrationRoutes);
+await fastify.register(leetRoutes, { prefix: "/api/leet" });
+await fastify.register(leetWorkerRoutes, { prefix: "/internal/leet" });
 await fastify.register(mathRoutes, { prefix: "/api/math" });
 await fastify.register(authRoutes, { prefix: "/api/auth" });
 await fastify.register(extensionAuthRoutes, { prefix: "/api/auth/extension" });

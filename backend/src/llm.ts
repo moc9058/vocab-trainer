@@ -276,11 +276,11 @@ export interface LLMCallOptions {
   maxOutputTokens?: number;
   maxInputBytes?: number;
   /** Server-owned worker settings; never taken from a public request body. */
-  worker?: { model: string; onUsage: (usage: CompletionUsage | undefined, model: string) => Promise<void> };
+  worker?: { model: string; timeoutMs?: number; onUsage: (usage: CompletionUsage | undefined, model: string) => Promise<void> };
 }
 
 export async function callLLM(opts: LLMCallOptions): Promise<string> {
-  const timeoutMs = opts.worker ? IMPORT_WORKER_BUDGET_MS : opts.route === "import/analyze-stream"
+  const timeoutMs = opts.worker ? (opts.worker.timeoutMs ?? IMPORT_WORKER_BUDGET_MS) : opts.route === "import/analyze-stream"
     ? IMPORT_LLM_BUDGET_MS : LLM_BUDGET_MS;
   return withLLMBudget(timeoutMs, getLLMRequestSignal(), async (signal) => {
     try {
@@ -339,7 +339,7 @@ async function callLLMWithSignal(opts: LLMCallOptions, signal: AbortSignal): Pro
   async function runCompletion(activeModel: string, chunkHandler?: (chunk: string) => void) {
     if (!chunkHandler) {
       const response = await cl.chat.completions.create(
-        { model: activeModel, messages, response_format, ...(opts.maxOutputTokens ? { max_completion_tokens: opts.maxOutputTokens } : {}) }, { signal, ...(opts.worker ? { timeout: IMPORT_WORKER_BUDGET_MS, maxRetries: 0 } : {}) },
+        { model: activeModel, messages, response_format, ...(opts.maxOutputTokens ? { max_completion_tokens: opts.maxOutputTokens } : {}) }, { signal, ...(opts.worker ? { timeout: opts.worker.timeoutMs ?? IMPORT_WORKER_BUDGET_MS, maxRetries: 0 } : {}) },
       );
       signal.throwIfAborted();
       opts.onUsage?.(response.usage, activeModel);
@@ -360,7 +360,7 @@ async function callLLMWithSignal(opts: LLMCallOptions, signal: AbortSignal): Pro
         stream: true,
         stream_options: { include_usage: true },
       },
-      { signal: AbortSignal.any([signal, abortController.signal]), ...(opts.worker ? { timeout: IMPORT_WORKER_BUDGET_MS, maxRetries: 0 } : {}) }
+      { signal: AbortSignal.any([signal, abortController.signal]), ...(opts.worker ? { timeout: opts.worker.timeoutMs ?? IMPORT_WORKER_BUDGET_MS, maxRetries: 0 } : {}) }
     );
     let full = "";
     let usage: CompletionUsage | undefined;
@@ -369,7 +369,7 @@ async function callLLMWithSignal(opts: LLMCallOptions, signal: AbortSignal): Pro
     const armIdle = () => setTimeout(() => {
       idledOut = true;
       abortController.abort();
-    }, opts.worker ? IMPORT_WORKER_BUDGET_MS : STREAM_IDLE_MS);
+    }, opts.worker ? (opts.worker.timeoutMs ?? IMPORT_WORKER_BUDGET_MS) : STREAM_IDLE_MS);
     let idleTimer = armIdle();
     try {
       for await (const chunk of stream) {

@@ -11,6 +11,6 @@ WORKDIR /app
 COPY --from=build /app/dist ./dist
 COPY backend/DB ./DB
 COPY backend/package.json backend/package-lock.json ./
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev && npm run leet:assets
 EXPOSE 3000
 CMD ["node", "dist/index.js"]

@@ -1,0 +1,152 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { Assignment, Job, Preview, Session } from "../../src/api/leet";
+
+async function mockPractice(page: Page, initial: Assignment, saveFailure = false) {
+  const paired = initial.profile === "LSAT_2025_04_RC";
+  const cat = initial.category ?? "LR";
+  const lang = initial.language ?? "en";
+  const format = initial.format ?? (lang === "ko" ? "LEET" : "LSAT");
+  const adapted = format === "LSAT" ? lang === "ko" : lang === "en";
+  const size = paired ? 8 : cat === "RC" ? 3 : 1;
+  const choices = (format === "LSAT" ? [..."ABCDE"] : [..."①②③④⑤"]).map((label, i) => ({ label, index: i + 1, text: lang === "ko" ? `선택지 ${i + 1}` : `Choice ${i + 1}` }));
+  const job: Job = { id: "job", sessionId: null, status: "queued", reason: null, completed: 0,
+    count: size, createdAt: Date.now(), category: cat, language: lang, format };
+  const state: Session = { id: "session", answers: {}, revision: 0, submitted: false, counts: null,
+    reviewAvailable: false, copy: { language: lang, category: cat, adapted, format, directions: lang === "ko" ? "가장 적절한 답을 고르시오." : "Choose the best answer.",
+      passages: [{ label: paired ? "A" : "", blocks: [
+        { kind: "text", id: "a1", label: "", text: lang === "ko" ? "박물관 안내문에 담긴 정보는 방문객이 전시물에 주목하는 방식을 바꾼다. ".repeat(58) : "The archive policy applies to registered visitors." },
+        { kind: "table", id: "t1", label: "Visits", columns: ["Year", "Visitors"], rows: [
+          { id: "r1", cells: [{ id: "year", text: "2025" }, { id: "visitors", text: "126" }] },
+        ] },
+      ] }, ...(paired ? [{ label: "B", blocks: [{ kind: "text" as const, id: "b1", label: "", text: "다른 해석을 제시한다." }] }] : [])],
+      items: Array.from({ length: size }, (_, i) => ({ id: `q${i + 1}`, number: i + 1, stem: lang === "ko" ? "지문의 내용으로 알 수 있는 것은?" : "Which choice is supported?",
+        display: [], statements: format === "LEET" && cat === "LR" ? [{ label: "ㄱ", text: "The policy applies." }] : [], choices })),
+    } };
+  let generated = false, ready = false, saves = 0;
+  const used: { operationId: string; revision: number; index: number }[] = [];
+  const requests: Assignment[] = [];
+  await page.route("**/api/auth/me", route => route.fulfill({ json: { authEnabled: false, authenticated: true, user: null } }));
+  await page.route("**/api/english/vocabulary/availability", route => route.fulfill({ json: { available: false } }));
+  await page.route("**/api/languages/", route => route.fulfill({ json: [] }));
+  await page.route("**/api/leet/**", async route => {
+    const path = new URL(route.request().url()).pathname.replace("/api/leet", "");
+    switch (path) {
+      case "/options": return route.fulfill({ json: { enabled: true, available: true, formats: ["LSAT", "LEET"],
+        profiles: [{ id: "LSAT_2025_04_RC", category: "RC", format: "LSAT", sets: [1, 2, 3, 4] },
+          { id: "LEET_2026_T", category: "LR", format: "LEET", sets: [] }],
+        skills: { LR: { rules: { en: "Rules", ko: "규칙" } }, RC: {} } } });
+      case "/resolve": {
+        const input = route.request().postDataJSON() as Assignment;
+        requests.push(input);
+        const profile = input.profile ?? null;
+        const category = input.category ?? "LR";
+        const language = input.language ?? "en";
+        const format = input.format ?? (language === "ko" ? "LEET" : "LSAT");
+        const pair = profile === "LSAT_2025_04_RC" && input.set === 2;
+        const preview: Preview = { version: `fixture-${requests.length}`, category, language, format, profile,
+          adapted: format === "LSAT" ? language === "ko" : language === "en", substituted: false, set: input.set ?? null,
+          size: pair ? 8 : category === "LR" ? 1 : 3, mode: category === "LR" ? "one_item" : "one_set",
+          paired: pair, topic: input.topic ?? "archive access" };
+        return route.fulfill({ json: preview });
+      }
+      case "/jobs":
+        generated = true;
+        return route.fulfill({ status: 202, json: job });
+      case "/jobs/job":
+        return route.fulfill({ json: ready ? { ...job, status: "ready", sessionId: state.id, completed: size } : job });
+      case "/sessions":
+        return route.fulfill({ json: { results: generated ? [job] : [], cursor: null } });
+      case "/sessions/session":
+        return route.fulfill({ json: state });
+      case "/sessions/session/submit":
+        expect(route.request().postDataJSON().revision).toBe(state.revision);
+        state.submitted = true;
+        state.reviewAvailable = true;
+        state.revision++;
+        state.counts = { correct: 1, incorrect: 0, omitted: size - 1 };
+        return route.fulfill({ json: state });
+      case "/sessions/session/review":
+        expect(state.submitted).toBeTruthy();
+        return route.fulfill({ json: { items: [{ itemId: "q1", index: 2, reason: "Supported by the reading.",
+          evidence: [{ ref: "a1", quote: "Evidence in the reading" }], choices: [], judgments: [] }] } });
+      default:
+        if (path.includes("/answers/")) {
+          const edit = route.request().postDataJSON();
+          used.push(edit);
+          if (++saves === 1 && saveFailure) return route.fulfill({ status: 503, json: { code: "tryAgain" } });
+          expect(edit.revision).toBe(state.revision);
+          state.revision++;
+          const id = path.split("/").at(-1)!;
+          if (edit.index === null) delete state.answers[id];
+          else state.answers[id] = edit.index;
+          return route.fulfill({ json: { revision: state.revision } });
+        }
+        await route.fulfill({ status: 404, json: { code: "missingSession" } });
+    }
+  });
+  return { used, requests, release: () => { ready = true; } };
+}
+
+for (const fixture of [
+  { language: "en", category: "LR", width: 1280 },
+  { language: "en", category: "RC", width: 768 },
+  { language: "ko", category: "LR", width: 390 },
+  { language: "ko", category: "RC", width: 320 },
+  { language: "ko", category: "RC", format: "LSAT", profile: "LSAT_2025_04_RC", set: 2, width: 390 },
+  { language: "en", category: "LR", format: "LEET", profile: "LEET_2026_T", skill: "rules", width: 320 },
+] as const) {
+  test(`LEET ${fixture.language} ${fixture.category} ${fixture.width}${"format" in fixture ? " adapted " + fixture.format : ""}`, async ({ page }) => {
+    const { width, ...assignment } = fixture;
+    const { used, requests, release } = await mockPractice(page, assignment, true);
+    await page.setViewportSize({ width, height: 830 });
+    await page.goto("/");
+    await page.getByRole("button", { name: /LEET LSAT and LEET practice/ }).click();
+    await page.getByRole("combobox", { name: "Practice language", exact: true }).selectOption(fixture.language);
+    await page.getByRole("combobox", { name: "Section", exact: true }).selectOption(fixture.category);
+    if ("format" in fixture) {
+      await page.getByText("Advanced settings").click();
+      await page.getByRole("combobox", { name: "Format", exact: true }).selectOption(fixture.format);
+      await page.getByRole("combobox", { name: "Profile", exact: true }).selectOption(fixture.profile);
+      if ("set" in fixture) await page.getByRole("combobox", { name: "Reading set", exact: true }).selectOption(String(fixture.set));
+      if ("skill" in fixture) await page.getByRole("combobox", { name: "Skill", exact: true }).selectOption(fixture.skill);
+      await expect(page.getByText(/Adapted language/)).toBeVisible();
+      if ("set" in fixture) await expect(page.getByText(/8 question/)).toBeVisible();
+    }
+    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await expect(page.getByText("Queued", { exact: true })).toBeVisible();
+    await page.getByRole("link", { name: /Back/ }).click();
+    await page.getByRole("link", { name: /Queued/ }).click();
+    release();
+    await page.reload();
+    await page.getByRole("link", { name: "Open practice" }).click();
+    await expect(page.locator("main [lang]").first()).toHaveAttribute("lang", fixture.language);
+    if (fixture.category === "RC" && fixture.width < 760) {
+      await expect(page.getByRole("table", { name: "Visits" })).toBeVisible();
+      await page.getByRole("button", { name: "Question", exact: true }).click();
+    }
+    const expected = ("format" in fixture ? fixture.format === "LEET" : fixture.language === "ko") ? "①" : "A";
+    const radios = page.getByRole("radio");
+    await expect(radios).toHaveCount(5);
+    await expect(radios.first()).toHaveAccessibleName(new RegExp(expected));
+    await radios.first().focus();
+    await page.keyboard.press("Space");
+    await expect(page.getByText(/waiting to sync/)).toBeVisible();
+    await radios.nth(1).check();
+    await expect(page.getByRole("button", { name: "Submit practice" })).toBeEnabled();
+    expect(used[0].operationId).toBe(used[1].operationId);
+    expect(used[2].revision).toBe(1);
+    await page.reload();
+    if (fixture.category === "RC" && fixture.width < 760) await page.getByRole("button", { name: "Question", exact: true }).click();
+    await expect(radios.nth(1)).toBeChecked();
+    await expect(page.getByRole("button", { name: "Show answer key" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Submit practice" }).click();
+    if (fixture.category === "RC") await page.getByRole("button", { name: "Submit with omissions" }).click();
+    await expect(page.getByText(/1 correct/)).toBeVisible();
+    await page.getByRole("button", { name: "Show answer key" }).click();
+    await expect(page.getByText("Supported by the reading.")).toBeVisible();
+    await page.getByRole("link", { name: "Evidence in the reading" }).click();
+    await expect(page.locator("#leet-evidence-a1")).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect(requests.some(r => r.language === fixture.language && r.category === fixture.category)).toBeTruthy();
+  });
+}

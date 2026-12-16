@@ -28,6 +28,10 @@ export interface LLMFeature {
 }
 
 export const LLM_FEATURES: LLMFeature[] = [
+  ...["architect", "author", "engineer", "solver", "adversary", "polisher", "editor", "keycheck"].map(role => ({
+    key: `leet-${role}`, routes: [`leet/${role}`], defaultTier: "full" as const, label: `LEET: ${role}`,
+    description: "Original bilingual practice generation and independent verification.",
+  })),
   ...["generate", "validate", "grade"].map(name => ({ key: `math-${name}`, routes: [`math/${name}`], defaultTier: "full" as const, label: `Mathematics: ${name}`, description: "Textbook-grounded mathematics tests." })),
   {
     key: "vocab-smart-add",

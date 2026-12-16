@@ -1,0 +1,8 @@
+{
+  "lengthRatio": 1.25,
+  "lengthDifference": 12,
+  "minMeanLength": 10,
+  "englishOverlap": 0.65,
+  "koreanOverlap": 0.65,
+  "overlapLead": 0.25
+}

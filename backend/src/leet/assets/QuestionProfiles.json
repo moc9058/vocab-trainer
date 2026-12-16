@@ -1,0 +1,2425 @@
+{
+  "version": "3.0",
+  "notes": [
+    "Use category for the skill, format for the test conventions, and language for the prose. A different language leaves the chosen profile intact.",
+    "These are practice annotations. All nine source profiles and 271 original positions are preserved. There are no source questions or keys here.",
+    "skill is the shared family, task is a narrower cue. Specialize broad tags using the guide. Some families occur more often in one exam.",
+    "Item mode describes presentation. direct means ordinary alternatives, independent of whether evidence is DIRECT or INFERENCE. negative selects the exception. cannot asks about impossibility.",
+    "Word counts are extraction estimates. Keep each reading set together. Times refer to the source forms. Use the guide for other simulation dates.",
+    "Use a general bachelor’s-level knowledge baseline across majors. Supply the facts and special rules deciding each case."
+  ],
+  "categories": {
+    "RC": {
+      "label": "Reading Comprehension / 언어이해",
+      "unit": "reading_set",
+      "skills": {
+        "meaning": {
+          "en": "Central claim and purpose",
+          "ko": "중심 내용과 목적"
+        },
+        "detail": {
+          "en": "Detail and consistency",
+          "ko": "정보 확인과 일치"
+        },
+        "structure": {
+          "en": "Context, organization and function",
+          "ko": "맥락과 구조"
+        },
+        "viewpoint": {
+          "en": "Viewpoint and attitude",
+          "ko": "관점과 태도"
+        },
+        "inference": {
+          "en": "Supported inference",
+          "ko": "추론"
+        },
+        "comparison": {
+          "en": "Comparison and relationships",
+          "ko": "비교와 관계"
+        },
+        "application": {
+          "en": "Principles and transfer",
+          "ko": "원리와 적용"
+        },
+        "evaluation": {
+          "en": "Evaluation and criticism",
+          "ko": "평가와 비판"
+        }
+      },
+      "profiles": [
+        {
+          "id": "LSAT_2025_04_RC",
+          "format": "LSAT",
+          "default_language": "en",
+          "source_section": "Reading Comprehension",
+          "source": "https://www.lsac.org/sites/default/files/media/Disclosure%202025_accessible.pdf",
+          "questions": 27,
+          "minutes": 35,
+          "readings": [
+            {
+              "set": 1,
+              "words": 438,
+              "kind": "single"
+            },
+            {
+              "set": 2,
+              "words_A": 265,
+              "words_B": 222,
+              "kind": "pair"
+            },
+            {
+              "set": 3,
+              "words": 436,
+              "kind": "single"
+            },
+            {
+              "set": 4,
+              "words": 463,
+              "kind": "single"
+            }
+          ],
+          "items": [
+            {
+              "q": 1,
+              "skill": "meaning",
+              "task": "main_point",
+              "mode": "direct",
+              "negative": false,
+              "set": 1
+            },
+            {
+              "q": 2,
+              "skill": "detail",
+              "task": "detail",
+              "mode": "direct",
+              "negative": true,
+              "set": 1
+            },
+            {
+              "q": 3,
+              "skill": "viewpoint",
+              "task": "viewpoint",
+              "mode": "direct",
+              "negative": false,
+              "set": 1
+            },
+            {
+              "q": 4,
+              "skill": "structure",
+              "task": "function",
+              "mode": "direct",
+              "negative": false,
+              "set": 1
+            },
+            {
+              "q": 5,
+              "skill": "viewpoint",
+              "task": "viewpoint_inference",
+              "mode": "direct",
+              "negative": false,
+              "set": 1
+            },
+            {
+              "q": 6,
+              "skill": "detail",
+              "task": "shared_detail",
+              "mode": "direct",
+              "negative": false,
+              "set": 1
+            },
+            {
+              "q": 7,
+              "skill": "meaning",
+              "task": "shared_purpose",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 8,
+              "skill": "detail",
+              "task": "unique_detail",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 9,
+              "skill": "detail",
+              "task": "unique_detail",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 10,
+              "skill": "comparison",
+              "task": "shared_method",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 11,
+              "skill": "viewpoint",
+              "task": "shared_commitment",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 12,
+              "skill": "application",
+              "task": "unique_principle",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 13,
+              "skill": "comparison",
+              "task": "cross_reaction",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 14,
+              "skill": "application",
+              "task": "apply",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 15,
+              "skill": "meaning",
+              "task": "main_point",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 16,
+              "skill": "structure",
+              "task": "function",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 17,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 18,
+              "skill": "structure",
+              "task": "contextual_meaning",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 19,
+              "skill": "viewpoint",
+              "task": "viewpoint_inference",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 20,
+              "skill": "evaluation",
+              "task": "strengthen",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 21,
+              "skill": "application",
+              "task": "principle",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 22,
+              "skill": "meaning",
+              "task": "purpose",
+              "mode": "direct",
+              "negative": false,
+              "set": 4
+            },
+            {
+              "q": 23,
+              "skill": "inference",
+              "task": "supported",
+              "mode": "direct",
+              "negative": false,
+              "set": 4
+            },
+            {
+              "q": 24,
+              "skill": "application",
+              "task": "analogy",
+              "mode": "direct",
+              "negative": false,
+              "set": 4
+            },
+            {
+              "q": 25,
+              "skill": "structure",
+              "task": "rationale",
+              "mode": "direct",
+              "negative": false,
+              "set": 4
+            },
+            {
+              "q": 26,
+              "skill": "structure",
+              "task": "function",
+              "mode": "direct",
+              "negative": false,
+              "set": 4
+            },
+            {
+              "q": 27,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "direct",
+              "negative": false,
+              "set": 4
+            }
+          ]
+        },
+        {
+          "id": "LEET_2026_U",
+          "format": "LEET",
+          "default_language": "ko",
+          "source_section": "언어이해",
+          "source": "https://orbi.kr/download/united/74599596/2",
+          "questions": 30,
+          "minutes": 70,
+          "readings": [
+            {
+              "set": 1,
+              "kind": "single"
+            },
+            {
+              "set": 2,
+              "kind": "single"
+            },
+            {
+              "set": 3,
+              "kind": "single"
+            },
+            {
+              "set": 4,
+              "kind": "single"
+            },
+            {
+              "set": 5,
+              "kind": "single"
+            },
+            {
+              "set": 6,
+              "kind": "single"
+            },
+            {
+              "set": 7,
+              "kind": "single"
+            },
+            {
+              "set": 8,
+              "kind": "single"
+            },
+            {
+              "set": 9,
+              "kind": "single"
+            },
+            {
+              "set": 10,
+              "kind": "single"
+            }
+          ],
+          "items": [
+            {
+              "q": 1,
+              "skill": "detail",
+              "task": "match",
+              "mode": "direct",
+              "negative": false,
+              "set": 1
+            },
+            {
+              "q": 2,
+              "skill": "comparison",
+              "task": "example_comparison",
+              "mode": "direct",
+              "negative": true,
+              "set": 1
+            },
+            {
+              "q": 3,
+              "skill": "application",
+              "task": "apply_view",
+              "mode": "supplement",
+              "negative": true,
+              "set": 1
+            },
+            {
+              "q": 4,
+              "skill": "detail",
+              "task": "match",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 5,
+              "skill": "inference",
+              "task": "marked_inference",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 6,
+              "skill": "application",
+              "task": "apply_model",
+              "mode": "supplement",
+              "negative": true,
+              "set": 2
+            },
+            {
+              "q": 7,
+              "skill": "detail",
+              "task": "match",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 8,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 9,
+              "skill": "application",
+              "task": "apply_view",
+              "mode": "supplement",
+              "negative": true,
+              "set": 3
+            },
+            {
+              "q": 10,
+              "skill": "meaning",
+              "task": "understanding",
+              "mode": "direct",
+              "negative": false,
+              "set": 4
+            },
+            {
+              "q": 11,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "direct",
+              "negative": true,
+              "set": 4
+            },
+            {
+              "q": 12,
+              "skill": "application",
+              "task": "apply_context",
+              "mode": "supplement",
+              "negative": false,
+              "set": 4
+            },
+            {
+              "q": 13,
+              "skill": "detail",
+              "task": "match",
+              "mode": "direct",
+              "negative": false,
+              "set": 5
+            },
+            {
+              "q": 14,
+              "skill": "comparison",
+              "task": "marked_comparison",
+              "mode": "direct",
+              "negative": true,
+              "set": 5
+            },
+            {
+              "q": 15,
+              "skill": "application",
+              "task": "apply_view",
+              "mode": "supplement",
+              "negative": true,
+              "set": 5
+            },
+            {
+              "q": 16,
+              "skill": "detail",
+              "task": "match",
+              "mode": "direct",
+              "negative": true,
+              "set": 6
+            },
+            {
+              "q": 17,
+              "skill": "viewpoint",
+              "task": "viewpoint_inference",
+              "mode": "direct",
+              "negative": false,
+              "set": 6
+            },
+            {
+              "q": 18,
+              "skill": "evaluation",
+              "task": "evaluate_method",
+              "mode": "supplement",
+              "negative": true,
+              "set": 6
+            },
+            {
+              "q": 19,
+              "skill": "detail",
+              "task": "match",
+              "mode": "direct",
+              "negative": false,
+              "set": 7
+            },
+            {
+              "q": 20,
+              "skill": "structure",
+              "task": "structure",
+              "mode": "direct",
+              "negative": false,
+              "set": 7
+            },
+            {
+              "q": 21,
+              "skill": "application",
+              "task": "interpret_context",
+              "mode": "supplement",
+              "negative": true,
+              "set": 7
+            },
+            {
+              "q": 22,
+              "skill": "detail",
+              "task": "match",
+              "mode": "direct",
+              "negative": false,
+              "set": 8
+            },
+            {
+              "q": 23,
+              "skill": "comparison",
+              "task": "case_comparison",
+              "mode": "direct",
+              "negative": true,
+              "set": 8
+            },
+            {
+              "q": 24,
+              "skill": "evaluation",
+              "task": "rebuttal",
+              "mode": "combination",
+              "negative": false,
+              "set": 8
+            },
+            {
+              "q": 25,
+              "skill": "detail",
+              "task": "match",
+              "mode": "direct",
+              "negative": true,
+              "set": 9
+            },
+            {
+              "q": 26,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "direct",
+              "negative": false,
+              "set": 9
+            },
+            {
+              "q": 27,
+              "skill": "application",
+              "task": "apply_model",
+              "mode": "supplement",
+              "negative": true,
+              "set": 9
+            },
+            {
+              "q": 28,
+              "skill": "detail",
+              "task": "match",
+              "mode": "direct",
+              "negative": true,
+              "set": 10
+            },
+            {
+              "q": 29,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "direct",
+              "negative": false,
+              "set": 10
+            },
+            {
+              "q": 30,
+              "skill": "comparison",
+              "task": "marked_comparison",
+              "mode": "direct",
+              "negative": false,
+              "set": 10
+            }
+          ]
+        },
+        {
+          "id": "LEET_2027_U",
+          "format": "LEET",
+          "default_language": "ko",
+          "source_section": "언어이해",
+          "source": "https://usagistudy.com/leet-assets/leet-2027-paper.pdf",
+          "questions": 30,
+          "minutes": 70,
+          "readings": [
+            {
+              "set": 1,
+              "kind": "single"
+            },
+            {
+              "set": 2,
+              "kind": "single"
+            },
+            {
+              "set": 3,
+              "kind": "single"
+            },
+            {
+              "set": 4,
+              "kind": "single"
+            },
+            {
+              "set": 5,
+              "kind": "single"
+            },
+            {
+              "set": 6,
+              "kind": "single"
+            },
+            {
+              "set": 7,
+              "kind": "single"
+            },
+            {
+              "set": 8,
+              "kind": "single"
+            },
+            {
+              "set": 9,
+              "kind": "single"
+            },
+            {
+              "set": 10,
+              "kind": "single"
+            }
+          ],
+          "items": [
+            {
+              "q": 1,
+              "skill": "detail",
+              "task": "match",
+              "mode": "direct",
+              "negative": true,
+              "set": 1
+            },
+            {
+              "q": 2,
+              "skill": "comparison",
+              "task": "marked_comparison",
+              "mode": "direct",
+              "negative": true,
+              "set": 1
+            },
+            {
+              "q": 3,
+              "skill": "application",
+              "task": "apply_view",
+              "mode": "supplement",
+              "negative": true,
+              "set": 1
+            },
+            {
+              "q": 4,
+              "skill": "detail",
+              "task": "match",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 5,
+              "skill": "application",
+              "task": "apply_model",
+              "mode": "supplement",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 6,
+              "skill": "application",
+              "task": "apply_model",
+              "mode": "supplement",
+              "negative": true,
+              "set": 2
+            },
+            {
+              "q": 7,
+              "skill": "detail",
+              "task": "match",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 8,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "direct",
+              "negative": true,
+              "set": 3
+            },
+            {
+              "q": 9,
+              "skill": "structure",
+              "task": "marked_function",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 10,
+              "skill": "detail",
+              "task": "match",
+              "mode": "direct",
+              "negative": false,
+              "set": 4
+            },
+            {
+              "q": 11,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "combination",
+              "negative": false,
+              "set": 4
+            },
+            {
+              "q": 12,
+              "skill": "application",
+              "task": "apply_model",
+              "mode": "supplement",
+              "negative": true,
+              "set": 4
+            },
+            {
+              "q": 13,
+              "skill": "detail",
+              "task": "match",
+              "mode": "direct",
+              "negative": false,
+              "set": 5
+            },
+            {
+              "q": 14,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "direct",
+              "negative": true,
+              "set": 5
+            },
+            {
+              "q": 15,
+              "skill": "application",
+              "task": "apply_view",
+              "mode": "supplement",
+              "negative": true,
+              "set": 5
+            },
+            {
+              "q": 16,
+              "skill": "viewpoint",
+              "task": "viewpoint",
+              "mode": "direct",
+              "negative": false,
+              "set": 6
+            },
+            {
+              "q": 17,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "combination",
+              "negative": false,
+              "set": 6
+            },
+            {
+              "q": 18,
+              "skill": "application",
+              "task": "apply_model",
+              "mode": "supplement",
+              "negative": true,
+              "set": 6
+            },
+            {
+              "q": 19,
+              "skill": "detail",
+              "task": "match",
+              "mode": "direct",
+              "negative": false,
+              "set": 7
+            },
+            {
+              "q": 20,
+              "skill": "comparison",
+              "task": "marked_comparison",
+              "mode": "direct",
+              "negative": true,
+              "set": 7
+            },
+            {
+              "q": 21,
+              "skill": "application",
+              "task": "apply_model",
+              "mode": "supplement",
+              "negative": true,
+              "set": 7
+            },
+            {
+              "q": 22,
+              "skill": "detail",
+              "task": "match",
+              "mode": "direct",
+              "negative": true,
+              "set": 8
+            },
+            {
+              "q": 23,
+              "skill": "comparison",
+              "task": "marked_comparison",
+              "mode": "direct",
+              "negative": true,
+              "set": 8
+            },
+            {
+              "q": 24,
+              "skill": "application",
+              "task": "interpret_context",
+              "mode": "supplement",
+              "negative": false,
+              "set": 8
+            },
+            {
+              "q": 25,
+              "skill": "detail",
+              "task": "match",
+              "mode": "direct",
+              "negative": false,
+              "set": 9
+            },
+            {
+              "q": 26,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "combination",
+              "negative": false,
+              "set": 9
+            },
+            {
+              "q": 27,
+              "skill": "application",
+              "task": "apply_model",
+              "mode": "supplement",
+              "negative": false,
+              "set": 9
+            },
+            {
+              "q": 28,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "direct",
+              "negative": true,
+              "set": 10
+            },
+            {
+              "q": 29,
+              "skill": "comparison",
+              "task": "marked_comparison",
+              "mode": "direct",
+              "negative": false,
+              "set": 10
+            },
+            {
+              "q": 30,
+              "skill": "application",
+              "task": "apply_view",
+              "mode": "supplement",
+              "negative": true,
+              "set": 10
+            }
+          ]
+        },
+        {
+          "id": "LSAT_2022_04_RC",
+          "format": "LSAT",
+          "default_language": "en",
+          "source_section": "Reading Comprehension",
+          "source": "https://www.lsac.org/sites/default/files/media/April-2022-LSAT-Disclosure-Booklet.pdf",
+          "questions": 27,
+          "minutes": 35,
+          "readings": [
+            {
+              "set": 1,
+              "kind": "single"
+            },
+            {
+              "set": 2,
+              "kind": "single"
+            },
+            {
+              "set": 3,
+              "kind": "pair"
+            },
+            {
+              "set": 4,
+              "kind": "single"
+            }
+          ],
+          "items": [
+            {
+              "q": 1,
+              "skill": "meaning",
+              "task": "purpose",
+              "mode": "direct",
+              "negative": false,
+              "set": 1
+            },
+            {
+              "q": 2,
+              "skill": "detail",
+              "task": "detail",
+              "mode": "direct",
+              "negative": false,
+              "set": 1
+            },
+            {
+              "q": 3,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "direct",
+              "negative": false,
+              "set": 1
+            },
+            {
+              "q": 4,
+              "skill": "structure",
+              "task": "function",
+              "mode": "direct",
+              "negative": false,
+              "set": 1
+            },
+            {
+              "q": 5,
+              "skill": "viewpoint",
+              "task": "viewpoint",
+              "mode": "direct",
+              "negative": false,
+              "set": 1
+            },
+            {
+              "q": 6,
+              "skill": "detail",
+              "task": "detail",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 7,
+              "skill": "evaluation",
+              "task": "strengthen",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 8,
+              "skill": "viewpoint",
+              "task": "viewpoint_inference",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 9,
+              "skill": "structure",
+              "task": "contextual_meaning",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 10,
+              "skill": "viewpoint",
+              "task": "viewpoint",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 11,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 12,
+              "skill": "viewpoint",
+              "task": "viewpoint_inference",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 13,
+              "skill": "application",
+              "task": "apply",
+              "mode": "direct",
+              "negative": true,
+              "set": 3
+            },
+            {
+              "q": 14,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 15,
+              "skill": "evaluation",
+              "task": "strengthen",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 16,
+              "skill": "detail",
+              "task": "detail",
+              "mode": "direct",
+              "negative": true,
+              "set": 3
+            },
+            {
+              "q": 17,
+              "skill": "comparison",
+              "task": "shared_distinction",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 18,
+              "skill": "comparison",
+              "task": "cross_reaction",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 19,
+              "skill": "application",
+              "task": "analogy",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 20,
+              "skill": "meaning",
+              "task": "main_point",
+              "mode": "direct",
+              "negative": false,
+              "set": 4
+            },
+            {
+              "q": 21,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "direct",
+              "negative": false,
+              "set": 4
+            },
+            {
+              "q": 22,
+              "skill": "viewpoint",
+              "task": "attitude",
+              "mode": "direct",
+              "negative": false,
+              "set": 4
+            },
+            {
+              "q": 23,
+              "skill": "viewpoint",
+              "task": "viewpoint",
+              "mode": "direct",
+              "negative": false,
+              "set": 4
+            },
+            {
+              "q": 24,
+              "skill": "detail",
+              "task": "detail",
+              "mode": "direct",
+              "negative": false,
+              "set": 4
+            },
+            {
+              "q": 25,
+              "skill": "structure",
+              "task": "function",
+              "mode": "direct",
+              "negative": false,
+              "set": 4
+            },
+            {
+              "q": 26,
+              "skill": "structure",
+              "task": "contextual_meaning",
+              "mode": "direct",
+              "negative": false,
+              "set": 4
+            },
+            {
+              "q": 27,
+              "skill": "viewpoint",
+              "task": "viewpoint_inference",
+              "mode": "direct",
+              "negative": false,
+              "set": 4
+            }
+          ]
+        },
+        {
+          "id": "LSAT_2023_01_RC",
+          "format": "LSAT",
+          "default_language": "en",
+          "source_section": "Reading Comprehension",
+          "source": "https://www.lsac.org/sites/default/files/media/January-2023-LSAT-Disclosure-Booklet.pdf",
+          "questions": 27,
+          "minutes": 35,
+          "readings": [
+            {
+              "set": 1,
+              "kind": "single"
+            },
+            {
+              "set": 2,
+              "kind": "pair"
+            },
+            {
+              "set": 3,
+              "kind": "single"
+            },
+            {
+              "set": 4,
+              "kind": "single"
+            }
+          ],
+          "items": [
+            {
+              "q": 1,
+              "skill": "evaluation",
+              "task": "weaken",
+              "mode": "direct",
+              "negative": false,
+              "set": 1
+            },
+            {
+              "q": 2,
+              "skill": "structure",
+              "task": "contextual_meaning",
+              "mode": "direct",
+              "negative": false,
+              "set": 1
+            },
+            {
+              "q": 3,
+              "skill": "inference",
+              "task": "supported",
+              "mode": "direct",
+              "negative": false,
+              "set": 1
+            },
+            {
+              "q": 4,
+              "skill": "structure",
+              "task": "function",
+              "mode": "direct",
+              "negative": false,
+              "set": 1
+            },
+            {
+              "q": 5,
+              "skill": "detail",
+              "task": "detail",
+              "mode": "direct",
+              "negative": false,
+              "set": 1
+            },
+            {
+              "q": 6,
+              "skill": "meaning",
+              "task": "shared_issue",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 7,
+              "skill": "comparison",
+              "task": "cross_reaction",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 8,
+              "skill": "structure",
+              "task": "function",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 9,
+              "skill": "application",
+              "task": "disputed_principle",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 10,
+              "skill": "meaning",
+              "task": "compare_purposes",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 11,
+              "skill": "detail",
+              "task": "unique_detail",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 12,
+              "skill": "comparison",
+              "task": "cross_reaction",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 13,
+              "skill": "comparison",
+              "task": "compare_views",
+              "mode": "direct",
+              "negative": false,
+              "set": 2
+            },
+            {
+              "q": 14,
+              "skill": "meaning",
+              "task": "main_point",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 15,
+              "skill": "detail",
+              "task": "detail",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 16,
+              "skill": "structure",
+              "task": "function",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 17,
+              "skill": "viewpoint",
+              "task": "viewpoint_inference",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 18,
+              "skill": "viewpoint",
+              "task": "viewpoint_inference",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 19,
+              "skill": "detail",
+              "task": "detail",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 20,
+              "skill": "viewpoint",
+              "task": "viewpoint_inference",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 21,
+              "skill": "application",
+              "task": "principle",
+              "mode": "direct",
+              "negative": false,
+              "set": 3
+            },
+            {
+              "q": 22,
+              "skill": "meaning",
+              "task": "main_point",
+              "mode": "direct",
+              "negative": false,
+              "set": 4
+            },
+            {
+              "q": 23,
+              "skill": "application",
+              "task": "apply",
+              "mode": "direct",
+              "negative": false,
+              "set": 4
+            },
+            {
+              "q": 24,
+              "skill": "structure",
+              "task": "contextual_meaning",
+              "mode": "direct",
+              "negative": false,
+              "set": 4
+            },
+            {
+              "q": 25,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "direct",
+              "negative": false,
+              "set": 4
+            },
+            {
+              "q": 26,
+              "skill": "meaning",
+              "task": "purpose",
+              "mode": "direct",
+              "negative": false,
+              "set": 4
+            },
+            {
+              "q": 27,
+              "skill": "detail",
+              "task": "shared_property",
+              "mode": "direct",
+              "negative": false,
+              "set": 4
+            }
+          ]
+        }
+      ],
+      "question_count": 141
+    },
+    "LR": {
+      "label": "Logical Reasoning / 추리논증",
+      "unit": "item",
+      "skills": {
+        "structure": {
+          "en": "Argument structure and method",
+          "ko": "논증 구조와 방법"
+        },
+        "dialogue": {
+          "en": "Dialogue and disagreement",
+          "ko": "논쟁과 견해 비교"
+        },
+        "assumption": {
+          "en": "Necessary and sufficient assumptions",
+          "ko": "필요 가정과 충분 가정"
+        },
+        "flaw": {
+          "en": "Flaws and parallel reasoning",
+          "ko": "논증 오류와 유사 추론"
+        },
+        "evaluation": {
+          "en": "Evidence and explanations",
+          "ko": "근거와 설명의 평가"
+        },
+        "rules": {
+          "en": "Principles and cases",
+          "ko": "원칙과 사례 적용"
+        },
+        "inference": {
+          "en": "Inference and constraints",
+          "ko": "추론과 제약 조건"
+        },
+        "model": {
+          "en": "Models and procedures",
+          "ko": "모형과 절차"
+        }
+      },
+      "profiles": [
+        {
+          "id": "LSAT_2025_04_LR1",
+          "format": "LSAT",
+          "default_language": "en",
+          "source_section": "Logical Reasoning",
+          "source": "https://www.lsac.org/sites/default/files/media/Disclosure%202025_accessible.pdf",
+          "questions": 25,
+          "minutes": 35,
+          "items": [
+            {
+              "q": 1,
+              "skill": "rules",
+              "task": "principle_support",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 54
+            },
+            {
+              "q": 2,
+              "skill": "assumption",
+              "task": "necessary_assumption",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 74
+            },
+            {
+              "q": 3,
+              "skill": "dialogue",
+              "task": "disagreement",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 68
+            },
+            {
+              "q": 4,
+              "skill": "flaw",
+              "task": "flaw",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 72
+            },
+            {
+              "q": 5,
+              "skill": "assumption",
+              "task": "sufficient_assumption",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 84
+            },
+            {
+              "q": 6,
+              "skill": "evaluation",
+              "task": "weaken",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 74
+            },
+            {
+              "q": 7,
+              "skill": "evaluation",
+              "task": "resolve",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 83
+            },
+            {
+              "q": 8,
+              "skill": "structure",
+              "task": "role",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 57
+            },
+            {
+              "q": 9,
+              "skill": "evaluation",
+              "task": "weaken",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 42
+            },
+            {
+              "q": 10,
+              "skill": "flaw",
+              "task": "parallel_flaw",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 46
+            },
+            {
+              "q": 11,
+              "skill": "evaluation",
+              "task": "resolve",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 60
+            },
+            {
+              "q": 12,
+              "skill": "evaluation",
+              "task": "strengthen",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 63
+            },
+            {
+              "q": 13,
+              "skill": "structure",
+              "task": "conclusion",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 51
+            },
+            {
+              "q": 14,
+              "skill": "rules",
+              "task": "principle_extract",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 34
+            },
+            {
+              "q": 15,
+              "skill": "flaw",
+              "task": "flaw",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 62
+            },
+            {
+              "q": 16,
+              "skill": "structure",
+              "task": "role",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 86
+            },
+            {
+              "q": 17,
+              "skill": "assumption",
+              "task": "sufficient_assumption",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 39
+            },
+            {
+              "q": 18,
+              "skill": "flaw",
+              "task": "parallel",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 30
+            },
+            {
+              "q": 19,
+              "skill": "inference",
+              "task": "supported",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 75
+            },
+            {
+              "q": 20,
+              "skill": "structure",
+              "task": "conclusion",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 94
+            },
+            {
+              "q": 21,
+              "skill": "flaw",
+              "task": "flaw",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 65
+            },
+            {
+              "q": 22,
+              "skill": "inference",
+              "task": "must",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 68
+            },
+            {
+              "q": 23,
+              "skill": "flaw",
+              "task": "flaw",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 80
+            },
+            {
+              "q": 24,
+              "skill": "rules",
+              "task": "principle_application",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 76
+            },
+            {
+              "q": 25,
+              "skill": "flaw",
+              "task": "flaw",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 62
+            }
+          ]
+        },
+        {
+          "id": "LSAT_2025_04_LR2",
+          "format": "LSAT",
+          "default_language": "en",
+          "source_section": "Logical Reasoning",
+          "source": "https://www.lsac.org/sites/default/files/media/Disclosure%202025_accessible.pdf",
+          "questions": 25,
+          "minutes": 35,
+          "items": [
+            {
+              "q": 1,
+              "skill": "dialogue",
+              "task": "disagreement",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 45
+            },
+            {
+              "q": 2,
+              "skill": "evaluation",
+              "task": "strengthen",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 86
+            },
+            {
+              "q": 3,
+              "skill": "evaluation",
+              "task": "resolve",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 47
+            },
+            {
+              "q": 4,
+              "skill": "rules",
+              "task": "principle_support",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 39
+            },
+            {
+              "q": 5,
+              "skill": "structure",
+              "task": "conclusion",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 71
+            },
+            {
+              "q": 6,
+              "skill": "dialogue",
+              "task": "reply",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 84
+            },
+            {
+              "q": 7,
+              "skill": "flaw",
+              "task": "flaw",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 28
+            },
+            {
+              "q": 8,
+              "skill": "rules",
+              "task": "principle_support",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 86
+            },
+            {
+              "q": 9,
+              "skill": "assumption",
+              "task": "necessary_assumption",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 80
+            },
+            {
+              "q": 10,
+              "skill": "flaw",
+              "task": "flaw",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 56
+            },
+            {
+              "q": 11,
+              "skill": "rules",
+              "task": "principle_application",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 49
+            },
+            {
+              "q": 12,
+              "skill": "evaluation",
+              "task": "evaluate",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 54
+            },
+            {
+              "q": 13,
+              "skill": "evaluation",
+              "task": "resolve",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 76
+            },
+            {
+              "q": 14,
+              "skill": "evaluation",
+              "task": "weaken",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 49
+            },
+            {
+              "q": 15,
+              "skill": "dialogue",
+              "task": "disagreement",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 80
+            },
+            {
+              "q": 16,
+              "skill": "rules",
+              "task": "principle_application",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 52
+            },
+            {
+              "q": 17,
+              "skill": "inference",
+              "task": "supported",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 69
+            },
+            {
+              "q": 18,
+              "skill": "structure",
+              "task": "role",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 67
+            },
+            {
+              "q": 19,
+              "skill": "assumption",
+              "task": "sufficient_assumption",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 62
+            },
+            {
+              "q": 20,
+              "skill": "flaw",
+              "task": "parallel_flaw",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 41
+            },
+            {
+              "q": 21,
+              "skill": "flaw",
+              "task": "flaw",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 41
+            },
+            {
+              "q": 22,
+              "skill": "assumption",
+              "task": "necessary_assumption",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 65
+            },
+            {
+              "q": 23,
+              "skill": "evaluation",
+              "task": "strengthen",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 47
+            },
+            {
+              "q": 24,
+              "skill": "flaw",
+              "task": "flaw",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 44
+            },
+            {
+              "q": 25,
+              "skill": "inference",
+              "task": "cannot",
+              "mode": "direct",
+              "negative": false,
+              "stimulus_words": 59
+            }
+          ]
+        },
+        {
+          "id": "LEET_2025_T",
+          "format": "LEET",
+          "default_language": "ko",
+          "source_section": "추리논증",
+          "source": "https://kicegg.com/files/leet-v1/2025_main_reasoning_q.pdf?name=2025%ED%95%99%EB%85%84%EB%8F%84+LEET+%EC%B6%94%EB%A6%AC%EB%85%BC%EC%A6%9D+%EB%AC%B8%EC%A0%9C%EC%A7%80.pdf",
+          "questions": 40,
+          "minutes": 125,
+          "items": [
+            {
+              "q": 1,
+              "skill": "dialogue",
+              "task": "debate",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 2,
+              "skill": "dialogue",
+              "task": "compare_views",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 3,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 4,
+              "skill": "rules",
+              "task": "apply_rule",
+              "mode": "direct",
+              "negative": false
+            },
+            {
+              "q": 5,
+              "skill": "evaluation",
+              "task": "evaluate",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 6,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 7,
+              "skill": "rules",
+              "task": "apply_rule",
+              "mode": "direct",
+              "negative": true
+            },
+            {
+              "q": 8,
+              "skill": "dialogue",
+              "task": "compare_views",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 9,
+              "skill": "rules",
+              "task": "apply_view",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 10,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 11,
+              "skill": "rules",
+              "task": "apply_rule",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 12,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 13,
+              "skill": "dialogue",
+              "task": "compare_views",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 14,
+              "skill": "rules",
+              "task": "apply_case",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 15,
+              "skill": "rules",
+              "task": "compare_cases",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 16,
+              "skill": "evaluation",
+              "task": "evaluate",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 17,
+              "skill": "structure",
+              "task": "analyze",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 18,
+              "skill": "structure",
+              "task": "analyze",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 19,
+              "skill": "structure",
+              "task": "analyze",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 20,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 21,
+              "skill": "structure",
+              "task": "map_argument",
+              "mode": "diagram",
+              "negative": false
+            },
+            {
+              "q": 22,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 23,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 24,
+              "skill": "dialogue",
+              "task": "debate",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 25,
+              "skill": "dialogue",
+              "task": "debate",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 26,
+              "skill": "structure",
+              "task": "analyze",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 27,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 28,
+              "skill": "evaluation",
+              "task": "evaluate",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 29,
+              "skill": "evaluation",
+              "task": "evaluate_experiment",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 30,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 31,
+              "skill": "structure",
+              "task": "analyze",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 32,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 33,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 34,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 35,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 36,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 37,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 38,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 39,
+              "skill": "structure",
+              "task": "analyze",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 40,
+              "skill": "structure",
+              "task": "analyze",
+              "mode": "combination",
+              "negative": false
+            }
+          ]
+        },
+        {
+          "id": "LEET_2026_T",
+          "format": "LEET",
+          "default_language": "ko",
+          "source_section": "추리논증",
+          "source": "https://orbi.kr/download/united/74728385/1",
+          "questions": 40,
+          "minutes": 125,
+          "items": [
+            {
+              "q": 1,
+              "skill": "rules",
+              "task": "classify",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 2,
+              "skill": "rules",
+              "task": "infer_rule",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 3,
+              "skill": "rules",
+              "task": "compare_policies",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 4,
+              "skill": "evaluation",
+              "task": "support",
+              "mode": "direct",
+              "negative": false
+            },
+            {
+              "q": 5,
+              "skill": "evaluation",
+              "task": "evaluate",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 6,
+              "skill": "rules",
+              "task": "apply_rule",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 7,
+              "skill": "model",
+              "task": "compare_calculations",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 8,
+              "skill": "dialogue",
+              "task": "compare_views",
+              "mode": "direct",
+              "negative": false
+            },
+            {
+              "q": 9,
+              "skill": "rules",
+              "task": "apply_rule",
+              "mode": "direct",
+              "negative": true
+            },
+            {
+              "q": 10,
+              "skill": "rules",
+              "task": "compare_rules",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 11,
+              "skill": "evaluation",
+              "task": "evaluate_views",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 12,
+              "skill": "model",
+              "task": "unit_conversion",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 13,
+              "skill": "dialogue",
+              "task": "debate",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 14,
+              "skill": "dialogue",
+              "task": "compare_views",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 15,
+              "skill": "dialogue",
+              "task": "compare_views",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 16,
+              "skill": "inference",
+              "task": "inference",
+              "mode": "direct",
+              "negative": false
+            },
+            {
+              "q": 17,
+              "skill": "evaluation",
+              "task": "evaluate_experiment",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 18,
+              "skill": "dialogue",
+              "task": "debate",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 19,
+              "skill": "evaluation",
+              "task": "evaluate",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 20,
+              "skill": "evaluation",
+              "task": "evaluate_debate",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 21,
+              "skill": "dialogue",
+              "task": "compare_views",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 22,
+              "skill": "model",
+              "task": "probability",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 23,
+              "skill": "structure",
+              "task": "map_argument",
+              "mode": "diagram",
+              "negative": false
+            },
+            {
+              "q": 24,
+              "skill": "model",
+              "task": "analyze_model",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 25,
+              "skill": "model",
+              "task": "apply_model",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 26,
+              "skill": "model",
+              "task": "complete_model",
+              "mode": "completion",
+              "negative": false
+            },
+            {
+              "q": 27,
+              "skill": "model",
+              "task": "complete_comparison",
+              "mode": "completion",
+              "negative": false
+            },
+            {
+              "q": 28,
+              "skill": "evaluation",
+              "task": "evaluate_data",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 29,
+              "skill": "evaluation",
+              "task": "evaluate_causation",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 30,
+              "skill": "evaluation",
+              "task": "evaluate_theories",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 31,
+              "skill": "model",
+              "task": "trace_procedure",
+              "mode": "completion",
+              "negative": false
+            },
+            {
+              "q": 32,
+              "skill": "inference",
+              "task": "numerical_constraints",
+              "mode": "direct",
+              "negative": true
+            },
+            {
+              "q": 33,
+              "skill": "inference",
+              "task": "logical_constraints",
+              "mode": "direct",
+              "negative": true
+            },
+            {
+              "q": 34,
+              "skill": "inference",
+              "task": "truth_constraints",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 35,
+              "skill": "model",
+              "task": "infer_model",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 36,
+              "skill": "model",
+              "task": "analyze_model",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 37,
+              "skill": "evaluation",
+              "task": "evaluate_experiment",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 38,
+              "skill": "evaluation",
+              "task": "evaluate_hypothesis",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 39,
+              "skill": "model",
+              "task": "spatial_model",
+              "mode": "combination",
+              "negative": false
+            },
+            {
+              "q": 40,
+              "skill": "evaluation",
+              "task": "evaluate_experiment",
+              "mode": "combination",
+              "negative": false
+            }
+          ]
+        }
+      ],
+      "question_count": 130
+    }
+  }
+}

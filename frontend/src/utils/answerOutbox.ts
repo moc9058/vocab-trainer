@@ -19,6 +19,7 @@
  * read-modify-write the session document, so letting them race would lose whichever wrote first.
  */
 
+import { writeLeet, type LeetWrite } from "../api/leet";
 import { ApiError, putJson, isRetryableError } from "../api/client";
 import { answerQuestion, markQuizReviewComplete } from "../api/quiz";
 import {
@@ -44,7 +45,13 @@ export interface ReviewOperation {
   questionOrder?: number[];
 }
 
+type LeetPending = {
+  domain: "leet"; sessionId: string; write: LeetWrite;
+  resolve: (result: Awaited<ReturnType<typeof writeLeet>>) => void; reject: (error: unknown) => void;
+};
+
 export type PendingAnswer =
+  | LeetPending
   | { domain: "review"; path: string; operation: ReviewOperation;
       resolve: (result: unknown) => void; reject: (error: unknown) => void }
   | {
@@ -112,6 +119,7 @@ const BACKOFF_MS = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000];
 
 const queue: PendingAnswer[] = [];
 let failed = 0;
+const leetFailures = new Set<string>();
 let syncing = false;
 let authBlocked = false;
 let attempt = 0;
@@ -127,13 +135,14 @@ let snapshotCache: OutboxState = { pending: 0, failed: 0, syncing: false, authBl
 
 function refreshSnapshot(): void {
   const pending = queue.length;
+  const failedCount = failed + leetFailures.size;
   const isSyncing = syncing || timer !== null;
   if (
     snapshotCache.pending !== pending ||
-    snapshotCache.failed !== failed ||
+    snapshotCache.failed !== failedCount ||
     snapshotCache.syncing !== isSyncing || snapshotCache.authBlocked !== authBlocked
   ) {
-    snapshotCache = { pending, failed, syncing: isSyncing, authBlocked };
+    snapshotCache = { pending, failed: failedCount, syncing: isSyncing, authBlocked };
   }
 }
 
@@ -144,6 +153,7 @@ function emit(): void {
 
 function send(item: PendingAnswer): Promise<unknown> {
   switch (item.domain) {
+    case "leet": return writeLeet(item.sessionId, item.write);
     case "review":
       if (failed > 0) return Promise.reject(new ApiError(409, "Some earlier answers could not be saved"));
       return putJson(item.path, item.operation);
@@ -223,6 +233,7 @@ async function drain(): Promise<void> {
     try {
       const result = await send(item);
       if (item.domain === "review") item.resolve(result);
+      if (item.domain === "leet") item.resolve(result as Awaited<ReturnType<typeof writeLeet>>);
       queue.shift();
       attempt = 0;
       emit();
@@ -256,7 +267,19 @@ async function drain(): Promise<void> {
           }
         }
       }
-      else failed += 1;
+      else {
+        if (item.domain === "leet") {
+          leetFailures.add(item.sessionId);
+          item.reject(err);
+          for (let i = queue.length - 1; i >= 0; i--) {
+            const later = queue[i];
+            if (later.domain === "leet" && later.sessionId === item.sessionId) {
+              queue.splice(i, 1);
+              later.reject(err);
+            }
+          }
+        } else failed += 1;
+      }
       attempt = 0;
       emit();
     }
@@ -289,6 +312,7 @@ export function flushAnswers(): void {
 /** Clears the "N answers could not be synced" counter once the user has seen it. */
 export function acknowledgeFailedAnswers(): void {
   failed = 0;
+  leetFailures.clear();
   emit();
 }
 
@@ -306,6 +330,11 @@ export function subscribeToOutbox(listener: (state: OutboxState) => void): () =>
 if (typeof window !== "undefined") {
   // The browser telling us the radio is back is a far better trigger than the next backoff tick.
   window.addEventListener("online", () => flushAnswers());
+  window.addEventListener("beforeunload", event => {
+    if (!queue.some(item => item.domain === "leet")) return;
+    event.preventDefault();
+    event.returnValue = "";
+  });
 }
 
 /** Review requests use the answer queue, and expose their confirmed session to the UI. */
@@ -320,8 +349,8 @@ export function discardAnswers(): void {
   // Called only after explicit logout confirmation. Do not discard an in-flight head.
   if (syncing) throw new Error("Wait for the current answer to finish before signing out");
   if (timer !== null) { clearTimeout(timer); timer = null; }
-  for (const item of queue) if (item.domain === "review") item.reject(new ApiError(401, "Signed out"));
-  queue.length = 0; failed = 0; authBlocked = false; emit();
+  for (const item of queue) if (item.domain === "review" || item.domain === "leet") item.reject(new ApiError(401, "Signed out"));
+  queue.length = 0; leetFailures.clear(); failed = 0; authBlocked = false; emit();
 }
 export type FlushResult = "synced" | "auth" | "failed" | "pending";
 export function waitForAnswers(timeoutMs = 15_000): Promise<FlushResult> {
@@ -331,4 +360,16 @@ export function waitForAnswers(timeoutMs = 15_000): Promise<FlushResult> {
     const timer = setTimeout(() => { unsubscribe(); resolve("pending"); }, timeoutMs);
     const unsubscribe = subscribeToOutbox(state => { const done = result(state); if (done) { clearTimeout(timer); unsubscribe(); resolve(done); } });
   });
+}
+
+export function enqueueLeetWrite(sessionId: string, write: LeetWrite): Promise<Awaited<ReturnType<typeof writeLeet>>> {
+  return new Promise((resolve, reject) => enqueueAnswer({ domain: "leet", sessionId, write, resolve, reject }));
+}
+
+export function pendingLeetWrites(sessionId: string) {
+  return queue.filter((item): item is LeetPending => item.domain === "leet" && item.sessionId === sessionId).map(item => item.write);
+}
+
+export function acknowledgeLeetFailure(sessionId: string) {
+  if (leetFailures.delete(sessionId)) emit();
 }

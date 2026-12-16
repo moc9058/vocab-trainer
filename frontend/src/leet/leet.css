@@ -1,0 +1,44 @@
+.leet-card {
+  min-width: 0;
+  padding: clamp(0.85rem, 2vw, 1.5rem);
+  border-radius: 0.75rem;
+  border: 1px solid var(--study-divider);
+  background: var(--study-surface, #192033);
+}
+.leet-fields, .leet-layout, .leet-history { display: grid; gap: 0.75rem; }
+.leet-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.leet-field, .leet-check { display: grid; align-content: start; gap: 0.35rem; min-width: 0; }
+.leet-field .app-field { width: 100%; min-height: 44px; }
+.leet-check { display: flex; align-items: center; min-height: 44px; }
+.leet-history { margin-top: 0.75rem; }
+.leet-history a:hover { border-color: var(--study-accent); }
+.leet-practice { max-width: 78rem; }
+.leet-question-controls, .leet-pane-switch { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.leet-pane-switch { margin-top: 0.75rem; }
+.leet-pane-switch button, .leet-question-controls button { min-height: 44px; }
+.leet-pane-switch [aria-pressed=true], .leet-question-controls [aria-current] { border-color: var(--study-accent); }
+.leet-split [data-active=false] { display: none; }
+.leet-reading { max-height: min(65dvh, 54rem); overflow: auto; overscroll-behavior: contain; }
+.leet-prose, .leet-choices legend, .leet-choice, .leet-statements { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+.leet-passage + .leet-passage, .leet-prose + .leet-prose, .leet-choices, .leet-table, .leet-statements { margin-top: 0.85rem; }
+.leet-choices { min-width: 0; width: 100%; }
+.leet-choices legend { font-weight: 600; max-width: 100%; }
+.leet-choice { display: flex; align-items: start; gap: 0.7rem; padding: 0.6rem 0.8rem; min-height: 44px; margin-top: 0.5rem;
+  border: 1px solid var(--study-divider); border-radius: 0.5rem; cursor: pointer; }
+.leet-choice input { margin-top: 0.42em; flex: none; }
+.leet-choice:has(input:checked), .leet-choice[data-key=true] { border-color: var(--study-accent); }
+.leet-choice:has(input:focus-visible) { outline: 2px solid var(--study-accent); }
+.leet-table { overflow: auto; }
+.leet-table table { width: 100%; border-collapse: collapse; }
+.leet-table caption { text-align: start; padding-bottom: 0.35rem; font-weight: 600; }
+.leet-table :is(th, td) { padding: 0.35rem 0.6rem; border: 1px solid var(--study-divider); text-align: start; }
+.leet-table :is(th, td):focus, .leet-practice [tabindex="-1"]:focus { outline: 2px solid var(--study-accent); outline-offset: 1px; }
+.leet-key { border-top: 1px solid var(--study-divider); padding-top: 1rem; }
+.leet-key ul { list-style: disc; padding-inline-start: 1.25rem; margin-top: 0.6rem; }
+.leet-key a { text-decoration: underline; text-underline-offset: 0.2em; }
+@media (min-width: 760px) {
+  .leet-pane-switch { display: none; }
+  .leet-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .leet-split [data-active=false] { display: block; }
+  .leet-reading { position: sticky; top: 1rem; }
+}

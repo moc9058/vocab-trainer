@@ -63,6 +63,20 @@ See the [mathematics guide](docs/math-category.md) for manifests, limits, API,
 verification and retry behavior. No PDF extraction or automatic textbook publication
 runs during deployment.
 
+## LEET practice
+
+The LEET subject offers original, unofficial reading comprehension and logical
+reasoning in English or Korean. Generate one reading set or reasoning problem,
+leave while it is checked, then resume from Recent practice. Answers can be edited
+until the whole unit is submitted. The optional answer key opens after submission.
+Student-copy-only sessions show neither grades nor a key.
+
+English defaults to LSAT and Korean defaults to LEET. Advanced settings can
+combine either language with either exam format and select a profile, reading set,
+skill, topic, and difficulty. Cross-language formats are labeled adapted.
+For emulator verification and gated Cloud Run setup, see the
+[development reference](docs/development-reference.md#leet-practice-generator).
+
 ## Adding a word from examples
 
 When adding a word, enter any example sentences in one list. The app uses the

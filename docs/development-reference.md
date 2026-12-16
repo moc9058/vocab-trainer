@@ -923,3 +923,89 @@ smart-add and ChatGPT MCP share the same completion services. Display-language
 preferences do not control generation. Existing records are not bulk translated;
 MCP exact-term reuse still preserves existing content and only adjusts membership.
 No prompt/config upload or data migration is required.
+
+## LEET practice generator
+
+The `/leet` study subject uses the nine QuestionProfiles v3.0 patterns with
+operational prompts derived from ExamWriter and DesignGuide edition 3. The
+[asset manifest](../backend/src/leet/assets/README.md) records provenance and
+hashes. Only a single RC set or LR item is enabled. An explicit API request can
+also resolve one RC item with its full source. Timed forms and human calibration
+are outside the initial rollout.
+
+| API under `/api/leet` | Purpose |
+| --- | --- |
+| `GET /options` and `POST /resolve` | Options and a cost-free preview with a version, format, adaptation, profile change and unit size |
+| `POST /jobs` | Idempotent acceptance with `assignment`, preview `version` and UUID `operationId` |
+| `GET /jobs/:id` and `POST /jobs/:id/cancel` | Poll or cancel the durable job |
+| `GET /sessions?limit=&cursor=` and `GET /sessions/:id` | List recent jobs and resume an approved attempt |
+| `PUT /sessions/:id/answers/:itemId` | Save choice `index` 1–5 or null with `revision` and a UUID `operationId` |
+| `POST /sessions/:id/submit` and `GET /sessions/:id/review` | Lock one whole attempt and conditionally disclose the answer key |
+
+Web Cookie, native Bearer, Google email allowlist, and extension scope follow
+the app's shared dataset rules. The internal worker accepts only the exact OIDC
+POST routes `/internal/leet/run` and `/internal/leet/reconcile`. A single-unit job
+freezes the source profile positions, seed, model IDs, and catalog, prompt,
+contract, rendering and policy versions. Checkpoint commits are fenced by a lease
+and dispatch sequence. A Scheduler tick redrives due work with a fresh task
+name. A missing version safely ends the job.
+
+Drafts and rejections live in `leet_generation`, progress in `leet_workflows`,
+reviews in `leet_evaluations`, spend reservations in `leet_usage`, and sealed
+answer keys in `leet_keys`. Only the approved study copy appears in
+`leet_sessions`. `leet_attempts` and `leet_operations` store answer revisions and
+idempotency receipts. The infrastructure script configures a seven-day TTL on
+the four internal audit collections. Published history, current job summaries,
+attempts, keys, and receipts have no TTL. Access to internal audit records
+follows the backend Firestore IAM boundary. The application does not expose a
+private-record route.
+
+### Emulator
+
+```bash
+docker compose up -d firestore
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npm run test:leet:emulator --prefix backend
+npm run test:leet --prefix backend
+npm run test:browser --prefix frontend -- leet.pw.ts
+```
+
+For a manual scripted run, start the normal local API with
+`LEET_SCRIPTED_EMULATOR=true npm run dev:local --prefix backend` and start
+`FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npm run dev:leet-worker --prefix backend`
+in another terminal. Select English, Logical Reasoning, the `LSAT_2025_04_LR1`
+profile, and Dialogue in the setup form to exercise the scripted fixture.
+The worker refuses to connect without an emulator host. No paid calls are made.
+
+### Cloud Run rollout and recovery
+
+Deploy the backend and web bundle with the existing `./deploy.sh` workflow.
+Both deploy scripts validate configured LEET worker prerequisites. Provision the
+queue, dedicated OIDC identity, Scheduler and Firestore TTL policies after the
+backend is deployed.
+
+```bash
+node backend/scripts/check-leet-jobs.mjs vocab-trainer-490014 asia-northeast1 --provision
+node backend/scripts/check-leet-jobs.mjs vocab-trainer-490014 asia-northeast1
+```
+
+The worker needs one concurrent Cloud Tasks dispatch, a 150-second task deadline,
+a 140-second worker request budget and at most 110 seconds per model call.
+The active job limit is four. Each job has up to 90 minutes and 200 reserved
+calls. A task may retry a failed checkpoint twice. Model reservations are
+charged against the job cap before a paid call, including uncertain usage
+after a crash. The input reservation uses UTF-8 bytes plus schema and message
+overhead and the output reservation uses the role's token ceiling.
+
+Set explicit dated model snapshots for `leet-architect`, `leet-author`,
+`leet-engineer`, `leet-solver`, `leet-adversary`, `leet-polisher`,
+`leet-editor`, and `leet-keycheck` in LLM Models. Choose models that support
+strict schema output. Use strong native writers for prose and reasoning models
+for planning and verification. Configure `LEET_INPUT_USD_PER_MILLION` and
+`LEET_OUTPUT_USD_PER_MILLION` at or above the highest cost of the chosen models,
+and `LEET_JOB_USD_LIMIT` (up to 25 USD). Run a bounded, separately authorized pilot
+before making paid generation generally available. `LEET_GENERATION_ENABLED=true`
+opens paid starts, while `LEET_VISIBLE=true` shows the subject card. The separate
+flags let the backend ship first and preserve access to saved history on rollback.
+Disable starts when reverting the feature and cancel pending jobs if they should
+stop. Turning off new starts leaves the worker available to drain previously accepted
+jobs within their original deadlines and budget.

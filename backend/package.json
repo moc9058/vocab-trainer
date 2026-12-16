@@ -9,7 +9,7 @@
     "dev:local": "tsx watch scripts/dev-local.ts",
     "seed:download": "tsx scripts/seed-download.ts",
     "seed:load": "tsx scripts/seed-load.ts",
-    "build": "tsc && node -e \"require('node:fs').cpSync('src/math-prompts','dist/math-prompts',{recursive:true})\"",
+    "build": "tsc && node -e \"require('node:fs').cpSync('src/math-prompts','dist/math-prompts',{recursive:true})\" && node -e \"require('node:fs').cpSync('src/leet/assets','dist/leet/assets',{recursive:true})\" && npm run leet:assets",
     "test": "tsx --test src/*.test.ts",
     "test:mixed": "node --experimental-test-module-mocks --import tsx --test scripts/tests/mixed-*.test.ts",
     "start": "node dist/index.js",
@@ -30,7 +30,11 @@
     "test:integration": "tsx --test src/integration-auth.test.ts src/integration-contracts.test.ts src/integration-mcp.test.ts",
     "test:integration:emulator": "node --experimental-test-module-mocks --import tsx --test scripts/tests/emulator/integration-operations.test.ts scripts/tests/emulator/integration-crud.test.ts scripts/tests/emulator/integration-legacy-concurrency.test.ts scripts/tests/emulator/english-vocabulary.test.ts scripts/tests/emulator/english-reset.test.ts",
     "english:reset": "tsx scripts/reset-english-vocabulary.ts",
-    "dev:integration-worker": "tsx src/integrations/local-worker.ts"
+    "dev:integration-worker": "tsx src/integrations/local-worker.ts",
+    "leet:assets": "node -e \"import('./dist/leet/assets.js')\"",
+    "test:leet": "tsx --test scripts/tests/leet-routes.test.ts",
+    "test:leet:emulator": "tsx --test scripts/tests/emulator/leet.test.ts",
+    "dev:leet-worker": "tsx scripts/leet-local-worker.ts"
   },
   "devDependencies": {
     "@types/node": "^25.3.5",

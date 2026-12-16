@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useI18n } from "../i18n/context";
 import { useSettings } from "../settings/context";
 import { useAuth } from "../auth/context";
+import { getLeetOptions } from "../api/leet";
 import { fetchJson } from "../api/client";
 import MetricsView from "./MetricsView";
 import LLMModelsView from "./LLMModelsView";
@@ -22,6 +23,12 @@ export default function LanguageSelectPage() {
   const { user, authEnabled, logout } = useAuth();
   const navigate = useNavigate();
   const [languages, setLanguages] = useState<LanguageInfo[]>([]);
+  const [leetVisible, setLeetVisible] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    getLeetOptions(controller.signal).then(result => setLeetVisible(result.enabled)).catch(() => {});
+    return () => controller.abort();
+  }, []);
   const [loading, setLoading] = useState(true);
   // Language-agnostic admin screens. This page is the only place they belong —
   // everything under /:language is scoped to one study language.
@@ -92,6 +99,15 @@ export default function LanguageSelectPage() {
             <span aria-hidden="true" className="subject-arrow">→</span>
           </button>
         </li>
+        {leetVisible && <li>
+          <button onClick={() => navigate("/leet")} className="subject-choice">
+            <span className="subject-label">
+              <span className="app-section-title">LEET</span>
+              <span className="app-meta">{t("leetCard")}</span>
+            </span>
+            <span aria-hidden="true" className="subject-arrow">→</span>
+          </button>
+        </li>}
       </ul>
       <section className="mt-8 border-t border-[var(--study-divider)] pt-4">
         <h2 className="app-section-title mb-3">{t("sectionSystem")}</h2>
