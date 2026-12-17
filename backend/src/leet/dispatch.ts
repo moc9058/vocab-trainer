@@ -21,7 +21,7 @@ export function workerConfigured() {
 export function configured() {
   return workerConfigured() && paying() && !!priceLimits();
 }
-export type Task = { jobId: string; sequence: number };
+export type Task = { jobId: string; sequence: number; kind?: "mock" };
 let tasks: CloudTasksClient | undefined;
 const oidc = new OAuth2Client();
 export async function verifyWorker(request: FastifyRequest) {
@@ -34,12 +34,12 @@ export async function verifyWorker(request: FastifyRequest) {
       payload.email === account && payload.email_verified === true;
   } catch { return false; }
 }
-export async function dispatch(job: { id: string; sequence: number; nextWakeAt: number }) {
+export async function dispatch(job: { id: string; sequence: number; nextWakeAt: number; kind?: "mock" }) {
   if (!workerConfigured()) return;
   const { project, region, queue, url, account } = workerConfig();
   tasks ??= new CloudTasksClient();
   const parent = tasks.queuePath(project!, region!, queue!);
-  const task: Task = { jobId: job.id, sequence: job.sequence };
+  const task: Task = { jobId: job.id, sequence: job.sequence, ...(job.kind ? { kind: job.kind } : {}) };
   try {
     await tasks.createTask({ parent, task: {
       name: `${parent}/tasks/leet-${job.id}-${job.sequence}`,

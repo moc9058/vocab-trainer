@@ -49,3 +49,13 @@
   overflow-wrap: anywhere;
 }
 .leet-library-questions a:hover { text-decoration: underline; }
+
+.leet-mock-nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(3rem, 1fr));
+  gap: .35rem;
+  margin-top: .75rem;
+}
+.leet-mock-nav button[aria-current="step"] {
+  outline: 2px solid currentColor;
+}

@@ -295,3 +295,69 @@ test("a saved quiz can be deleted from practice history after confirmation", asy
   await expect(page.getByRole("link", { name: "Latest question" })).toHaveCount(0);
   expect(deleted).toBe(true);
 });
+
+for (const width of [320, 390, 768, 1280]) {
+  test(`timed Korean mock at ${width}px hides review until submission`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 830 });
+    await page.route("**/api/auth/me", route => route.fulfill({ json: { authEnabled: false, authenticated: true, user: null } }));
+    await page.route("**/api/english/vocabulary/availability", route => route.fulfill({ json: { available: false } }));
+    await page.route("**/api/languages/", route => route.fulfill({ json: [] }));
+    let startedAt: number | null = null, lockedAt: number | null = null, revision = 0;
+    const slots = Array.from({ length: 40 }, (_, i) => `s${String(i + 1).padStart(2, "0")}`);
+    const answers: Record<string, number> = {};
+    const flags: Record<string, boolean> = {};
+    const view = () => ({ id: "mock-ui", status: "ready", reason: null, createdAt: Date.now(), count: 40, completed: 40,
+      minutes: 125, language: "ko", cost: { usd: 0, complete: true }, slots, startedAt, lockedAt, serverNow: Date.now(),
+      deadline: startedAt && startedAt + 125 * 60_000, answers, flags, revision,
+      attempt: lockedAt ? "locked" : startedAt ? "open" : null,
+      counts: lockedAt ? { correct: 1, incorrect: 0, omitted: 39 } : null });
+    await page.route("**/api/leet/mocks/**", async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith("/start")) startedAt ??= Date.now();
+      if (path.endsWith("/submit")) { lockedAt = Date.now(); revision++; }
+      if (/\/(answers|flags)\//.test(path)) {
+        const body = route.request().postDataJSON();
+        expect(body.revision).toBe(revision++);
+        const slot = path.split("/").at(-1)!;
+        if ("index" in body) answers[slot] = body.index; else flags[slot] = body.flagged;
+        return route.fulfill({ json: { revision } });
+      }
+      if (path.includes("/items/")) {
+        expect(startedAt).toBeTruthy();
+        const slot = path.split("/").at(-1)!;
+        return route.fulfill({ json: { copy: { language: "ko", category: "LR", format: "LEET", adapted: false, directions: "하나를 고르시오.",
+          passages: [{ label: "", blocks: [{ kind: "text", id: "rule", label: "[규정]", text: "다음 기준은 신청의 두 단계에 각각 적용된다. ".repeat(12) },
+            { kind: "table", id: "tbl", label: "비교 자료", columns: ["조건", "결과"], rows: [{ id: "r", cells: [
+              { id: "a", text: "적용" }, { id: "b", text: "허용" },
+            ] }] }] }], items: [{ id: slot, number: slots.indexOf(slot) + 1, stem: "다음 설명 중 가장 적절한 것은?",
+            display: [], statements: [], choices: [..."①②③④⑤"].map((label, i) => ({ label, index: i + 1,
+              text: i === 0 ? "(㉠ + ㉡) → ㉢" : `다른 관계 ${i}` })) }] },
+          ...(lockedAt ? { explanation: { itemId: slot, index: 1, reason: "판단의 근거", evidence: [{ ref: "rule", quote: "다음 기준" }],
+            choices: [], judgments: [] } } : {}) } });
+      }
+      return route.fulfill({ json: view() });
+    });
+    await page.goto("/leet/mocks/mock-ui");
+    await expect(page.getByRole("button", { name: "Start the 125-minute timer" })).toBeVisible();
+    await expect(page.getByRole("radio")).toHaveCount(0);
+    await page.getByRole("button", { name: "Start the 125-minute timer" }).click();
+    await expect(page.getByRole("timer")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Question navigator" }).getByRole("button")).toHaveCount(40);
+    await expect(page.getByRole("heading", { name: /다음 설명/ })).toBeFocused();
+    await expect(page.getByRole("table", { name: "비교 자료" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Show Answer" })).toHaveCount(0);
+    await page.getByRole("radio").first().focus();
+    await page.keyboard.press("Space");
+    await expect(page.getByRole("radio").first()).toBeChecked();
+    await page.getByRole("button", { name: "Flag for review", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Remove flag", exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("radio").first()).toBeChecked();
+    await expect(page.getByRole("button", { name: "Remove flag", exact: true })).toBeVisible();
+    page.once("dialog", dialog => dialog.accept());
+    await page.getByRole("button", { name: "Submit mock" }).click();
+    await expect(page.getByText("Correct 1 · Incorrect 0 · Omitted 39")).toBeVisible();
+    await expect(page.getByText("판단의 근거")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}

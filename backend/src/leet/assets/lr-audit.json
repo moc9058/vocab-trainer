@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "provenance": "Logical Reasoning Question Engineering v1.0 \u00a712, supplied paper editions",
+  "papers": [
+    {
+      "year": 2022,
+      "formats": [
+        "BCADAFABBD",
+        "DBCDBBBAAD",
+        "BACDBABAAB",
+        "BADACGDBBA"
+      ],
+      "stems": [
+        "EAXXAXIEXA",
+        "XAXXIAEAEI",
+        "AAIAAAIEEE",
+        "EIIIIAIEEI"
+      ]
+    },
+    {
+      "year": 2023,
+      "formats": [
+        "CAABAADDCA",
+        "ABBAAABBGB",
+        "BDDDABCBAA",
+        "DDAABBBBCA"
+      ],
+      "stems": [
+        "IXAIXXXXEX",
+        "AXAAAIAAAA",
+        "EEAIAAEEEI",
+        "IIIIIIEIII"
+      ]
+    },
+    {
+      "year": 2024,
+      "formats": [
+        "BABBDABAAA",
+        "CACDBBABAA",
+        "BBCBGAAAAA",
+        "DDCBDAABAA"
+      ],
+      "stems": [
+        "EXXXIEXXIX",
+        "XXAEEXAAAA",
+        "AXIEAIEEAA",
+        "IAIIIIEIII"
+      ]
+    },
+    {
+      "year": 2025,
+      "formats": [
+        "ACBDBBDACA",
+        "ACABCBAAAC",
+        "GACABAAABA",
+        "ABAAABBABB"
+      ],
+      "stems": [
+        "AAIXEIXAXI",
+        "AIAXXEAAAI",
+        "AIIAAAIEEI",
+        "AIIIIIIIAA"
+      ]
+    },
+    {
+      "year": 2026,
+      "formats": [
+        "BABDAACDDB",
+        "BBABADBCBA",
+        "AAGABDDBBC",
+        "DDDACAACAC"
+      ],
+      "stems": [
+        "IIIXEIXAXX",
+        "EIAAAIEAEE",
+        "AIAAXXXEEE",
+        "XIIIIAEEIE"
+      ]
+    },
+    {
+      "year": 2027,
+      "formats": [
+        "CDOAAABBBB",
+        "ADCABBAAAB",
+        "ACGBACCAAA",
+        "ABBCBAABAB"
+      ],
+      "stems": [
+        "AIXIIIXIEA",
+        "XIXXXAXIAA",
+        "EEAAIXAXAE",
+        "XIIIIIEIEI"
+      ]
+    }
+  ]
+}

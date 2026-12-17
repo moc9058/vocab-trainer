@@ -1088,6 +1088,93 @@ The summary reports the two yields, paired wins, ties and losses, repair
 and approval rates, costs, and confidence intervals. A passing scripted
 mechanics run supplies no human quality or difficulty evidence.
 
+### Six-year LR audit and exceptional responses
+
+Run `npm run leet:audit --prefix backend` for the audit crosswalk, year-by-year
+eligibility, and a 4,096-case seeded distribution check. The pinned overlay
+comes from the supplied guide's §12. It covers all 240 positions and matches
+the presentations of the 80 existing 2025–2026 positions, counting completion
+under direct for the audit. The 160 remaining positions are audit-only until
+their source papers support complete reviewed annotations. Keep observed stem
+and format codes separate from operational assignments. Original practice
+recipes carry their own provenance.
+
+`LEET_LR_EXCEPTIONAL_ENABLED=true` permits original four-statement, ranking,
+paired-completion and grouped graph exercises for compatible single-item skills
+when both LR design and verifier flags are on. It also enables occasional
+four-statement, ranking and paired-completion substitutions in new timed
+mocks. Leave it off until the affected exercises have passed independent
+review. Grouped options and paired substitutions render as complete text
+through the existing numbered-choice contract. Ordinary completion still
+uses one `[BLANK]`. Paired completion uses one `[BLANK_A]` and one
+`[BLANK_B]`. Four-statement questions rewrite an empty qualifying set.
+Ranking derives distinct orders from exact quantities. Graph checking keeps
+premise groups intact and pauses on invalid or equivalent alternatives.
+
+### Timed Korean LR mock
+
+`LEET_MOCK_ENABLED=true` gates new mock generation separately from ordinary
+practice. Production starts also require the existing LEET worker settings and
+an explicit `LEET_MOCK_USD_LIMIT` up to 250 USD. Leave the gate off pending
+paid throughput, independent editorial review and learner evidence. Timed
+English starts are unsupported. Public mock routes are under `/api/leet/mocks`.
+
+The preview binds an ordered 40-slot plan, policy, writer and solver versions,
+and cost limits. The coordinator uses the authenticated LEET worker and allows
+one active mock globally with one child checkpoint in flight. A clean form
+requires at least 80 calls. The separate mock budget limits an in-progress
+form to 240 calls, four hours and five reserve substitutions. The preview
+requires enough budget for the estimated clean workload. Each actual call
+reserves cost before dispatch, including calls whose usage receipt may be lost.
+A sealed key and printed copy must agree with the accepted slot revision and
+hashes before one transaction publishes the form. A detected cross-item clue
+or highly similar case triggers a reserve. Unresolved conflicts withhold the
+form for editorial review.
+
+The authenticated owner is the hash of the normalized account email. Mock
+roots and the per-owner listing index live separately from ordinary practice.
+The root points to immutable slot copies and sealed keys in separate
+subcollections. Active work, receipts and checkpoint diagnostics use the
+existing seven-day collection-group TTL policy. Scheduled recovery also
+discards unused copies and keys for abandoned forms after seven days.
+Published copies and keys persist until deletion. Deletion revokes access
+transactionally, then recursively removes private records and receipts.
+A minimal owner-bound tombstone fences late workers and stale operation IDs.
+
+Starting creates one server deadline 125 minutes later. Writes have a
+revision and an operation ID. The answer outbox sends edits and flags in
+order. Submission, expiry reads and scheduled recovery lock the attempt and
+score its last acknowledged answers exactly once. Review is available only
+after locking. Release gates can be turned off while existing forms and
+accepted work remain accessible.
+
+For an emulator run, set `LEET_MOCK_ENABLED=true` and
+`LEET_SCRIPTED_EMULATOR=true` on the local API. Start the scripted worker as
+described below, or run `test:leet:emulator` for a complete 40-slot run and
+tests for expiry, deletion, lease fencing and budget exhaustion.
+
+### Learner calibration
+
+Use a separate opt-in study with fresh Korean readers, a predetermined sample
+size and counterbalanced forms. Share the consent and retention terms before
+enrollment. Add `?pilot=1` to an assigned mock link to offer in-tab tracking.
+Participants can export pseudonymous timings after locking. The export
+contains first and final choices, omissions, elapsed timestamps, visible time,
+interruptions, edits, position and language. Keep the tab open during the study
+so timing survives navigation inside the mock. Reloads lose the in-memory
+timing record. Collect component diagnostics in a separate untimed exercise.
+
+Keep the individual exports in private storage outside the checkout. Limit
+access to the study team, delete individual exports after 30 days or sooner
+on withdrawal, and retain only aggregate results thereafter. Combine the
+consented exports and run `npm run leet:calibration --prefix backend -- /private/path/data.json`.
+The report groups by language, item version and position and gives sample size,
+proportion correct, visible times, omissions, choice frequencies and diagnostic
+errors. It reports item–rest correlation only for at least 30 comparable
+complete forms. Analyze timing separately for adapted English. Labels remain
+provisional until independent learner results meet agreed reliability criteria.
+No learner collection or calibration has been performed.
+
 ### Generation cost and question library
 
 Each generation saves its estimated USD cost from reported model usage. It

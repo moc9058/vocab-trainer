@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { exceptionalSchema } from "./exceptional.js";
 import { diagnosticSchema, proofSchema } from "./proof-contract.js";
 
 export const id = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
@@ -88,9 +89,11 @@ export type Contrast = z.infer<typeof contrastSchema>;
 const verificationFields = { proof: proofSchema, diagnostics: z.array(diagnosticSchema).max(5) };
 export const verifiedTripleSchema = tripleWriterSchema.extend(verificationFields);
 export const verifiedDesignedSchema = designedWriterSchema.extend(verificationFields);
-export type WriterContract = "standard_three" | "designed" | "legacy" | "verified_triple" | "verified_direct";
+export const exceptionalWriterSchema = verifiedDesignedSchema.extend({ response: exceptionalSchema });
+export type WriterContract = "exceptional" | "standard_three" | "designed" | "legacy" | "verified_triple" | "verified_direct";
 export const writerSchema = (contract: WriterContract) =>
-  contract === "verified_triple" ? verifiedTripleSchema :
+  contract === "exceptional" ? exceptionalWriterSchema :
+    contract === "verified_triple" ? verifiedTripleSchema :
     contract === "verified_direct" ? verifiedDesignedSchema :
     contract === "standard_three" ? tripleWriterSchema :
     contract === "designed" ? designedWriterSchema : roleSchemas.engineer;

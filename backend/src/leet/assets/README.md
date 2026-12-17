@@ -32,3 +32,10 @@ Their hashes, the verified response schemas and the verification policy use
 a separate job pin. The verifier uses original scripted cases and the guide's
 §§9–10 as regression evidence. Worked stories and historical keys stay out
 of live prompts.
+
+The six-year LR audit retains the guide's §12 format and stem codes in a separate
+asset. Eighty existing catalog positions crosswalk by year and question, and
+160 positions await paper-level review. The overlay contains no source items or
+historical answer sequence. Exceptional response supplements pin their own
+writer schema and rendering policy. Timed mocks draw compatible original
+recipes using a separately versioned assembly policy.

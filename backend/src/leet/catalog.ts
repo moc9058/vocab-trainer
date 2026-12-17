@@ -1,4 +1,6 @@
 import { asset, hash } from "./asset-files.js";
+import type { ExceptionalKind } from "./exceptional.js";
+import { auditAsset, importAudit } from "./audit.js";
 import { proofPlan } from "./verify-proof.js";
 import { checkPositionMaps, choicesForPosition, structureSignature, type Design, type Operation } from "./lr-design.js";
 import { z } from "zod";
@@ -69,7 +71,9 @@ export function importCatalog(raw: string) {
 const raw = asset("QuestionProfiles.json");
 export const catalogVersion = hash(raw);
 export const { catalog, profiles } = importCatalog(raw);
-checkPositionMaps([...profiles.values()].filter(p => p.category === "LR" && p.format === "LEET"));
+const lrProfiles = [...profiles.values()].filter(p => p.category === "LR" && p.format === "LEET");
+checkPositionMaps(lrProfiles);
+export const lrAudit = importAudit(auditAsset(), lrProfiles);
 const aliases = new Map([
   ["rc", "RC"], ["reading comprehension", "RC"], ["언어이해", "RC"], ["reading comprehension / 언어이해", "RC"],
   ["language comprehension", "RC"], ["언어 이해", "RC"],
@@ -163,7 +167,7 @@ export function resolve(request: AssignmentRequest, recent: Recent = [], designL
       "Use idiomatic length for the practice language, preserving reasoning load",
     difficulty: request.difficulty ?? "mixed", output: request.output ?? "student_and_key" };
 }
-export type Assignment = ReturnType<typeof resolve>;
+export type Assignment = ReturnType<typeof resolve> & { lrResponse?: ExceptionalKind; mockTarget?: { slot: number; difficulty: string } };
 
 export function resolveGeneration(request: GenerationRequest, recent: Recent = [], designLR = false, verifyLR = false) {
   return resolve({ ...request, format: "LEET", language: request.language ?? "en",

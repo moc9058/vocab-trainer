@@ -1,3 +1,5 @@
+import { leetMockRoutes } from "./leet-mocks.js";
+import { reconcileMocks, runMock } from "../leet/mock-store.js";
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { z } from "zod";
 import { generationRequest, options, Unresolvable } from "../leet/catalog.js";
@@ -21,6 +23,7 @@ function guarded(work: () => Promise<unknown>, reply: FastifyReply) {
   });
 }
 export const leetRoutes: FastifyPluginAsync = async app => {
+  await app.register(leetMockRoutes, { prefix: "/mocks" });
   app.setErrorHandler<{ statusCode?: number }>((error, _request, reply) =>
     reply.code(error.statusCode && error.statusCode < 500 ? error.statusCode : 503).send({ code: "invalidRequest" }));
   app.get("/options", async () => options(visible() || scripted(), configured() || scripted()));
@@ -75,8 +78,10 @@ export const leetWorkerRoutes: FastifyPluginAsync = async app => {
     if (!await verifyWorker(req)) return reply.code(401).send({ code: "unauthorized" });
   });
   app.post("/run", { bodyLimit: 1024 }, (req, reply) => guarded(async () => {
-    await runTask(z.strictObject({ jobId: id, sequence: revision }).parse(req.body));
+    const task = z.strictObject({ jobId: id, sequence: revision, kind: z.literal("mock").optional() }).parse(req.body);
+    if (task.kind === "mock") await runMock(task);
+    else await runTask(task);
     return { ok: true };
   }, reply));
-  app.post("/reconcile", (_req, reply) => guarded(async () => ({ checked: await reconcile() }), reply));
+  app.post("/reconcile", (_req, reply) => guarded(async () => ({ checked: (await reconcile()) + (await reconcileMocks()) }), reply));
 };

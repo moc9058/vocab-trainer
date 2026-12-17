@@ -1,6 +1,6 @@
 # LEET 추리논증 generation and mock sections
 
-**Implementation plan · 2026-12-17 · Phases 1–2 implemented behind rollout flags**
+**Implementation plan · 2026-12-17 · Phases 1–4 code implemented behind rollout flags**
 
 Phase 1 keeps the baseline workflow available and introduces the separately
 gated `LEET_LR_DESIGN_ENABLED` workflow. See the
@@ -484,9 +484,14 @@ separate stem column I = 추론, A = 분석, E = 평가 and X = other.
   it by a supported client capability or provide a complete text fallback.
   Check wrap, label order, exact references and mobile screen-reader output.
 
+The audit overlay and original exceptional recipes are implemented. All 80
+existing presentation joins agree. The additional 160 historical positions
+remain audit-only pending paper-level review. Scripted format verification and
+the seeded distribution audit passed. Live affected-case review remains open.
+
 **Phase 3 exit checks**
 
-- [ ] Six-year audit import is reproducible. Invalid codes, missing or duplicate
+- [x] Six-year audit import is reproducible. Invalid codes, missing or duplicate
       positions and inconsistent joins fail. All 240 positions are accounted
       for. Report any missing source evidence and keep the corresponding
       activation work open until all required annotations are reviewed.
@@ -621,6 +626,12 @@ Flag unused distractors and recurrent alternate readings for human review.
 Keep labels provisional until a prespecified sample and reliability criterion
 are met. Revalidate revised items on fresh readers. Never claim official score
 equivalence or infer human performance from model agreement.
+
+The timed workflow is implemented and gated. A scripted form completed 40
+approved slots. Emulator tests exercised a reserve, worker fencing, lost
+acknowledgments, aggregate budget, deadline, scoring, and deletion. Browser
+checks covered keyboard and focus at 320, 390, 768 and 1280 pixels. Physical
+VoiceOver verification and learner calibration remain open.
 
 **Phase 4 exit checks**
 

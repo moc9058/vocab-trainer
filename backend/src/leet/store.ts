@@ -10,6 +10,7 @@ import { responseSchema, stimulusSchema, studentSchema, type Key, type Role } fr
 import { configured, dispatch, emulator, priceLimits, workerConfigured, type Task } from "./dispatch.js";
 import { addCost, costView, emptyCost, priceModels, receiptCost, type CostTotals, type Rates } from "./cost.js";
 import { render, type PrintedUnit } from "./render.js";
+import { addOriginalResponse } from "./mock-plan.js";
 import { structureSignature } from "./lr-design.js";
 
 const jobs = db.collection("leet_jobs");
@@ -120,7 +121,8 @@ export async function preview(input: GenerationRequest) {
   const designLR = input.category !== "RC" && process.env.LEET_LR_DESIGN_ENABLED === "true";
   resolveGeneration(input, [], designLR); // Reject impossible requests before querying history.
   const recent = await recentHistory(designLR);
-  const a = resolveGeneration(normalizeAssignment(input), recent, designLR, process.env.LEET_LR_VERIFIER_ENABLED === "true");
+  const base = resolveGeneration(normalizeAssignment(input), recent, designLR, process.env.LEET_LR_VERIFIER_ENABLED === "true");
+  const a = process.env.LEET_LR_EXCEPTIONAL_ENABLED === "true" ? addOriginalResponse(base, input.skill) : base;
   const { version: pin } = pinsFor(a);
   return { a, recent, pin, view: {
     version: previewVersion(pin, a), category: a.category, language: a.language,

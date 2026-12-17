@@ -33,9 +33,11 @@
     "dev:integration-worker": "tsx src/integrations/local-worker.ts",
     "leet:assets": "node -e \"import('./dist/leet/assets.js')\"",
     "test:leet": "tsx --test scripts/tests/leet-routes.test.ts",
-    "test:leet:emulator": "tsx --test scripts/tests/emulator/leet.test.ts",
+    "test:leet:emulator": "tsx --test scripts/tests/emulator/leet.test.ts scripts/tests/emulator/leet-mocks.test.ts",
     "dev:leet-worker": "tsx scripts/leet-local-worker.ts",
-    "leet:pilot": "tsx scripts/run-leet-pilot.ts"
+    "leet:pilot": "tsx scripts/run-leet-pilot.ts",
+    "leet:audit": "tsx scripts/leet-audit.ts",
+    "leet:calibration": "tsx scripts/leet-calibration.ts"
   },
   "devDependencies": {
     "@types/node": "^25.3.5",

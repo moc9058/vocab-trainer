@@ -93,6 +93,10 @@ practice remains in the library.
 For emulator verification and gated Cloud Run setup, see the
 [development reference](docs/development-reference.md#leet-practice-generator).
 
+A separately gated Korean timed mock offers 40 LR questions in 125 minutes.
+It saves answers and flags as you work, and releases the score and explanations
+after submission or expiry. The timed mock is unofficial practice.
+
 ## Adding a word from examples
 
 When adding a word, enter any example sentences in one list. The app uses the

@@ -1,0 +1,1 @@
+Read all four statements where present and solve the exact set. For ranked choices calculate the full order with the printed tie rule. Substitute both labeled blanks jointly in a paired completion. Preserve joint premise groups when reading graphs. Verify all alternatives from the printed problem and cite decisive evidence.

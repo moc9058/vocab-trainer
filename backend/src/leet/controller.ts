@@ -1,8 +1,9 @@
 import { choicePolicy, pinsFor } from "./assets.js";
 import { canonical, hash, type Assignment, type Recent } from "./catalog.js";
-import { checkFinite, designedWriterSchema, roleSchemas, stimulusSchema, studentSchema, tripleWriterSchema, verifiedTripleSchema, verifiedDesignedSchema,
+import { checkFinite, designedWriterSchema, roleSchemas, stimulusSchema, studentSchema, tripleWriterSchema, verifiedTripleSchema, verifiedDesignedSchema, exceptionalWriterSchema,
   type Block, type Contrast, type Key, type Result, type Role, type Student, type TripleWriter } from "./contracts.js";
 import { cards } from "./lr-design.js";
+import { materializeResponse, type Exceptional } from "./exceptional.js";
 import { exactSetReasons, statementAdvisories } from "./lr-advisories.js";
 import type { Diagnostic, Proof } from "./proof-contract.js";
 import { validDiagnostics, verifyProof, type Verification } from "./verify-proof.js";
@@ -218,7 +219,7 @@ function checkDraft(a: Assignment, draft: Candidate, contrast?: Contrast): Defec
     if (badRef) return issue("key.verdicts/judgments", "missingReference", `Replace unknown reference "${badRef}" with a visible reference ID.`);
 
     if (contrast) {
-      const rejected = item.statements.length ? key.judgments.filter(j => !j.matches).map(j => j.label) :
+      const rejected = item.statements.length ? key.judgments.flatMap((j, i) => j.matches ? [] : [a.lrResponse === "four" ? String(i + 1) : j.label]) :
         key.verdicts.filter(v => !v.matches).map(v => String(v.index));
       const corrected = contrast.corrections.map(correction => correction.claim);
       if (new Set(contrast.readings).size !== 2 || contrast.agreementCase === contrast.separatingCase ||
@@ -241,7 +242,7 @@ function checkDraft(a: Assignment, draft: Candidate, contrast?: Contrast): Defec
           item.choices.some(o => o.text || o.subset.join() !== labels.filter(v => o.subset.includes(v)).join())) {
         return issue("statements/choices", "invalidCombination", "Use ordered component labels and five distinct, ordered subsets. Give one judgment per component.");
       }
-      if (a.lrDesign?.response === "standard_three" &&
+      if (a.lrDesign?.response === "standard_three" && !a.lrResponse &&
           !matchesPrintedMenu(item.choices, key.judgments, a.seed)) {
         return issue("choices", "standardMenu", "Resolve all three component judgments and derive the ordered exact-set menu.");
       }
@@ -250,7 +251,7 @@ function checkDraft(a: Assignment, draft: Candidate, contrast?: Contrast): Defec
         return issue("key.judgments", "combinationMismatch", "Make the component judgments, printed subsets, choice verdicts and key agree.");
       }
     } else if (item.statements.length || key.judgments.length || item.choices.some(o => o.subset.length || !normalize(o.text) ||
-        /^\s*(?:[A-E][.)\]:：]|[①②③④⑤])/.test(o.text)) ||
+        (a.lrResponse !== "paired" && /^\s*(?:[A-E][.)\]:：]|[①②③④⑤])/.test(o.text))) ||
         new Set(item.choices.map(o => normalize(o.text))).size !== 5) {
       return issue("choices", "invalidChoices", "Supply five distinct plain-text choices without labels or component subsets.");
     }
@@ -258,8 +259,13 @@ function checkDraft(a: Assignment, draft: Candidate, contrast?: Contrast): Defec
     if (position.mode === "diagram" && ![...source, ...item.display].some(b => b.kind === "diagram" || b.kind === "table")) {
       return issue("display", "missingDiagram", "Provide a referenced table or diagram.");
     }
-    const blanks = ([item.stem, ...refs.values()].join("\n").match(/\[BLANK\]/g) ?? []).length;
-    if (blanks !== Number(position.mode === "completion")) {
+    const text = [item.stem, ...refs.values()].join("\n");
+    const blanks = (text.match(/\[BLANK\]/g) ?? []).length;
+    const paired = text.match(/\[BLANK_[A-Z]\]/g) ?? [];
+    if (a.lrResponse === "paired" ? blanks !== 0 || paired.slice().sort().join() !== "[BLANK_A],[BLANK_B]" : paired.length > 0) {
+      return issue("stimulus", "pairedBlanks", "Use each assigned paired blank once and keep ordinary blank markers separate.");
+    }
+    if (blanks !== Number(position.mode === "completion" && a.lrResponse !== "paired")) {
       const feedback = position.mode === "completion" ? "Include exactly one [BLANK] in the stimulus or stem." : "Remove the unexpected [BLANK].";
       // An item-only rewrite cannot change a marker in the shared passage.
       const sourceBlanks = [...sharedRefs.values()].join("\n").match(/\[BLANK\]/g)?.length ?? 0;
@@ -294,7 +300,7 @@ function checkProof(a: Assignment, candidate: Candidate, proof: Proof, diagnosti
   const [key] = candidate.keys;
   const visible = references([...sharedBlocks(candidate.passages!), ...item.display]);
   const expected = item.statements.length
-    ? key.judgments.map(judgment => ({ claim: judgment.label, matches: judgment.matches }))
+    ? key.judgments.map((judgment, i) => ({ claim: a.lrResponse === "four" ? String(i + 1) : judgment.label, matches: judgment.matches }))
     : key.verdicts.map(verdict => ({ claim: String(verdict.index), matches: verdict.matches }));
   if (key.finite || key.requiresFinite) throw new Error("Use the versioned proof and leave the legacy finite fields empty.");
   if (!validDiagnostics(diagnostics, expected.filter(row => !row.matches).map(row => row.claim), visible)) {
@@ -335,13 +341,15 @@ export async function advance(state: Workflow, a: Assignment, recent: Recent, mo
         operation: design.operation, response: design.response, difficultyTarget: design.difficultyTarget,
         ...cards[design.operation],
         ...(a.lrProof ? { proofPlan: a.lrProof } : {}),
+        ...(a.lrResponse ? { exceptionalResponse: a.lrResponse } : {}),
+        ...(a.mockTarget ? { difficultyTarget: a.mockTarget.difficulty } : {}),
       } } : {}),
     }));
     const previous = state.candidate;
     const request = state.defect;
     const target = request?.scope === "item" ? request.itemId : null;
     const payload = {
-      category, language, difficulty, topic, length, passageKind: reading?.kind ?? "single",
+      category, language, difficulty, topic, length, ...(a.mockTarget ? { mockPractice: true } : {}), passageKind: reading?.kind ?? "single",
       tasks: target ? tasks.filter(t => t.itemId === target) : tasks,
       recent: previous ? [] : recent,
       repair: request && previous ? {
@@ -355,6 +363,7 @@ export async function advance(state: Workflow, a: Assignment, recent: Recent, mo
     };
     let output: Candidate;
     let contrast: Contrast | undefined;
+    let response: Exceptional | undefined;
     let privateProof: { proof: Proof; diagnostics: Diagnostic[] } | undefined;
     if (!design) {
       output = await ask("engineer", payload);
@@ -367,7 +376,15 @@ export async function advance(state: Workflow, a: Assignment, recent: Recent, mo
         }
         throw new RoleContractError("engineer", "schema");
       };
-      if (design.response === "standard_three") {
+      if (a.lrResponse) {
+        const parsed = exceptionalWriterSchema.safeParse(raw);
+        if (!parsed.success) return malformed();
+        const { proof, diagnostics, contrast: record, response: spec, ...candidate } = parsed.data;
+        response = spec;
+        contrast = record;
+        privateProof = { proof, diagnostics };
+        output = candidate;
+      } else if (design.response === "standard_three") {
         let triple: TripleWriter;
         if (a.lrProof) {
           const parsed = verifiedTripleSchema.safeParse(raw);
@@ -431,6 +448,17 @@ export async function advance(state: Workflow, a: Assignment, recent: Recent, mo
         .sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id)),
       keys: [...previous.keys.filter(k => k.itemId !== target), output.keys[0]]
         .sort((x, y) => order.indexOf(x.itemId) - order.indexOf(y.itemId)) };
+    }
+    if (response) {
+      try {
+        if (response.kind !== a.lrResponse || candidate.items.length !== 1 || candidate.keys.length !== 1) {
+          throw new Error("Return one item using the assigned response.");
+        }
+        materializeResponse(response, candidate.items[0], candidate.keys[0], privateProof!.proof, a.seed, a.language === "ko");
+      } catch (error) {
+        return repair({ ...state, candidate, printed: null, contrast, ...privateProof, verification: null },
+          itemIssue(tasks[0].itemId, "response", "invalidResponse", message(error)));
+      }
     }
     normalizeCandidate(a, candidate);
     const next = { ...state, candidate, printed: null, ...(contrast ? { contrast, rejectedTriple: null } : {}),

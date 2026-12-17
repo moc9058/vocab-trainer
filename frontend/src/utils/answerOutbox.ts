@@ -1,3 +1,4 @@
+import { mockWrite, type MockWrite } from "../api/leet-mocks";
 /**
  * Outbound queue for quiz answers.
  *
@@ -50,8 +51,10 @@ type LeetPending = {
   resolve: (result: Awaited<ReturnType<typeof writeLeet>>) => void; reject: (error: unknown) => void;
 };
 
+type MockPending = { domain: "leetMock"; sessionId: string; write: MockWrite;
+  resolve: (result: { revision: number }) => void; reject: (error: unknown) => void };
 export type PendingAnswer =
-  | LeetPending
+  | LeetPending | MockPending
   | { domain: "review"; path: string; operation: ReviewOperation;
       resolve: (result: unknown) => void; reject: (error: unknown) => void }
   | {
@@ -154,6 +157,7 @@ function emit(): void {
 function send(item: PendingAnswer): Promise<unknown> {
   switch (item.domain) {
     case "leet": return writeLeet(item.sessionId, item.write);
+    case "leetMock": return mockWrite(item.sessionId, item.write);
     case "review":
       if (failed > 0) return Promise.reject(new ApiError(409, "Some earlier answers could not be saved"));
       return putJson(item.path, item.operation);
@@ -233,7 +237,7 @@ async function drain(): Promise<void> {
     try {
       const result = await send(item);
       if (item.domain === "review") item.resolve(result);
-      if (item.domain === "leet") item.resolve(result as Awaited<ReturnType<typeof writeLeet>>);
+      if (item.domain === "leet" || item.domain === "leetMock") item.resolve(result as { revision: number });
       queue.shift();
       attempt = 0;
       emit();
@@ -268,12 +272,12 @@ async function drain(): Promise<void> {
         }
       }
       else {
-        if (item.domain === "leet") {
+        if (item.domain === "leet" || item.domain === "leetMock") {
           leetFailures.add(item.sessionId);
           item.reject(err);
           for (let i = queue.length - 1; i >= 0; i--) {
             const later = queue[i];
-            if (later.domain === "leet" && later.sessionId === item.sessionId) {
+            if (later.domain === item.domain && later.sessionId === item.sessionId) {
               queue.splice(i, 1);
               later.reject(err);
             }
@@ -331,7 +335,7 @@ if (typeof window !== "undefined") {
   // The browser telling us the radio is back is a far better trigger than the next backoff tick.
   window.addEventListener("online", () => flushAnswers());
   window.addEventListener("beforeunload", event => {
-    if (!queue.some(item => item.domain === "leet")) return;
+    if (!queue.some(item => item.domain === "leet" || item.domain === "leetMock")) return;
     event.preventDefault();
     event.returnValue = "";
   });
@@ -349,7 +353,7 @@ export function discardAnswers(): void {
   // Called only after explicit logout confirmation. Do not discard an in-flight head.
   if (syncing) throw new Error("Wait for the current answer to finish before signing out");
   if (timer !== null) { clearTimeout(timer); timer = null; }
-  for (const item of queue) if (item.domain === "review" || item.domain === "leet") item.reject(new ApiError(401, "Signed out"));
+  for (const item of queue) if (item.domain === "review" || item.domain === "leet" || item.domain === "leetMock") item.reject(new ApiError(401, "Signed out"));
   queue.length = 0; leetFailures.clear(); failed = 0; authBlocked = false; emit();
 }
 export type FlushResult = "synced" | "auth" | "failed" | "pending";
@@ -372,4 +376,11 @@ export function pendingLeetWrites(sessionId: string) {
 
 export function acknowledgeLeetFailure(sessionId: string) {
   if (leetFailures.delete(sessionId)) emit();
+}
+
+export function enqueueMockWrite(sessionId: string, write: MockWrite): Promise<{ revision: number }> {
+  return new Promise((resolve, reject) => enqueueAnswer({ domain: "leetMock", sessionId, write, resolve, reject }));
+}
+export function pendingMockWrites(sessionId: string) {
+  return queue.filter((item): item is MockPending => item.domain === "leetMock" && item.sessionId === sessionId).map(item => item.write);
 }

@@ -63,7 +63,12 @@ if (option === "--provision") {
 }
 
 const enabled = env.LEET_GENERATION_ENABLED === "true";
-const validateModels = enabled || option === "--validate-disabled";
+const mock = env.LEET_MOCK_ENABLED === "true";
+const validateModels = enabled || mock || option === "--validate-disabled";
+if (mock && (!enabled || !Number.isFinite(Number(env.LEET_MOCK_USD_LIMIT)) ||
+    Number(env.LEET_MOCK_USD_LIMIT) <= 0 || Number(env.LEET_MOCK_USD_LIMIT) > 250)) {
+  throw new Error("LEET mock starts require ordinary provider configuration and an explicit aggregate budget of at most 250 USD");
+}
 if (!validateModels && !env.LEET_TASK_QUEUE) {
   console.log("LEET generation is disabled and its worker is unconfigured.");
   process.exit(0);

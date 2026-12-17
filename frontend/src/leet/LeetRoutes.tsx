@@ -10,6 +10,8 @@ import type { TranslationKey } from "../i18n/translations";
 import Draft from "./Draft";
 import GenerationCost from "./GenerationCost";
 import Practice from "./Practice";
+import { MockHome, MockRoute } from "./Mock";
+import { mockAvailability } from "../api/leet-mocks";
 import "./leet.css";
 
 const statuses = {
@@ -41,6 +43,8 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Setup() {
+  const [mockAvailable, setMockAvailable] = useState(false);
+  useEffect(() => { void mockAvailability().then(value => setMockAvailable(value.enabled || value.saved)).catch(() => {}); }, []);
   const { t, language: interfaceLanguage } = useI18n();
   const navigate = useNavigate();
   const [assignment, setAssignment] = useState<Assignment>({ language: "en", category: "LR", difficulty: "medium" });
@@ -154,6 +158,7 @@ function Setup() {
     <h1 className="app-heading mt-4">LEET</h1>
     <p className="app-meta mt-2">{t("leetUnofficial")}</p>
     <div className="action-row mt-4">
+      {mockAvailable && <Link to="/leet/mocks" className="app-button app-button-secondary">{t("leetMock")}</Link>}
       <Link to="/leet/library" className="app-button app-button-secondary">{t("leetAllQuestions")}</Link>
       {latest && <Link to={questionPath(latest.sessionId, latest.itemId)} className="app-button app-button-secondary">{t("leetLatestQuestion")}</Link>}
     </div>
@@ -348,6 +353,8 @@ function SessionRoute() {
 export default function LeetRoutes() {
   return <Routes>
     <Route index element={<Setup />} />
+    <Route path="mocks" element={<MockHome />} />
+    <Route path="mocks/:id" element={<MockRoute />} />
     <Route path="library" element={<QuestionLibrary />} />
     <Route path="jobs/:id" element={<JobRoute />} />
     <Route path="sessions/:id" element={<SessionRoute />} />

@@ -1,6 +1,9 @@
 // Original, scripted reasoning problems. The solver matches a complete printed
 // set or full choice text, independently of the writer and menu implementation.
 import type { Result, TripleWriter } from "../../src/leet/contracts.js";
+import { hash } from "../../src/leet/asset-files.js";
+import { materializeTriple } from "../../src/leet/menus.js";
+import type { Exceptional } from "../../src/leet/exceptional.js";
 import { correctScriptedGraph, withScriptedProof } from "./leet-lr-proof-model.js";
 import type { ProofPlan } from "../../src/leet/verify-proof.js";
 import type { Operation } from "../../src/leet/lr-design.js";
@@ -146,7 +149,8 @@ const options = (example: Example, negative: boolean, ko: boolean) => [
 ].map((text, i) => !negative && i === 2 ? ko ? `“${text}”는 추론할 수 없다.` : `It cannot be inferred that: ${text}` : text);
 type WriterInput = {
   language: "en" | "ko";
-  tasks: { itemId: string; mode: string; negative: boolean; design: { operation: Operation; response: string; proofPlan?: ProofPlan } }[];
+  topic?: string; mockPractice?: boolean;
+  tasks: { itemId: string; mode: string; negative: boolean; design: { operation: Operation; response: string; proofPlan?: ProofPlan; exceptionalResponse?: Exceptional["kind"] } }[];
   repair: { defect: { scope: string } } | null;
 };
 
@@ -194,7 +198,50 @@ function writePhase1LR({ language, tasks, repair }: WriterInput): TripleWriter |
 export function writeLR(input: WriterInput) {
   const draft = writePhase1LR(input);
   const [task] = input.tasks;
-  return task.design.proofPlan ? withScriptedProof(draft, task.design.operation, task.design.proofPlan, task.negative) : draft;
+  if (input.mockPractice && draft.passages) {
+    // Distinct synthetic material for storage and timed-flow tests only.
+    const seed = hash(input.topic ?? task.itemId);
+    const context = Array.from({ length: 260 }, (_, i) => String.fromCodePoint(0xac00 + parseInt(hash(seed + i).slice(0, 4), 16) % 11172)).join("");
+    draft.passages[0].blocks.push({ kind: "text", id: "synthetic_context", label: "시험 데이터", text: context });
+  }
+  if (!task.design.proofPlan) return draft;
+  const verified = withScriptedProof(draft, task.design.operation, task.design.proofPlan, task.negative);
+  const exceptional = task.design.exceptionalResponse;
+  if (!exceptional) return verified;
+  const { proof, diagnostics } = verified;
+  if (exceptional === "four" && "kind" in draft) {
+    const { item, key } = materializeTriple(draft, "fixture", input.language)!;
+    item.statements.push({ label: "ㄹ", text: input.language === "ko" ? "아무 조건도 적용되지 않는다." : "No condition applies." });
+    key.judgments.push({ label: "ㄹ", matches: false, reason: (input.language === "ko" ? korean : examples)[task.design.operation].reason, refs: ["lr_source"] });
+    if (proof.method === "finite" || proof.method === "graph") throw new Error("Four-statement fixture uses qualitative evidence.");
+    proof.cases.forEach((row, i) => { row.claim = String(i + 1) as "1" | "2" | "3"; });
+    const fourth = structuredClone(proof.cases[1]);
+    fourth.claim = "4";
+    (proof.cases as typeof fourth[]).push(fourth);
+    const correction = draft.contrast.corrections[0];
+    return { directions: draft.directions, passages: draft.passages, items: [item], keys: [key], proof,
+      contrast: { ...draft.contrast, corrections: [{ ...correction, claim: "2" }, { ...correction, claim: "4" }] },
+      diagnostics: [{ ...diagnostics[0], claim: "2" }, { ...diagnostics[0], claim: "4" }],
+      response: { kind: "four" } };
+  }
+  if ("kind" in draft) throw new Error("Expected direct fixture");
+  let response: Exceptional;
+  if (exceptional === "graph") {
+    response = { kind: "graph", labels: [..."ABCDE"].map(id => ({ id, label: id })) };
+  } else if (exceptional === "paired") {
+    draft.items[0].stem = draft.items[0].stem.replace("[BLANK]", "[BLANK_A] / [BLANK_B]");
+    response = { kind: "paired", alternatives: draft.items[0].choices.map((choice, i) => ({
+      a: choice.text, b: String(i + 1), jointCheck: `Independent scripted joint test ${i + 1}`,
+    })) };
+  } else {
+    const orders = [[3, 2, 1], [3, 1, 2], [2, 3, 1], [2, 1, 3], [1, 3, 2]];
+    const amounts = (order: number[]) => (["ㄱ", "ㄴ", "ㄷ"] as const).map((label, i) => ({
+      label, base: String(order[i]), factor: "1", adjustment: "0",
+    }));
+    response = { kind: "ranking", unit: "count", ties: "rewrite", direction: "descending",
+      correct: amounts(orders[0]), alternatives: orders.map((order, i) => ({ amounts: amounts(order), error: `Case ${i}` })) };
+  }
+  return { ...draft, proof, diagnostics, response };
 }
 
 export function solveLR(input: ReturnType<typeof printedProblem>): Result<"solver"> | null {
@@ -207,8 +254,11 @@ export function solveLR(input: ReturnType<typeof printedProblem>): Result<"solve
   })) : [];
   const correct = judgments.filter(j => j.matches).map(j => j.label).join(", ");
   const graph = input.choices.every(choice => choice.text.includes("→"));
-  const rightText = graph ? correctScriptedGraph : input.statements.length ? correct : example?.claims[negative ? 1 : 0];
-  const defensible = example ? input.choices.filter(choice => choice.text === rightText).map(choice => choice.index) : [];
+  const paired = input.choices.every(choice => choice.text.startsWith("A: "));
+  const ranked = input.choices.every(choice => /^ㄱ|^[ㄴㄷ]–/u.test(choice.text) && choice.text.includes("–"));
+  const rightText = graph ? correctScriptedGraph : paired ? `A: ${example?.claims[0]} / B: 1` :
+    ranked ? "ㄱ–ㄴ–ㄷ" : input.statements.length ? correct : example?.claims[negative ? 1 : 0];
+  const defensible = example ? input.choices.filter(choice => choice.text.replaceAll(" · ", "; ") === rightText).map(choice => choice.index) : [];
   return { index: defensible.length === 1 ? defensible[0] : null, negative, defensible, defect: example ? "none" : "source",
     feedback: example ? "" : "Restore the decisive comparison.", evidence: example ? [{ ref: block.id, quote: example.decisive }] : [],
     verdicts: input.choices.map(choice => ({ index: choice.index, defensible: defensible.includes(choice.index),
