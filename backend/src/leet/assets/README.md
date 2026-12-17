@@ -14,3 +14,14 @@ historical references. Their multi-pass instructions do not apply to Standard.
 Preview and acceptance pin the workflow, catalog, active prompt hashes, response
 schemas, rendering, output budgets, and release policy. A worker ends a job
 whose pinned version is unavailable.
+
+Phase 1 uses the Logical Reasoning Question Engineering guide v1.0 from the
+[Logical Reasoning Notion page](https://app.notion.com/p/moc9058/Logical-Reasoning-43969428c861806eb7ebdb1000fafc71).
+The operation cards adapt §5, with original abstract examples. The position
+mapping records individual guide references for identified mechanisms.
+Editorial entries use compatible QuestionProfiles tasks; those positions
+lack verified individual operation labels in the guide. Presentation and
+polarity follow the existing catalog, whose labels sometimes differ from the
+guide's source-paper audit. The menus implement the ordered subsets in §4.1.
+The LR-only prompt supplements keep the baseline prompt bytes and pins
+available for existing work. Historical stories and keys stay out of live prompts.

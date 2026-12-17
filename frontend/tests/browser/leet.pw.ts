@@ -8,7 +8,11 @@ async function mockPractice(page: Page, initial: Assignment, saveFailure = false
   const format = legacyPaired ? "LSAT" : "LEET";
   const adapted = format === "LSAT" ? lang === "ko" : lang === "en";
   const size = paired ? 8 : cat === "RC" ? 3 : 1;
-  const choices = (format === "LSAT" ? [..."ABCDE"] : [..."①②③④⑤"]).map((label, i) => ({ label, index: i + 1, text: lang === "ko" ? `선택지 ${i + 1}` : `Choice ${i + 1}` }));
+  const triple = format === "LEET" && cat === "LR";
+  const subsets = ["ㄱ", "ㄴ", "ㄱ, ㄷ", "ㄴ, ㄷ", "ㄱ, ㄴ, ㄷ"];
+  const choices = (format === "LSAT" ? [..."ABCDE"] : [..."①②③④⑤"]).map((label, i) => ({
+    label, index: i + 1, text: triple ? subsets[i] : lang === "ko" ? `선택지 ${i + 1}` : `Choice ${i + 1}`,
+  }));
   const job: Job = { id: "job", sessionId: null, status: "queued", reason: null, completed: 0,
     count: size, cost: { usd: 0.184762, complete: true }, createdAt: Date.now(), category: cat, language: lang, format };
   const state: Session = { id: "session", cost: job.cost, answers: {}, revision: 0, submitted: false, copy: { language: lang, category: cat, adapted, format, directions: lang === "ko" ? "가장 적절한 답을 고르시오." : "Choose the best answer.",
@@ -19,7 +23,11 @@ async function mockPractice(page: Page, initial: Assignment, saveFailure = false
         ] },
       ] }, ...(paired ? [{ label: "B", blocks: [{ kind: "text" as const, id: "b1", label: "", text: "다른 해석을 제시한다." }] }] : [])],
       items: Array.from({ length: size }, (_, i) => ({ id: `q${i + 1}`, number: i + 1, stem: lang === "ko" ? "지문의 내용으로 알 수 있는 것은?" : "Which choice is supported?",
-        display: [], statements: format === "LEET" && cat === "LR" ? [{ label: "ㄱ", text: "The policy applies." }] : [], choices })),
+        display: [], statements: triple ? [
+          { label: "ㄱ", text: lang === "ko" ? "등록한 방문객에게 적용된다." : "The policy applies to registered visitors." },
+          { label: "ㄴ", text: lang === "ko" ? "미등록 방문객에게만 적용된다." : "The policy applies only to unregistered visitors." },
+          { label: "ㄷ", text: lang === "ko" ? "등록한 방문객은 적용 대상에서 제외되지 않는다." : "Registered visitors are within the policy's scope." },
+        ] : [], choices })),
     } };
   let generated = false, ready = false, saves = 0;
   const used: { operationId: string; revision: number; index: number }[] = [];
@@ -65,7 +73,7 @@ async function mockPractice(page: Page, initial: Assignment, saveFailure = false
         if (path.includes("/explanations/")) {
           const itemId = path.split("/").at(-1)!;
           explanations.push(itemId);
-          return route.fulfill({ json: { itemId, index: 2, reason: `Supported by the reading for ${itemId}.`,
+          return route.fulfill({ json: { itemId, index: triple ? 3 : 2, reason: `Supported by the reading for ${itemId}.`,
             evidence: [{ ref: "a1", quote: "Evidence in the reading" }], choices: [], judgments: [] } });
         }
         expect(path).not.toMatch(/\/(submit|review)$/);
@@ -127,6 +135,7 @@ for (const fixture of [
     const radios = page.getByRole("radio");
     await expect(radios).toHaveCount(5);
     await expect(radios.first()).toHaveAccessibleName(/^①/);
+    if (fixture.category === "LR") await expect(radios.nth(2)).toHaveAccessibleName(/③\s*ㄱ, ㄷ/);
     await radios.first().focus();
     await page.getByRole("button", { name: "Show Answer", exact: true }).click();
     await expect(page.getByText("Supported by the reading for q1.")).toBeVisible();

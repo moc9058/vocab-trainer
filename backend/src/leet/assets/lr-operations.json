@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "cards": {
+    "rule_application": {
+      "domain": "fictional institutions and obligations",
+      "contrastFamily": "general_rule_vs_exception",
+      "construction": "apply overlapping rules and a priority clause",
+      "model": "Record triggers, actor, action, modality, dates, exception, priority and defaults.",
+      "temptingError": "Transfer one exception's deadline or convert permission into duty.",
+      "proofKind": "case_table",
+      "evidence": "Show applicable and displaced rules, remaining obligations and outcomes. Leave unregulated cases open.",
+      "example": "A waiver excuses a fee. Test a case that still misses a separate registration requirement."
+    },
+    "procedure": {
+      "domain": "revised procedures and event sequences",
+      "contrastFamily": "current_rule_vs_revised_rule",
+      "construction": "recover_order_from_known_outcome",
+      "model": "Define the initial state, transitions, effective times and final constraint.",
+      "temptingError": "Apply a revised rule to an event that occurred before it took effect.",
+      "proofKind": "event_ledger",
+      "evidence": "Trace applying each rule at its effective time and keep all histories consistent with the reported result.",
+      "example": "Two updates commute only above a threshold. A final shortfall rules out one order."
+    },
+    "view_comparison": {
+      "domain": "competing definitions and commitments",
+      "contrastFamily": "shared_outcome_vs_shared_reason",
+      "construction": "separate criteria in a fresh case",
+      "model": "List propositions and each position's acceptance, rejection, silence or inapplicability.",
+      "temptingError": "Attribute the same reason to speakers who agree on one result, or read silence as rejection.",
+      "proofKind": "speaker_matrix",
+      "evidence": "Identify the same proposition and case for both speakers, including the scope of each commitment.",
+      "example": "Two criteria accept a fully documented object. Only one accepts an undocumented but continuously tracked object."
+    },
+    "argument_force": {
+      "domain": "claims and objections",
+      "contrastFamily": "targeted_inference_vs_neighboring_claim",
+      "construction": "distinguish an objection to the bridge from a conceded point",
+      "model": "Record the premise, bridge, conclusion and exact target of evaluation.",
+      "temptingError": "Treat an objection to a conceded point as an objection to the inference.",
+      "proofKind": "premise_bridge_conclusion",
+      "evidence": "Show what becomes less secure with premises held fixed. Negate proposed necessary assumptions and give one criterion for a best objection.",
+      "example": "A premise establishes reliability in a tested setting. The key objection changes whether that setting licenses transfer."
+    },
+    "evidence": {
+      "domain": "experiments and competing explanations",
+      "contrastFamily": "pooled_result_vs_controlled_comparison",
+      "construction": "contrast predictions under a controlled change",
+      "model": "Give target population, baseline, control, exposure, unit, time and predicted outcomes under each account.",
+      "temptingError": "Use a pooled result to license a within-group conclusion or treat increased support as proof.",
+      "proofKind": "prediction_comparison",
+      "evidence": "State the controlled comparison and both predictions. Evaluate both halves of a conjunction independently.",
+      "example": "Two accounts predict identical overall counts. Their predictions differ after stratifying by the specified exposure."
+    },
+    "finite_constraints": {
+      "domain": "bounded assignments and testimony",
+      "contrastFamily": "possible_vs_necessary",
+      "construction": "keep multiple worlds with a common invariant",
+      "model": "Declare finite domains, rules, live branches and modal conditions.",
+      "temptingError": "Combine incompatible existential witnesses or mistake one feasible arrangement for a necessity.",
+      "proofKind": "feasible_worlds",
+      "evidence": "Exhibit a feasible base and branch. Enumerate the modeled domain or supply a complete case argument, with witnesses for possibility and failure of necessity.",
+      "example": "Two schedules differ in the middle slots. Both force the same prerequisite before closing."
+    },
+    "quantities": {
+      "domain": "rates, limits and incentives",
+      "contrastFamily": "total_vs_share_or_individual_gain",
+      "construction": "change one denominator, cap or decision criterion",
+      "model": "Specify exact amounts, units, denominators, thresholds, objective and allowed changes.",
+      "temptingError": "Transfer a change in total to a share or infer individual advantage from group improvement.",
+      "proofKind": "exact_amounts",
+      "evidence": "Compare exact quantities at the threshold and justify extrema or feasible deviations where claimed.",
+      "example": "Capacity increases, but demand increases in the same proportion. Compare served count and served share."
+    },
+    "scientific_transfer": {
+      "domain": "self-contained scientific models",
+      "contrastFamily": "changing_variable_vs_invariant",
+      "construction": "chain two supplied relations under a controlled change",
+      "model": "Declare both relations, the shared quantity, operating domain and fixed variables.",
+      "temptingError": "Scale an invariant along with a changing input or transfer a trend outside its domain.",
+      "proofKind": "relation_chain",
+      "evidence": "Show the chain, fixed variables, units and relevant boundary behavior. Supply all specialized premises.",
+      "example": "One relation converts input to flux and a second normalizes flux by area. A joint change preserves only the normalized quantity."
+    },
+    "argument_graph": {
+      "domain": "argument dependencies",
+      "contrastFamily": "joint_vs_independent_support",
+      "construction": "change one intermediate dependency or linked support group",
+      "model": "Label propositions and directed groups of premises leading to a final conclusion.",
+      "temptingError": "Split linked premises or promote an example into direct support for the thesis.",
+      "proofKind": "grouped_dependencies",
+      "evidence": "Identify the exact changed dependency and keep premise order irrelevant within a group. Use the existing supported response layout.",
+      "example": "One premise gives a general rule and another establishes its trigger. The two work jointly."
+    }
+  }
+}

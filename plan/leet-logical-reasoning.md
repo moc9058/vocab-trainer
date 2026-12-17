@@ -1,6 +1,19 @@
 # LEET 추리논증 generation and mock sections
 
-**Implementation plan · 2026-12-17 · All four phases are proposed**
+**Implementation plan · 2026-12-17 · Phase 1 implemented behind a rollout flag**
+
+Phase 1 keeps the baseline workflow available and introduces the separately
+gated `LEET_LR_DESIGN_ENABLED` workflow. See the
+[development reference](../docs/development-reference.md#logical-reasoning-design-pilot)
+and [baseline manifest](../backend/scripts/fixtures/leet/phase-1-baseline.json).
+Position tags that lack guide evidence are marked editorial. The paid comparison,
+human review, exceptional formats, and calibration remain pending.
+
+Phase 1 passed 199 backend unit tests, the LEET route check, 11 Firestore
+emulator tests, 122 frontend unit tests, and 10 LEET browser tests. The
+candidate tests exercised all 80 positions in both languages, all 24 menu and
+truth-vector pairs, and the effect of toggling the rollout flag on accepted jobs.
+Scripted generation made no paid calls.
 
 Improve the reasoning tested by each original, unofficial LEET Logical Reasoning
 (LR) question. A careful reader should be able to identify the fact that separates
@@ -215,17 +228,17 @@ weakens the view. The finding itself is assumed.
 
 **Phase 1 exit checks**
 
-- [ ] All 24 menu × bit-vector cases tested, 15 accepted and 9 rejected.
+- [x] All 24 menu × bit-vector cases tested, 15 accepted and 9 rejected.
       Reject malformed bits, duplicate or shuffled rows, missing targets,
       stale references and empty choices. Verify the source example where
       `101` maps to A③ and C④. Replaying the same judgments, seed and
       frozen history reproduces the menu. Model text may vary.
-- [ ] Replace the [scripted fixture](../backend/scripts/fixtures/leet-model.ts)
+- [x] Replace the [scripted fixture](../backend/scripts/fixtures/leet-model.ts)
       that offers an empty subset and uses prefix matching. Decode entire sets
       independently in the test solver. Update fixed answer expectations in
       controller, emulator and browser tests. Add a genuine reasoning example
       for each card. A courier-time recall fixture proves transport only.
-- [ ] Re-run the date mutation and comparison cases below. Test both languages,
+- [x] Re-run the date mutation and comparison cases below. Test both languages,
       all visible skills, repairs, frozen selection after restart, solver
       isolation, and the existing RC/LSAT paths. No live traffic required.
 

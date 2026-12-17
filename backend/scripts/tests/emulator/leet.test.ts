@@ -285,3 +285,57 @@ test("deleting a saved quiz removes it from history, library, and latest without
   assert.equal((await app.inject(url(`sessions?cursor=${history.cursor}`))).statusCode, 200);
   assert.equal((await app.inject(url(`library?cursor=${library.cursor}`))).statusCode, 200);
 });
+
+test("gated LR design replaces stale previews and survives gate rollback after acceptance", async () => {
+  process.env.LEET_LR_DESIGN_ENABLED = "true";
+  try {
+    let input: { category: "LR"; language: "en"; skill: string; topic: string } | undefined;
+    for (let i = 0; i < 12; i++) {
+      const candidate = { category: "LR", language: "en", skill: "dialogue", topic: `Print studio admissions ${i}` } as const;
+      if ((await store.preview(candidate)).a.lrDesign?.response === "standard_three") {
+        input = candidate;
+        break;
+      }
+    }
+    assert.ok(input);
+    delete process.env.LEET_LR_DESIGN_ENABLED;
+    const baseline = await post("resolve", input);
+    assert.equal(baseline.statusCode, 200, baseline.body);
+    process.env.LEET_LR_DESIGN_ENABLED = "true";
+    const preview = await post("resolve", input);
+    assert.equal(preview.statusCode, 200, preview.body);
+    assert.notEqual(preview.json().version, baseline.json().version);
+    const privatePattern = /"lrDesign"|"templateId"|"sourceQuestion"|"contrast"|"judgments"|"closestMisconception"/;
+    assert.doesNotMatch(preview.body, privatePattern);
+    const stale = await post("jobs", { assignment: input, version: baseline.json().version, operationId: randomUUID() });
+    assert.equal(stale.statusCode, 409, stale.body);
+    const created = await post("jobs", { assignment: input, version: preview.json().version, operationId: randomUUID() });
+    assert.equal(created.statusCode, 202, created.body);
+    assert.doesNotMatch(created.body, privatePattern);
+    const id = created.json().id;
+    const job = db.doc(`leet_jobs/${id}`);
+    const saved = await job.get();
+    assert.equal(saved.get("assignment.lrDesign.operation"), "view_comparison");
+    assert.equal(saved.get("assignment.lrDesign.response"), "standard_three");
+
+    await store.runTask({ jobId: id, sequence: 0 }, scriptedModel);
+    assert.equal((await job.get()).get("sequence"), 1);
+    assert.ok((await db.doc(`leet_workflows/${id}`).get()).get("workflow.contrast.closestMisconception"));
+    delete process.env.LEET_LR_DESIGN_ENABLED;
+    await finish(id);
+    assert.equal((await db.collection("leet_usage").where("jobId", "==", id).get()).size, 2);
+    const session = await app.inject(url(`sessions/${id}`));
+    assert.equal(session.statusCode, 200, session.body);
+    assert.doesNotMatch(session.body, privatePattern);
+    const [item] = session.json().copy.items;
+    assert.equal(item.choices.length, 5);
+    assert.ok(item.choices.every((choice: { text: string }) => choice.text));
+    const result = await app.inject(url(`sessions/${id}/explanations/${item.id}`));
+    assert.equal(result.statusCode, 200, result.body);
+    assert.equal(item.choices[result.json().index - 1].text, "ㄱ, ㄷ");
+    assert.ok([3, 4].includes(result.json().index));
+    assert.doesNotMatch(result.body, /"lrDesign"|"contrast"|"closestMisconception"/);
+  } finally {
+    delete process.env.LEET_LR_DESIGN_ENABLED;
+  }
+});

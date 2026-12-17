@@ -1,18 +1,23 @@
 import { asset, catalogVersion, hash } from "./catalog.js";
 import { z } from "zod";
-import { responseSchema, roleSchemas, type Role } from "./contracts.js";
+import { responseSchema, roleSchemas, type Role, type WriterContract } from "./contracts.js";
 
+const lrNames = ["lr-operations.json", "lr-positions.json", "lr-menus.json",
+  "roles/engineer-lr.md", "roles/solver-lr.md"];
 export const roles = Object.keys(roleSchemas) as Role[];
 const inventory = new Map(asset("SHA256SUMS").trim().split("\n").map(line => {
   const [digest, name] = line.split("  ");
   return [name, digest];
 }));
-for (const name of ["DesignGuide.md", "ExamWriter.md", "QuestionProfiles.json", "choice-policy.json", "model-ids.json", ...roles.map(role => `roles/${role}.md`)]) {
-  if (hash(asset(name)) !== inventory.get(name)) throw new Error(`LEET asset hash mismatch: ${name}`);
+export function verifyAsset(name: string, content: string) {
+  if (hash(content) !== inventory.get(name)) throw new Error(`LEET asset hash mismatch: ${name}`);
 }
+for (const name of ["DesignGuide.md", "ExamWriter.md", "QuestionProfiles.json", "choice-policy.json", "model-ids.json",
+  ...roles.map(role => `roles/${role}.md`), ...lrNames]) verifyAsset(name, asset(name));
 export const prompts = Object.fromEntries(roles.map(role => [role, asset(`roles/${role}.md`)])) as Record<Role, string>;
-export function rolePrompt(role: Role) {
-  return prompts[role];
+const lrPrompts = Object.fromEntries(roles.map(role => [role, `${prompts[role]}\n\n${asset(`roles/${role}-lr.md`)}`])) as Record<Role, string>;
+export function rolePrompt(role: Role, contract: WriterContract = "legacy") {
+  return contract === "legacy" ? prompts[role] : lrPrompts[role];
 }
 // The provider currently publishes these release IDs without dated snapshots.
 const modelIds = new Set(z.array(z.string()).parse(JSON.parse(asset("model-ids.json"))));
@@ -36,3 +41,18 @@ export const pins = {
   policy: `leet-standard-release-v2-${hash(policyText)}`,
 };
 export const pinVersion = hash(JSON.stringify(pins));
+
+export const lrPins = {
+  ...pins,
+  workflow: "leet-lr-phase-1-v1",
+  rendering: "leet-printed-v2-exact-set-v1",
+  policy: `leet-lr-release-v1-${hash(policyText)}`,
+  lrAssets: Object.fromEntries(lrNames.map(name => [name, inventory.get(name)])),
+  lrWriterSchemas: Object.fromEntries((["standard_three", "designed"] as const).map(contract =>
+    [contract, hash(JSON.stringify(responseSchema("engineer", contract)))])),
+};
+export const lrPinVersion = hash(JSON.stringify(lrPins));
+
+export function previewVersion(pin: string, assignment: unknown) {
+  return hash(JSON.stringify([pin, assignment]));
+}

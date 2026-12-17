@@ -989,6 +989,39 @@ saved question draft or, if writing stopped earlier, the saved stimulus.
 Verified explanations are available through approved sessions.
 Earlier jobs can recover draft material from surviving checkpoints.
 
+### Logical Reasoning design pilot
+
+`LEET_LR_DESIGN_ENABLED=true` selects the Phase 1 workflow for new LEET LR
+jobs when ordinary starts are enabled. Leave it unset for baseline generation.
+The worker supports both pinned versions, so switching the flag invalidates
+stale LR previews and existing accepted jobs can finish. RC, saved LSAT
+practice, and older clients use the same routes and public payloads.
+
+Each of the 80 current LR positions has a private, versioned mapping keyed by
+template ID and source question number. The guide identifies selected mechanisms.
+Other mappings are editorial choices based on the catalog task. The application
+retains the catalog's supported presentations. Automatic selection respects
+the skill filter and rotates compatible operations within the 12-job history.
+Jobs freeze one operation card, its contrast, proof obligation and difficulty
+target. Easy, Medium and Hard target foundation, standard and advanced.
+They describe reasoning structure. Learner difficulty has yet to be measured.
+
+For affirmative triples, the writer supplies statements and component judgments.
+TypeScript derives the exact-set choices and key from an ordered compatible menu.
+The blind solver receives the same printed problem as the learner. A malformed or
+unresolved candidate follows the existing failure or bounded repair path. A private
+contrast record stays in the expiring workflow audit. Direct positives and
+negatives, completions, and diagrams use their existing answer layouts.
+The rollout uses an independently pinned writer result schema for triple and
+non-triple jobs and keeps both output ceilings and the 170,000-byte input cap.
+
+The [baseline manifest](../backend/scripts/fixtures/leet/phase-1-baseline.json)
+freezes the 60 Korean pairs, baseline Git commit, active pins, test results,
+scripted model IDs, and production model configuration keys. It can be
+reproduced from that commit in a separate checkout. For an offline candidate
+smoke test add `LEET_LR_DESIGN_ENABLED=true` to the scripted local backend
+command below. No live comparison or human review has been performed.
+
 ### Generation cost and question library
 
 Each generation saves its estimated USD cost from reported model usage. It

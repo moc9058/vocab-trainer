@@ -1,6 +1,7 @@
 // Scripted provider for emulator and offline checks. No network or learner data.
 import type { Model } from "../../src/leet/controller.js";
 import type { Result } from "../../src/leet/contracts.js";
+import { solveLR, writeLR } from "./leet-lr-model.js";
 import type { printedProblem } from "../../src/leet/render.js";
 
 export const evidence = "The courier placed the archive receipt on the desk at noon.";
@@ -46,7 +47,7 @@ function write({ category, language, tasks, repair }: WriterInput): Result<"engi
   };
   for (const [index, task] of tasks.entries()) {
     const previousStem = repairItem ? repair.candidate.items[0]?.stem : undefined;
-    const target = previousStem ? stems[language].findIndex(s => previousStem.startsWith(s)) : index;
+    const target = previousStem ? stems[language].findIndex(s => s === previousStem) : index;
     const number = target < 0 ? 0 : target;
     const texts = choices[language][number];
     const combination = task.mode === "combination";
@@ -57,7 +58,7 @@ function write({ category, language, tasks, repair }: WriterInput): Result<"engi
     output.items.push({ id: task.itemId, stem,
       display: task.mode === "supplement" ? [{ kind: "text", id: "supplement", label: "", text: quote }] : [],
       statements: combination ? statementLabels.map((label, i) => ({ label, text: texts[i] })) : [],
-      choices: combination ? [[], ["ㄴ"], ["ㄱ"], ["ㄷ"], ["ㄱ", "ㄴ"]].map(subset => ({ subset, text: "" })) as Result<"engineer">["items"][number]["choices"]
+      choices: combination ? [["ㄱ"], ["ㄴ"], ["ㄱ", "ㄷ"], ["ㄴ", "ㄷ"], ["ㄱ", "ㄴ", "ㄷ"]].map(subset => ({ subset, text: "" })) as Result<"engineer">["items"][number]["choices"]
         : texts.map(text => ({ text, subset: [] })),
     });
     output.keys.push({ itemId: task.itemId, index: 2, support: task.negative ? "INFERENCE" : "DIRECT", expected: texts[1],
@@ -80,9 +81,11 @@ function solve(input: ReturnType<typeof printedProblem>): Result<"solver"> {
   const quote = ko ? koreanEvidence : evidence;
   const ref = source?.id ?? "s1";
   const supported = source?.kind === "text" && source.text.includes(quote);
-  const subject = Math.max(0, stems[language].findIndex(s => stem.startsWith(s)));
+  const subject = Math.max(0, stems[language].findIndex(s => s === stem.replace(/ Select the exception\.$| 일치하지 않는 것을 고르시오\.$/u, "")));
   const option = input.statements.length ? "ㄴ" : choices[language][subject][1];
-  const defensible = supported ? input.choices.filter(c => c.text.startsWith(option)).map(c => c.index) : [];
+  const matches = (text: string) => input.statements.length || subject !== 0 || ko
+    ? text === option : /\bnoon\b/i.test(text);
+  const defensible = supported ? input.choices.filter(c => matches(c.text)).map(c => c.index) : [];
   const reason = ko ? "지문에 명시된 내용과 일치한다." : `The source explicitly states: ${quote}`;
   const other = ko ? "지문에 이 선택지를 뒷받침하는 근거가 없다." : "The given source does not support this choice.";
   return { index: defensible.length === 1 ? defensible[0] : null, negative: /Select the exception|일치하지 않는/u.test(stem), defensible, defect: supported ? "none" : "source",
@@ -94,5 +97,11 @@ function solve(input: ReturnType<typeof printedProblem>): Result<"solver"> {
   };
 }
 
-export const scriptedModel: Model = async (role, input) =>
-  role === "engineer" ? write(input as WriterInput) : solve(input as ReturnType<typeof printedProblem>);
+export const scriptedModel: Model = async (role, input) => {
+  if (role === "engineer") {
+    const payload = input as WriterInput;
+    return "design" in payload.tasks[0] ? writeLR(input as Parameters<typeof writeLR>[0]) : write(payload);
+  }
+  const printed = input as ReturnType<typeof printedProblem>;
+  return solveLR(printed) ?? solve(printed);
+};

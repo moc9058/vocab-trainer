@@ -1,6 +1,9 @@
 import { choicePolicy, pinVersion } from "./assets.js";
 import { canonical, hash, type Assignment, type Recent } from "./catalog.js";
-import { checkFinite, roleSchemas, studentSchema, type Block, type Key, type Result, type Role, type Student } from "./contracts.js";
+import { checkFinite, designedWriterSchema, roleSchemas, stimulusSchema, studentSchema, tripleWriterSchema,
+  type Block, type Contrast, type Key, type Result, type Role, type Student, type TripleWriter } from "./contracts.js";
+import { cards } from "./lr-design.js";
+import { matchesPrintedMenu, materializeTriple } from "./menus.js";
 import { printedProblem, render, type PrintedUnit } from "./render.js";
 
 export const itemId = (position: number) => `q${position}`;
@@ -25,6 +28,8 @@ export interface Workflow {
   candidate: Candidate | null;
   printed: PrintedUnit | null;
   approvals: Approval[];
+  contrast?: Contrast;
+  rejectedTriple?: TripleWriter | null;
 }
 
 export const initialWorkflow = (): Workflow => ({
@@ -156,7 +161,7 @@ function normalizeCandidate(a: Assignment, candidate: Candidate) {
   }
 }
 
-function checkDraft(a: Assignment, draft: Candidate): Defect | null {
+function checkDraft(a: Assignment, draft: Candidate, contrast?: Contrast): Defect | null {
   const { directions, passages, items, keys } = draft;
   const labels = a.reading?.kind === "pair" ? ["A", "B"] : [""];
   if (!directions || passages?.length !== labels.length || passages.some((p, i) => p.label !== labels[i])) {
@@ -205,6 +210,17 @@ function checkDraft(a: Assignment, draft: Candidate): Defect | null {
     if (badQuote) return issue("key.evidence", "invalidQuote", badQuote);
     if (badRef) return issue("key.verdicts/judgments", "missingReference", `Replace unknown reference "${badRef}" with a visible reference ID.`);
 
+    if (contrast) {
+      const rejected = item.statements.length ? key.judgments.filter(j => !j.matches).map(j => j.label) :
+        key.verdicts.filter(v => !v.matches).map(v => String(v.index));
+      const corrected = contrast.corrections.map(correction => correction.claim);
+      if (new Set(contrast.readings).size !== 2 || contrast.agreementCase === contrast.separatingCase ||
+          corrected.length !== rejected.length || new Set(corrected).size !== corrected.length ||
+          corrected.some(claim => !rejected.includes(claim)) || badReference(refs, [contrast, ...contrast.corrections])) {
+        return issue("contrast", "invalidContrast",
+          "Record distinct readings and cases, with visible references and one correction per claim that fails the positive test.");
+      }
+    }
     const combination = position.mode === "combination";
     const expected = (choice: number) => position.negative ? choice !== key.index : choice === key.index;
     if (key.verdicts.some(v => v.matches !== expected(v.index))) {
@@ -217,6 +233,10 @@ function checkDraft(a: Assignment, draft: Candidate): Defect | null {
           new Set(item.choices.map(o => o.subset.join())).size !== 5 ||
           item.choices.some(o => o.text || o.subset.join() !== labels.filter(v => o.subset.includes(v)).join())) {
         return issue("statements/choices", "invalidCombination", "Use ordered component labels and five distinct, ordered subsets. Give one judgment per component.");
+      }
+      if (a.lrDesign?.response === "standard_three" &&
+          !matchesPrintedMenu(item.choices, key.judgments, a.seed)) {
+        return issue("choices", "standardMenu", "Resolve all three component judgments and derive the ordered exact-set menu.");
       }
       const supported = key.judgments.filter(j => j.matches).map(j => j.label).join();
       if (item.choices.some((choice, i) => (choice.subset.join() === supported) !== expected(i + 1))) {
@@ -279,11 +299,17 @@ export async function advance(state: Workflow, a: Assignment, recent: Recent, mo
   if (state.stage === "approved" || state.stage === "withheld") return { state };
   if (state.stage === "write") {
     const { category, language, difficulty, topic, length, reading } = a;
-    const tasks = a.items.map(({ q, skill, task, mode, negative }) => ({ itemId: itemId(q), skill, task, mode, negative }));
+    const design = a.lrDesign;
+    const tasks = a.items.map(({ q, skill, task, mode, negative }) => ({ itemId: itemId(q), skill, task, mode, negative,
+      ...(design ? { design: {
+        operation: design.operation, response: design.response, difficultyTarget: design.difficultyTarget,
+        ...cards[design.operation],
+      } } : {}),
+    }));
     const previous = state.candidate;
     const request = state.defect;
     const target = request?.scope === "item" ? request.itemId : null;
-    const output = await ask("engineer", {
+    const payload = {
       category, language, difficulty, topic, length, passageKind: reading?.kind ?? "single",
       tasks: target ? tasks.filter(t => t.itemId === target) : tasks,
       recent: previous ? [] : recent,
@@ -292,8 +318,55 @@ export async function advance(state: Workflow, a: Assignment, recent: Recent, mo
         candidate: target ? { ...previous, items: previous.items.filter(i => i.id === target),
           keys: previous.keys.filter(k => k.itemId === target) } : previous,
         siblingStems: target ? previous.items.filter(i => i.id !== target).map(i => i.stem) : [],
+        ...(design ? { contrast: state.contrast ?? null, rejected: state.rejectedTriple ?? null } : {}),
       } : null,
-    });
+    };
+    let output: Candidate;
+    let contrast: Contrast | undefined;
+    if (!design) {
+      output = await ask("engineer", payload);
+    } else {
+      const raw = await model("engineer", payload);
+      const malformed = (): never => {
+        if (!target && raw && typeof raw === "object") {
+          const { directions, passages } = raw as Partial<Candidate>;
+          throw new RoleContractError("engineer", "schema", { source: { directions, passages }, draft: null });
+        }
+        throw new RoleContractError("engineer", "schema");
+      };
+      if (design.response === "standard_three") {
+        const parsed = tripleWriterSchema.safeParse(raw);
+        if (!parsed.success) return malformed();
+        const triple = parsed.data;
+        const expectedId = tasks[0].itemId;
+        if (triple.item.id !== expectedId || (target && (triple.directions !== null || triple.passages !== null))) {
+          const feedback = "Use the assigned item ID and leave directions and passages null for an item-only repair.";
+          const defect = target ? itemIssue(expectedId, "repair", "scopeViolation", feedback) :
+            sourceIssue("item.id", "scopeViolation", feedback);
+          const candidate = target ? previous :
+            { directions: triple.directions, passages: triple.passages, items: [], keys: [] };
+          return repair({ ...state, candidate, rejectedTriple: triple }, defect);
+        }
+        const materialized = materializeTriple(triple, a.seed, language);
+        if (!materialized) {
+          const frozenSource = target && previous ? previous :
+            { directions: triple.directions, passages: triple.passages, items: [], keys: [] };
+          const feedback = "Resolve exactly one judgment per ordered component. If none qualifies, revise the question substantively and resolve all three again.";
+          const defect = stimulusSchema.safeParse({ directions: frozenSource.directions, passages: frozenSource.passages }).success
+            ? itemIssue(expectedId, "judgments", "unusableJudgments", feedback)
+            : sourceIssue("directions/passages/judgments", "unusableJudgments", feedback);
+          return repair({ ...state, candidate: frozenSource, printed: null, rejectedTriple: triple }, defect);
+        }
+        contrast = triple.contrast;
+        output = { directions: triple.directions, passages: triple.passages, items: [materialized.item], keys: [materialized.key] };
+      } else {
+        const parsed = designedWriterSchema.safeParse(raw);
+        if (!parsed.success) return malformed();
+        const { contrast: record, ...candidate } = parsed.data;
+        contrast = record;
+        output = candidate;
+      }
+    }
     let candidate = output;
     if (target && previous) {
       if (output.directions !== null || output.passages !== null ||
@@ -309,8 +382,8 @@ export async function advance(state: Workflow, a: Assignment, recent: Recent, mo
         .sort((x, y) => order.indexOf(x.itemId) - order.indexOf(y.itemId)) };
     }
     normalizeCandidate(a, candidate);
-    const next = { ...state, candidate, printed: null };
-    const defect = checkDraft(a, candidate);
+    const next = { ...state, candidate, printed: null, ...(contrast ? { contrast, rejectedTriple: null } : {}) };
+    const defect = checkDraft(a, candidate, contrast);
     if (defect) return repair(next, defect);
 
     const printed = render(a, studentSchema.parse({

@@ -3,13 +3,14 @@ import { FieldPath, type Transaction } from "@google-cloud/firestore";
 import { db, getLLMModelConfig, getTokenCostConfig } from "../firestore.js";
 import { callLLM, recordUsage } from "../llm.js";
 import { LLM_WORKER_LEET_MS } from "../llm-budget.js";
-import { acceptsLeetModel, outputTokens, pinVersion, pins, rolePrompt, roles } from "./assets.js";
+import { acceptsLeetModel, lrPins, lrPinVersion, outputTokens, pinVersion, pins, previewVersion, rolePrompt, roles } from "./assets.js";
 import { canonical, hash, resolveGeneration, type Assignment, type GenerationRequest, type Recent } from "./catalog.js";
 import { advance, initialWorkflow, RoleContractError, type Model, type Step, type Workflow } from "./controller.js";
-import { responseSchema, stimulusSchema, studentSchema, type Key, type Role } from "./contracts.js";
+import { responseSchema, stimulusSchema, studentSchema, type Key, type Role, type WriterContract } from "./contracts.js";
 import { configured, dispatch, emulator, priceLimits, workerConfigured, type Task } from "./dispatch.js";
 import { addCost, costView, emptyCost, priceModels, receiptCost, type CostTotals, type Rates } from "./cost.js";
 import { render, type PrintedUnit } from "./render.js";
+import { structureSignature } from "./lr-design.js";
 
 const jobs = db.collection("leet_jobs");
 const generations = db.collection("leet_generation");
@@ -105,19 +106,24 @@ const normalizeAssignment = (assignment: GenerationRequest) => Object.fromEntrie
   Object.entries(assignment).sort(([a], [b]) => a.localeCompare(b)),
 ) as GenerationRequest;
 
-async function recentHistory() {
+async function recentHistory(designLR: boolean) {
   const latest = await jobs.orderBy("createdAt", "desc").limit(12).get();
   return latest.docs.map(doc => {
     const a = (doc.data() as Job).assignment;
-    return { topic: a.topic, skills: [...new Set(a.items.map(i => i.skill))] };
+    const design = a.lrDesign;
+    return { topic: a.topic, skills: [...new Set(a.items.map(i => i.skill))],
+      ...(designLR && design ? { operation: design.operation, contrastFamily: design.contrastFamily,
+        structure: structureSignature(design) } : {}) };
   });
 }
 export async function preview(input: GenerationRequest) {
-  resolveGeneration(input); // Reject impossible requests before querying history.
-  const recent = await recentHistory();
-  const a = resolveGeneration(normalizeAssignment(input), recent);
-  return { a, recent, view: {
-    version: hash(JSON.stringify([pinVersion, a])), category: a.category, language: a.language,
+  const designLR = input.category !== "RC" && process.env.LEET_LR_DESIGN_ENABLED === "true";
+  resolveGeneration(input, [], designLR); // Reject impossible requests before querying history.
+  const recent = await recentHistory(designLR);
+  const a = resolveGeneration(normalizeAssignment(input), recent, designLR);
+  const pin = a.lrDesign ? lrPinVersion : pinVersion;
+  return { a, recent, pin, view: {
+    version: previewVersion(pin, a), category: a.category, language: a.language,
     format: a.format, adapted: a.adapted, size: a.items.length, mode: a.mode, topic: a.topic, difficulty: a.difficulty,
   } };
 }
@@ -127,7 +133,7 @@ export async function createJob(input: GenerationRequest, version: string, opera
   const digest = hash(JSON.stringify([normalizeAssignment(input), version]));
   const found = replay<{ id: string }>(await receipt.get(), digest);
   if (found) return readJob(found.id);
-  const { a, view, recent } = await preview(input);
+  const { a, view, recent, pin } = await preview(input);
   if (view.version !== version) throw new LeetError(409, "previewChanged");
   const settings = scripted ? null : await getLLMModelConfig();
   const models = Object.fromEntries(roles.map(role => [role, scripted ? "scripted" : settings?.features?.[`leet-${role}`]]));
@@ -140,7 +146,7 @@ export async function createJob(input: GenerationRequest, version: string, opera
   const now = Date.now();
   const job: Job = { id, assignment: a, recent, createdAt: now, deadline: now + jobMs, status: "queued",
     reason: null, sessionId: null, completed: 0, sequence: 0, retries: 0, nextWakeAt: now, lease: null,
-    pin: pinVersion, models: models as Record<Role, string>, prices: scripted ? { input: 1, output: 1, job: 25 } : priceLimits()!,
+    pin, models: models as Record<Role, string>, prices: scripted ? { input: 1, output: 1, job: 25 } : priceLimits()!,
     calls: 0, reservedMicros: 0, cost: emptyCost(), rates };
   const saved = await db.runTransaction(async tx => {
     const existing = replay<{ id: string }>(await tx.get(receipt), digest);
@@ -149,7 +155,7 @@ export async function createJob(input: GenerationRequest, version: string, opera
     if ((count ?? 0) >= maxActive) throw new LeetError(429, "queueFull");
     tx.set(active, { count: (count ?? 0) + 1 });
     tx.create(jobs.doc(id), job);
-    tx.create(generations.doc(id), { pins, models, assignment: a, createdAt: now, cleanupAt: cleanupAt() });
+    tx.create(generations.doc(id), { pins: a.lrDesign ? lrPins : pins, models, assignment: a, createdAt: now, cleanupAt: cleanupAt() });
     tx.create(stageState(id), { workflow: initialWorkflow(), cleanupAt: cleanupAt() });
     tx.create(receipt, { digest, result: { id } });
     return job;
@@ -254,13 +260,15 @@ async function settleUsage(jobId: string, ref: FirebaseFirestore.DocumentReferen
 
 function paidModel(job: Job, token: string, adapter?: Model): Model {
   return async (role, payload) => {
-    const system = rolePrompt(role);
+    const contract: WriterContract = !job.assignment.lrDesign ? "legacy" :
+      job.assignment.lrDesign.response === "standard_three" ? "standard_three" : "designed";
+    const system = rolePrompt(role, contract);
     const user = JSON.stringify(payload);
     const bytes = Buffer.byteLength(system + user);
     const maxOutput = outputTokens[role];
     if (bytes > 170_000) throw new RoleContractError(role, "inputLimit");
     // UTF-8 bytes upper-bound ordinary text tokenization. Allow for message/schema overhead.
-    const schema = responseSchema(role);
+    const schema = responseSchema(role, contract);
     const inputLimit = bytes + Buffer.byteLength(JSON.stringify(schema)) + 512;
     const micros = Math.ceil(inputLimit * job.prices.input + maxOutput * job.prices.output);
     const ref = usage.doc(randomUUID());
@@ -303,8 +311,9 @@ export async function runTask(task: Task, adapter?: Model) {
     if (!snapshot.exists) return null;
     const job = getJob(snapshot);
     if (terminal(job) || job.sequence !== task.sequence || job.nextWakeAt > Date.now()) return null;
-    if (job.pin !== pinVersion || job.deadline <= Date.now() || job.retries >= 3) {
-      await finish(tx, job, { status: "failed", reason: job.pin !== pinVersion ? "versionUnavailable" :
+    const supportedPin = job.assignment.lrDesign ? lrPinVersion : pinVersion;
+    if (job.pin !== supportedPin || job.deadline <= Date.now() || job.retries >= 3) {
+      await finish(tx, job, { status: "failed", reason: job.pin !== supportedPin ? "versionUnavailable" :
         job.deadline <= Date.now() ? "budgetExhausted" : "workerUnavailable" });
       return null;
     }

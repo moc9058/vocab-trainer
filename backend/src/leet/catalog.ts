@@ -1,15 +1,14 @@
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { asset, hash } from "./asset-files.js";
+import { checkPositionMaps, choicesForPosition, structureSignature, type Design, type Operation } from "./lr-design.js";
 import { z } from "zod";
 
-export const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+export { asset, hash };
 export function canonical(value: unknown): string {
   return JSON.stringify(value, (_key, entry: unknown) => {
     if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return entry;
     return Object.fromEntries(Object.entries(entry).sort(([a], [b]) => a.localeCompare(b)));
   });
 }
-export const asset = (name: string) => readFileSync(new URL(`./assets/${name}`, import.meta.url), "utf8");
 const category = z.enum(["RC", "LR"]);
 const format = z.enum(["LSAT", "LEET"]);
 const language = z.enum(["en", "ko"]);
@@ -69,6 +68,7 @@ export function importCatalog(raw: string) {
 const raw = asset("QuestionProfiles.json");
 export const catalogVersion = hash(raw);
 export const { catalog, profiles } = importCatalog(raw);
+checkPositionMaps([...profiles.values()].filter(p => p.category === "LR" && p.format === "LEET"));
 const aliases = new Map([
   ["rc", "RC"], ["reading comprehension", "RC"], ["언어이해", "RC"], ["reading comprehension / 언어이해", "RC"],
   ["language comprehension", "RC"], ["언어 이해", "RC"],
@@ -92,7 +92,7 @@ export const generationRequest = assignmentRequest.pick({
 export type GenerationRequest = z.output<typeof generationRequest>;
 
 export type AssignmentRequest = z.output<typeof assignmentRequest>;
-export type Recent = { topic: string; skills: string[] }[];
+export type Recent = { topic: string; skills: string[]; operation?: Operation; contrastFamily?: string; structure?: string }[];
 export class Unresolvable extends Error {}
 const topics = ["library collections", "urban shade", "ceramic restoration", "concert acoustics", "allotment gardens",
   "textile archives", "seasonal markets", "observatory schedules", "local cartography", "water mills", "museum lighting"];
@@ -115,7 +115,7 @@ function specialize(item: z.infer<typeof position>, seed: string) {
   return { ...item, task: item.task === item.skill ? choose(tasks[item.skill], seed + item.q) : item.task };
 }
 
-export function resolve(request: AssignmentRequest, recent: Recent = []) {
+export function resolve(request: AssignmentRequest, recent: Recent = [], designLR = false) {
   const preferred = request.profile ? profiles.get(request.profile) : undefined;
   if (request.profile && !preferred) throw new Unresolvable("unknownProfile");
   const category = request.category ?? preferred?.category ?? "LR";
@@ -132,17 +132,28 @@ export function resolve(request: AssignmentRequest, recent: Recent = []) {
   const profile = substituted ? choose(compatible.filter(p => eligible(p).length), seed) : preferred;
   if (request.set && !profile?.readings?.some(reading => reading.set === request.set)) throw new Unresolvable("unknownSet");
   const nativeMix = category === "RC" && format === "LSAT" ? compatible.filter(p => p.id === "LSAT_2025_04_RC") : compatible;
-  const template = profile ?? choose(nativeMix.filter(p => eligible(p).length), seed);
+  const designed = designLR && category === "LR" && format === "LEET" ? choose(
+    (profile ? [profile] : nativeMix).flatMap(template => eligible(template).flatMap(item =>
+      choicesForPosition(template.id, item, request.difficulty ?? "mixed").map(design => ({ template, item, design })))),
+    seed, ({ item, design }) => recent.reduce((score, entry, index) => score +
+      (entry.operation === design.operation ? (recent.length - index) * 4 : 0) +
+      (entry.contrastFamily === design.contrastFamily ? 2 : 0) +
+      (entry.structure === structureSignature(design) ? 1 : 0) + Number(entry.skills.includes(item.skill)), 0)) : null;
+  const template = designed?.template ?? profile ?? choose(nativeMix.filter(p => eligible(p).length), seed);
   const candidates = eligible(template);
-  const selected = profile && category === "LR" && request.skill && candidates.length
+  const selected = designed?.item ?? (profile && category === "LR" && request.skill && candidates.length
     ? candidates[count(recent, request.skill) % candidates.length]
-    : choose(candidates, seed, item => count(recent, item.skill));
+    : choose(candidates, seed, item => count(recent, item.skill)));
   const reading = template.readings?.find(r => r.set === selected.set);
   const items = (mode === "one_set" ? template.items.filter(item => item.set === selected.set) : [selected])
     .map(item => specialize(item, seed));
+  const lrDesign: Design | null = designed?.design ?? null;
+  // Generic LR stems describe the scoring instruction. The design controls what is inferred.
+  if (lrDesign && selected.task === "inference") items[0].task = "supported_inference";
   const topic = request.topic ?? choose(topics, seed, t => recent.filter(entry => entry.topic === t).length);
   return { category, format, language, mode, profile: profile?.id ?? null, substituted,
     set: reading?.set ?? null, reading: reading ?? null, items, topic, seed,
+    ...(lrDesign ? { lrDesign } : {}),
     adapted: (format === "LSAT" ? "en" : "ko") !== language,
     length: category === "LR" && language === "en" && format === "LSAT" ? "45–85 English words" :
       category === "RC" && language === "ko" && format === "LEET" ? "1,800–2,200 Korean characters including spaces" :
@@ -152,9 +163,9 @@ export function resolve(request: AssignmentRequest, recent: Recent = []) {
 }
 export type Assignment = ReturnType<typeof resolve>;
 
-export function resolveGeneration(request: GenerationRequest, recent: Recent = []) {
+export function resolveGeneration(request: GenerationRequest, recent: Recent = [], designLR = false) {
   return resolve({ ...request, format: "LEET", language: request.language ?? "en",
-    difficulty: request.difficulty ?? "medium" }, recent);
+    difficulty: request.difficulty ?? "medium" }, recent, designLR);
 }
 
 export function options(enabled: boolean, available: boolean) {

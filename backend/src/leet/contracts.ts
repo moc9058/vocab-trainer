@@ -46,6 +46,26 @@ export const keySchema = z.strictObject({
 
 export const stimulusSchema = studentSchema.pick({ directions: true, passages: true });
 
+const contrastSchema = z.strictObject({
+  readings: z.array(note).length(2), agreementCase: note, separatingCase: note,
+  changedFact: note, affectedJudgment: note, refs: references,
+  closestMisconception: note,
+  corrections: z.array(z.strictObject({
+    claim: z.enum(["ㄱ", "ㄴ", "ㄷ", "1", "2", "3", "4", "5"]), correction: note, refs: references,
+  })).max(5),
+});
+export const tripleWriterSchema = z.strictObject({
+  kind: z.literal("standard_three"),
+  directions: note.nullable(), passages: z.array(passage).max(1).nullable(),
+  item: itemSchema.omit({ choices: true }),
+  judgments: z.array(z.strictObject({
+    label: z.enum(statementLabels), matches: z.boolean().nullable(), reason: note, refs: references,
+  })).max(4),
+  evidence: z.array(anchorSchema).min(1).max(16),
+  requiresFinite: z.boolean(), finite: finite.nullable(),
+  contrast: contrastSchema,
+});
+
 export const roleSchemas = {
   engineer: z.strictObject({
     directions: note.nullable(), passages: z.array(passage).max(2).nullable(),
@@ -61,6 +81,13 @@ export const roleSchemas = {
     judgments,
   }),
 };
+export const designedWriterSchema = roleSchemas.engineer.extend({ contrast: contrastSchema });
+export type TripleWriter = z.infer<typeof tripleWriterSchema>;
+export type Contrast = z.infer<typeof contrastSchema>;
+export type WriterContract = "standard_three" | "designed" | "legacy";
+export const writerSchema = (contract: WriterContract) =>
+  contract === "standard_three" ? tripleWriterSchema :
+    contract === "designed" ? designedWriterSchema : roleSchemas.engineer;
 export type Role = keyof typeof roleSchemas;
 export type Result<R extends Role> = z.infer<typeof roleSchemas[R]>;
 export type Student = z.infer<typeof studentSchema>;
@@ -102,8 +129,8 @@ export function checkFinite(model: NonNullable<Key["finite"]>): { verified: bool
   return { verified, feasible: feasible.length };
 }
 
-export function responseSchema(role: Role): Record<string, unknown> {
-  const raw = z.toJSONSchema(roleSchemas[role]);
+export function responseSchema(role: Role, contract: WriterContract = "legacy"): Record<string, unknown> {
+  const raw = z.toJSONSchema(role === "engineer" ? writerSchema(contract) : roleSchemas.solver);
   const schema: unknown = JSON.parse(JSON.stringify(raw, (key, value) => {
     if (key === "$schema") return undefined;
     if (value && typeof value === "object" && Object.hasOwn(value, "const")) {
@@ -116,5 +143,5 @@ export function responseSchema(role: Role): Record<string, unknown> {
     }
     return value;
   }));
-  return { name: `leet_${role}`, strict: true, schema };
+  return { name: role === "engineer" && contract !== "legacy" ? `leet_engineer_${contract}` : `leet_${role}`, strict: true, schema };
 }
