@@ -1,6 +1,6 @@
 # LEET 추리논증 generation and mock sections
 
-**Implementation plan · 2026-12-17 · Phase 1 implemented behind a rollout flag**
+**Implementation plan · 2026-12-17 · Phases 1–2 implemented behind rollout flags**
 
 Phase 1 keeps the baseline workflow available and introduces the separately
 gated `LEET_LR_DESIGN_ENABLED` workflow. See the
@@ -344,16 +344,23 @@ The others require a nonempty antecedent and a universal result.
 4. If C precedes D, E is first.
 5. If D is fourth, B precedes D.
 
+Phase 2 adds the pinned proof verifier, learner diagnostics and an offline
+[matched pilot harness](../docs/development-reference.md#logical-reasoning-verification-and-matched-pilot).
+The separate verifier flag remains off in production. All 60 scripted starts
+in each arm and the separate adapted English smoke passed, with zero paid calls.
+Backend unit, route and Firestore emulator tests and frontend unit and browser
+tests passed. Paid comparison, reviewer adjudication and quality evidence remain pending.
+
 **Phase 2 exit checks**
 
-- [ ] Compare the evaluator to a separately implemented brute-force oracle on
+- [x] Compare the evaluator to a separately implemented brute-force oracle on
       small generated domains. Cover mixed quantifiers, impossible base and
       branch, changing a fixed fact, independent branches, multiple witnesses,
       boundary values, division by zero, and raw state counts at and above 4,096.
-- [ ] Mutate one decisive fact and then an irrelevant fact. Verify the expected
+- [x] Mutate one decisive fact and then an irrelevant fact. Verify the expected
       changed and unchanged judgments. Force a solver matching the index but
       disagreeing on a component. Withhold unresolved work after repairs.
-- [ ] Exercise the paired harness offline, including failures, missing usage
+- [x] Exercise the paired harness offline, including failures, missing usage
       receipts and resumed runs. Report paid comparison status independently.
 
 ### Matched quality pilot for Phases 1–2

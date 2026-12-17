@@ -87,7 +87,8 @@ reasoning problem takes two model calls and a clean three-question reading set
 takes four. When a check pinpoints a problem, the writer revises the affected
 material. The Logical Reasoning design pilot adds a reasoning operation,
 structural difficulty, and a server-derived answer menu for affirmative triples.
-The pilot is gated separately from ordinary generation. Previously saved LSAT
+A separately gated verifier checks finite models and structured evidence before
+the blind solve and gives learners clearer reasons for each judgment. Previously saved LSAT
 practice remains in the library.
 For emulator verification and gated Cloud Run setup, see the
 [development reference](docs/development-reference.md#leet-practice-generator).

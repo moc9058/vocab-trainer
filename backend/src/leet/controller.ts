@@ -1,8 +1,11 @@
-import { choicePolicy, pinVersion } from "./assets.js";
+import { choicePolicy, pinsFor } from "./assets.js";
 import { canonical, hash, type Assignment, type Recent } from "./catalog.js";
-import { checkFinite, designedWriterSchema, roleSchemas, stimulusSchema, studentSchema, tripleWriterSchema,
+import { checkFinite, designedWriterSchema, roleSchemas, stimulusSchema, studentSchema, tripleWriterSchema, verifiedTripleSchema, verifiedDesignedSchema,
   type Block, type Contrast, type Key, type Result, type Role, type Student, type TripleWriter } from "./contracts.js";
 import { cards } from "./lr-design.js";
+import { exactSetReasons, statementAdvisories } from "./lr-advisories.js";
+import type { Diagnostic, Proof } from "./proof-contract.js";
+import { validDiagnostics, verifyProof, type Verification } from "./verify-proof.js";
 import { matchesPrintedMenu, materializeTriple } from "./menus.js";
 import { printedProblem, render, type PrintedUnit } from "./render.js";
 
@@ -30,6 +33,9 @@ export interface Workflow {
   approvals: Approval[];
   contrast?: Contrast;
   rejectedTriple?: TripleWriter | null;
+  proof?: Proof;
+  diagnostics?: Diagnostic[];
+  verification?: Verification | null;
 }
 
 export const initialWorkflow = (): Workflow => ({
@@ -46,7 +52,7 @@ export class RoleContractError extends Error {
 
 export interface Step {
   state: Workflow;
-  evaluation?: { itemId: string; digest: string; solver: Result<"solver">; advisories: string[] };
+  evaluation?: { itemId: string; digest: string; solver: Result<"solver">; advisories: string[]; verification?: Verification };
   rejection?: Defect;
 }
 
@@ -121,7 +127,8 @@ function badReference(refs: Map<string, string>, records: { refs: string[] }[]) 
 }
 
 function cueAdvisories(a: Assignment, index: number, item: Student["items"][number], key: Key, refs: Map<string, string>) {
-  if (item.statements.length || a.items[index].mode === "diagram") return [];
+  if (item.statements.length) return a.lrProof ? statementAdvisories(a.language, item, key, refs) : [];
+  if (!a.lrProof && a.items[index].mode === "diagram") return [];
   const lengths = item.choices.map(o => choiceLength(o.text));
   const ownLength = lengths[key.index - 1];
   const mean = (lengths.reduce((n, v) => n + v, 0) - ownLength) / 4;
@@ -259,11 +266,11 @@ function checkDraft(a: Assignment, draft: Candidate, contrast?: Contrast): Defec
       if (sourceBlanks > Number(position.mode === "completion")) return sourceIssue("passages", "invalidBlank", feedback);
       return issue("stem/display", "invalidBlank", feedback);
     }
-    if ((requiredQuantifier || key.requiresFinite) && !key.finite) {
+    if (!a.lrProof && (requiredQuantifier || key.requiresFinite) && !key.finite) {
       return issue("key.finite", "missingFiniteModel",
         `Encode this ${requiredQuantifier ?? "bounded"} task in an enumerable finite model.`);
     }
-    if (key.finite) {
+    if (!a.lrProof && key.finite) {
       const result = checkFinite(key.finite);
       if ("feedback" in result) return issue(`key.finite.${result.field}`, "invalidFiniteModel", result.feedback);
       if (requiredQuantifier && key.finite.quantifier !== requiredQuantifier) {
@@ -282,7 +289,30 @@ function checkDraft(a: Assignment, draft: Candidate, contrast?: Contrast): Defec
   return null;
 }
 
-export async function advance(state: Workflow, a: Assignment, recent: Recent, model: Model, reviewConfig = pinVersion): Promise<Step> {
+function checkProof(a: Assignment, candidate: Candidate, proof: Proof, diagnostics: Diagnostic[]) {
+  const [item] = candidate.items;
+  const [key] = candidate.keys;
+  const visible = references([...sharedBlocks(candidate.passages!), ...item.display]);
+  const expected = item.statements.length
+    ? key.judgments.map(judgment => ({ claim: judgment.label, matches: judgment.matches }))
+    : key.verdicts.map(verdict => ({ claim: String(verdict.index), matches: verdict.matches }));
+  if (key.finite || key.requiresFinite) throw new Error("Use the versioned proof and leave the legacy finite fields empty.");
+  if (!validDiagnostics(diagnostics, expected.filter(row => !row.matches).map(row => row.claim), visible)) {
+    throw new Error("Give each failed positive claim one error family, minimal correction and visible evidence.");
+  }
+  if (proof.method === "finite") {
+    const task = a.items[0].task;
+    if (["must", "could", "cannot"].includes(task) && proof.predicates.some(p => p.test.quantifier !== task)) {
+      throw new Error("Use the assigned modal criterion for each predicate.");
+    }
+  }
+  const verified = verifyProof(proof, a.lrProof!, visible, expected.map(row => row.claim));
+  const mismatch = verified.predicates.find((row, index) => row.matches !== expected[index].matches);
+  if (mismatch) throw new Error(`Proof disagrees with claim ${mismatch.claim}. Reconcile the proof, printed wording and judgment.`);
+  return verified;
+}
+
+export async function advance(state: Workflow, a: Assignment, recent: Recent, model: Model, reviewConfig = pinsFor(a).version): Promise<Step> {
   async function ask<R extends Role>(role: R, payload: unknown): Promise<Result<R>> {
     const raw = await model(role, payload);
     const parsed = roleSchemas[role].safeParse(raw);
@@ -304,6 +334,7 @@ export async function advance(state: Workflow, a: Assignment, recent: Recent, mo
       ...(design ? { design: {
         operation: design.operation, response: design.response, difficultyTarget: design.difficultyTarget,
         ...cards[design.operation],
+        ...(a.lrProof ? { proofPlan: a.lrProof } : {}),
       } } : {}),
     }));
     const previous = state.candidate;
@@ -319,10 +350,12 @@ export async function advance(state: Workflow, a: Assignment, recent: Recent, mo
           keys: previous.keys.filter(k => k.itemId === target) } : previous,
         siblingStems: target ? previous.items.filter(i => i.id !== target).map(i => i.stem) : [],
         ...(design ? { contrast: state.contrast ?? null, rejected: state.rejectedTriple ?? null } : {}),
+        ...(a.lrProof ? { proof: state.proof ?? null, diagnostics: state.diagnostics ?? [] } : {}),
       } : null,
     };
     let output: Candidate;
     let contrast: Contrast | undefined;
+    let privateProof: { proof: Proof; diagnostics: Diagnostic[] } | undefined;
     if (!design) {
       output = await ask("engineer", payload);
     } else {
@@ -335,9 +368,18 @@ export async function advance(state: Workflow, a: Assignment, recent: Recent, mo
         throw new RoleContractError("engineer", "schema");
       };
       if (design.response === "standard_three") {
-        const parsed = tripleWriterSchema.safeParse(raw);
-        if (!parsed.success) return malformed();
-        const triple = parsed.data;
+        let triple: TripleWriter;
+        if (a.lrProof) {
+          const parsed = verifiedTripleSchema.safeParse(raw);
+          if (!parsed.success) return malformed();
+          const { proof, diagnostics, ...draft } = parsed.data;
+          privateProof = { proof, diagnostics };
+          triple = draft;
+        } else {
+          const parsed = tripleWriterSchema.safeParse(raw);
+          if (!parsed.success) return malformed();
+          triple = parsed.data;
+        }
         const expectedId = tasks[0].itemId;
         if (triple.item.id !== expectedId || (target && (triple.directions !== null || triple.passages !== null))) {
           const feedback = "Use the assigned item ID and leave directions and passages null for an item-only repair.";
@@ -345,7 +387,7 @@ export async function advance(state: Workflow, a: Assignment, recent: Recent, mo
             sourceIssue("item.id", "scopeViolation", feedback);
           const candidate = target ? previous :
             { directions: triple.directions, passages: triple.passages, items: [], keys: [] };
-          return repair({ ...state, candidate, rejectedTriple: triple }, defect);
+          return repair({ ...state, candidate, rejectedTriple: triple, ...privateProof, verification: null }, defect);
         }
         const materialized = materializeTriple(triple, a.seed, language);
         if (!materialized) {
@@ -355,16 +397,25 @@ export async function advance(state: Workflow, a: Assignment, recent: Recent, mo
           const defect = stimulusSchema.safeParse({ directions: frozenSource.directions, passages: frozenSource.passages }).success
             ? itemIssue(expectedId, "judgments", "unusableJudgments", feedback)
             : sourceIssue("directions/passages/judgments", "unusableJudgments", feedback);
-          return repair({ ...state, candidate: frozenSource, printed: null, rejectedTriple: triple }, defect);
+          return repair({ ...state, candidate: frozenSource, printed: null, rejectedTriple: triple, ...privateProof, verification: null }, defect);
         }
         contrast = triple.contrast;
         output = { directions: triple.directions, passages: triple.passages, items: [materialized.item], keys: [materialized.key] };
       } else {
-        const parsed = designedWriterSchema.safeParse(raw);
-        if (!parsed.success) return malformed();
-        const { contrast: record, ...candidate } = parsed.data;
-        contrast = record;
-        output = candidate;
+        if (a.lrProof) {
+          const parsed = verifiedDesignedSchema.safeParse(raw);
+          if (!parsed.success) return malformed();
+          const { contrast: record, proof, diagnostics, ...candidate } = parsed.data;
+          privateProof = { proof, diagnostics };
+          contrast = record;
+          output = candidate;
+        } else {
+          const parsed = designedWriterSchema.safeParse(raw);
+          if (!parsed.success) return malformed();
+          const { contrast: record, ...candidate } = parsed.data;
+          contrast = record;
+          output = candidate;
+        }
       }
     }
     let candidate = output;
@@ -382,16 +433,21 @@ export async function advance(state: Workflow, a: Assignment, recent: Recent, mo
         .sort((x, y) => order.indexOf(x.itemId) - order.indexOf(y.itemId)) };
     }
     normalizeCandidate(a, candidate);
-    const next = { ...state, candidate, printed: null, ...(contrast ? { contrast, rejectedTriple: null } : {}) };
+    const next = { ...state, candidate, printed: null, ...(contrast ? { contrast, rejectedTriple: null } : {}),
+      ...(privateProof ? { ...privateProof, verification: null as Verification | null } : {}) };
     const defect = checkDraft(a, candidate, contrast);
     if (defect) return repair(next, defect);
+    if (privateProof) {
+      try { next.verification = checkProof(a, candidate, privateProof.proof, privateProof.diagnostics); }
+      catch (error) { return repair(next, itemIssue(candidate.items[0].id, "proof", "invalidProof", message(error))); }
+    }
 
     const printed = render(a, studentSchema.parse({
       directions: candidate.directions, passages: candidate.passages, items: candidate.items,
     }));
     const approvals = state.approvals.filter(approval => {
       const index = printed.items.findIndex(i => i.id === approval.itemId);
-      return index >= 0 && approval.digest === reviewDigest(printed, index, candidate.keys[index], reviewConfig);
+      return index >= 0 && approval.digest === reviewDigest(printed, index, candidate.keys[index], reviewConfig, next.proof);
     });
     return { state: { ...next, printed, approvals, defect: null, stage: "solve" } };
   }
@@ -417,9 +473,10 @@ export async function advance(state: Workflow, a: Assignment, recent: Recent, mo
       ((solver.index !== null || solver.judgments.length > 0) && labels.join() !== solver.judgments.map(j => j.label).join())) {
     throw new RoleContractError("solver", "schema");
   }
-  const digest = reviewDigest(printed, index, key, reviewConfig);
+  const digest = reviewDigest(printed, index, key, reviewConfig, state.proof);
   const advisories = cueAdvisories(a, index, candidate.items[index], key, refs);
-  const evaluation = { itemId: key.itemId, digest, solver, advisories };
+  const evaluation = { itemId: key.itemId, digest, solver, advisories,
+    ...(state.verification ? { verification: state.verification } : {}) };
   const dispute = (field: string, rule: string, feedback: string, scope: Defect["scope"] = "item") =>
     ({ ...repair(state, { stage: "answerDisputed", scope, itemId: key.itemId, field, rule, feedback }), evaluation });
 
@@ -428,6 +485,10 @@ export async function advance(state: Workflow, a: Assignment, recent: Recent, mo
     "Make the printed stem unambiguously match the assigned polarity and check which choice answers that wording.");
   if (solver.index !== key.index) return dispute("key.index", "differentAnswer",
     `The blind solver found ${defensible.length ? defensible.join(", ") : "no defensible answer"}. Reconcile the question and evidence. ${solver.verdicts[key.index - 1].reason}`);
+  if (a.lrProof && !labels.length && solver.verdicts.some((verdict, i) =>
+    (solver.negative ? !verdict.defensible : verdict.defensible) !== key.verdicts[i].matches)) {
+    return dispute("key.verdicts", "differentPositiveVerdicts", "Reconcile the positive criterion against each printed option.");
+  }
   if (!solver.evidence.length || solver.verdicts.some(v => !v.refs.length) ||
       !solver.verdicts[key.index - 1].refs.some(ref => solver.evidence.some(e => e.ref === ref))) {
     throw new RoleContractError("solver", "schema");
@@ -436,13 +497,16 @@ export async function advance(state: Workflow, a: Assignment, recent: Recent, mo
     return dispute("key.judgments", "differentJudgments", "Reconcile the component judgments with the visible evidence and printed subsets.");
   }
   if (solver.evidence.map(e => e.ref).sort().join() !== key.evidence.map(e => e.ref).sort().join()) advisories.push("differentEvidence");
-  const publishedKey: Key = { ...key, evidence: solver.evidence, reason: solver.verdicts[key.index - 1].reason,
-    verdicts: key.verdicts.map((v, i) => ({ ...v, reason: solver.verdicts[i].reason, refs: solver.verdicts[i].refs })),
+  const chosenReason = solver.verdicts[key.index - 1].reason;
+  const reasons = a.lrProof && labels.length ? exactSetReasons(a.language, candidate.items[index], key, chosenReason) :
+    solver.verdicts.map(verdict => verdict.reason);
+  const publishedKey: Key = { ...key, evidence: solver.evidence, reason: chosenReason,
+    verdicts: key.verdicts.map((v, i) => ({ ...v, reason: reasons[i], refs: solver.verdicts[i].refs })),
     judgments: solver.judgments };
   const approvals = [...state.approvals, { itemId: key.itemId, digest, publishedKey }];
   return { state: { ...state, approvals, stage: approvals.length === printed.items.length ? "approved" : "solve" }, evaluation };
 }
 
-function reviewDigest(printed: PrintedUnit, index: number, key: Key, config: string) {
-  return hash(canonical([printed.items[index], printedProblem(printed, index), key, config]));
+function reviewDigest(printed: PrintedUnit, index: number, key: Key, config: string, proof?: Proof) {
+  return hash(canonical([printed.items[index], printedProblem(printed, index), key, config, ...(proof ? [proof] : [])]));
 }

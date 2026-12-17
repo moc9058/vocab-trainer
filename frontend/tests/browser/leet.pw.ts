@@ -74,7 +74,14 @@ async function mockPractice(page: Page, initial: Assignment, saveFailure = false
           const itemId = path.split("/").at(-1)!;
           explanations.push(itemId);
           return route.fulfill({ json: { itemId, index: triple ? 3 : 2, reason: `Supported by the reading for ${itemId}.`,
-            evidence: [{ ref: "a1", quote: "Evidence in the reading" }], choices: [], judgments: [] } });
+            evidence: [{ ref: "a1", quote: "Evidence in the reading" }],
+            choices: triple ? [
+              { index: 1, reason: lang === "ko" ? "옳은 진술 ㄷ이 빠졌다." : "Omits qualifying statement ㄷ.", refs: ["a1"] },
+              { index: 3, reason: `Supported by the reading for ${itemId}.`, refs: ["a1"] },
+            ] : [],
+            judgments: triple ? choices.slice(0, 3).map((_, i) => ({ label: ["ㄱ", "ㄴ", "ㄷ"][i],
+              matches: i !== 1, reason: i === 1 ? (lang === "ko" ? "미등록 여부가 판단 기준이다." : "Check the visitor’s registration.") :
+                (lang === "ko" ? "방문객이 등록되었다." : "The visitor is registered."), refs: ["a1"] })) : [] } });
         }
         expect(path).not.toMatch(/\/(submit|review)$/);
         if (path.includes("/answers/")) {
@@ -139,6 +146,11 @@ for (const fixture of [
     await radios.first().focus();
     await page.getByRole("button", { name: "Show Answer", exact: true }).click();
     await expect(page.getByText("Supported by the reading for q1.")).toBeVisible();
+    if (fixture.category === "LR") {
+      await expect(page.getByText(fixture.language === "ko" ? "옳은 진술 ㄷ이 빠졌다." : "Omits qualifying statement ㄷ.")).toBeVisible();
+      await expect(page.getByText(fixture.language === "ko" ? "미등록 여부가 판단 기준이다." : "Check the visitor’s registration.")).toBeVisible();
+      await expect(page.getByText("Supported by the reading for q1.")).toHaveCount(1);
+    }
     expect(explanations).toEqual(["q1"]);
     expect(used).toHaveLength(0);
     await expect(page.getByRole("heading", { name: /Answer and evidence/ })).toBeFocused();

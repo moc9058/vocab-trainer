@@ -1,4 +1,5 @@
 import { asset, hash } from "./asset-files.js";
+import { proofPlan } from "./verify-proof.js";
 import { checkPositionMaps, choicesForPosition, structureSignature, type Design, type Operation } from "./lr-design.js";
 import { z } from "zod";
 
@@ -102,7 +103,7 @@ function choose<T>(options: T[], seed: string, usage: (value: T) => number = () 
   return [...options].sort((a, b) => usage(a) - usage(b) ||
     hash(seed + JSON.stringify(a)).localeCompare(hash(seed + JSON.stringify(b))))[0];
 }
-function specialize(item: z.infer<typeof position>, seed: string) {
+export function specializePosition(item: z.infer<typeof position>, seed: string) {
   const tasks: Record<string, string[]> = {
     meaning: ["main_point", "primary_purpose"], detail: ["qualified_paraphrase", "stated_relationship"],
     structure: ["paragraph_role", "role_of_example"], inference: ["implication_of_limit", "supported_inference"],
@@ -115,7 +116,7 @@ function specialize(item: z.infer<typeof position>, seed: string) {
   return { ...item, task: item.task === item.skill ? choose(tasks[item.skill], seed + item.q) : item.task };
 }
 
-export function resolve(request: AssignmentRequest, recent: Recent = [], designLR = false) {
+export function resolve(request: AssignmentRequest, recent: Recent = [], designLR = false, verifyLR = false) {
   const preferred = request.profile ? profiles.get(request.profile) : undefined;
   if (request.profile && !preferred) throw new Unresolvable("unknownProfile");
   const category = request.category ?? preferred?.category ?? "LR";
@@ -146,7 +147,7 @@ export function resolve(request: AssignmentRequest, recent: Recent = [], designL
     : choose(candidates, seed, item => count(recent, item.skill)));
   const reading = template.readings?.find(r => r.set === selected.set);
   const items = (mode === "one_set" ? template.items.filter(item => item.set === selected.set) : [selected])
-    .map(item => specialize(item, seed));
+    .map(item => specializePosition(item, seed));
   const lrDesign: Design | null = designed?.design ?? null;
   // Generic LR stems describe the scoring instruction. The design controls what is inferred.
   if (lrDesign && selected.task === "inference") items[0].task = "supported_inference";
@@ -154,6 +155,7 @@ export function resolve(request: AssignmentRequest, recent: Recent = [], designL
   return { category, format, language, mode, profile: profile?.id ?? null, substituted,
     set: reading?.set ?? null, reading: reading ?? null, items, topic, seed,
     ...(lrDesign ? { lrDesign } : {}),
+    ...(lrDesign && verifyLR ? { lrProof: proofPlan(items[0].task, lrDesign.operation) } : {}),
     adapted: (format === "LSAT" ? "en" : "ko") !== language,
     length: category === "LR" && language === "en" && format === "LSAT" ? "45–85 English words" :
       category === "RC" && language === "ko" && format === "LEET" ? "1,800–2,200 Korean characters including spaces" :
@@ -163,9 +165,9 @@ export function resolve(request: AssignmentRequest, recent: Recent = [], designL
 }
 export type Assignment = ReturnType<typeof resolve>;
 
-export function resolveGeneration(request: GenerationRequest, recent: Recent = [], designLR = false) {
+export function resolveGeneration(request: GenerationRequest, recent: Recent = [], designLR = false, verifyLR = false) {
   return resolve({ ...request, format: "LEET", language: request.language ?? "en",
-    difficulty: request.difficulty ?? "medium" }, recent, designLR);
+    difficulty: request.difficulty ?? "medium" }, recent, designLR, verifyLR);
 }
 
 export function options(enabled: boolean, available: boolean) {

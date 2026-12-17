@@ -25,3 +25,10 @@ polarity follow the existing catalog, whose labels sometimes differ from the
 guide's source-paper audit. The menus implement the ordered subsets in §4.1.
 The LR-only prompt supplements keep the baseline prompt bytes and pins
 available for existing work. Historical stories and keys stay out of live prompts.
+
+
+Phase 2 adds LR verifier prompt supplements for the writer and blind solver.
+Their hashes, the verified response schemas and the verification policy use
+a separate job pin. The verifier uses original scripted cases and the guide's
+§§9–10 as regression evidence. Worked stories and historical keys stay out
+of live prompts.

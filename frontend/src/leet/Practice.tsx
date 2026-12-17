@@ -180,8 +180,10 @@ export default function Practice({ id, initialItemId }: { id: string; initialIte
             <ul>{solution.evidence.map(({ ref, quote }, i) => <li key={`${ref}-${i}`}>
               <a href={`#${linkId(ref)}`} onClick={event => { event.preventDefault(); evidence(ref); }}>{quote}</a>
             </li>)}</ul>
-            <ul>{solution.choices.map(choice => <li key={choice.index}><b>{item.choices[choice.index - 1].label}</b> {choice.reason}</li>)}</ul>
             {!!solution.judgments.length && <ul>{solution.judgments.map(j => <li key={j.label}><b>{j.label} {j.matches ? "✓" : "✗"}</b> {j.reason}</li>)}</ul>}
+            <ul>{solution.choices.filter(choice => !solution.judgments.length || choice.index !== solution.index ||
+              choice.reason !== solution.reason).map(choice =>
+              <li key={choice.index}><b>{item.choices[choice.index - 1].label}</b> {choice.reason}</li>)}</ul>
           </div>
         </section>}
       </section>

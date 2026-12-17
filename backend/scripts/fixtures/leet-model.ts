@@ -47,16 +47,19 @@ function write({ category, language, tasks, repair }: WriterInput): Result<"engi
   };
   for (const [index, task] of tasks.entries()) {
     const previousStem = repairItem ? repair.candidate.items[0]?.stem : undefined;
-    const target = previousStem ? stems[language].findIndex(s => s === previousStem) : index;
+    const target = previousStem ? subjectFromStem(previousStem, language) : index;
     const number = target < 0 ? 0 : target;
     const texts = choices[language][number];
     const combination = task.mode === "combination";
-    const stem = stems[language][number] + (task.negative ? (ko ? " 일치하지 않는 것을 고르시오." : " Select the exception.") : "");
+    const stem = stems[language][number] + (task.negative ? (ko ? " 일치하지 않는 것을 고르시오." : " Select the exception.") : "") +
+      (task.mode === "completion" ? " [BLANK]" : "");
     const statementLabels = ["ㄱ", "ㄴ", "ㄷ"] as const;
     const reason = ko ? "지문에 명시된 내용과 일치한다." : "The source explicitly gives this detail.";
     const other = ko ? "지문에 명시된 내용과 다르다." : "This differs from the stated detail.";
     output.items.push({ id: task.itemId, stem,
-      display: task.mode === "supplement" ? [{ kind: "text", id: "supplement", label: "", text: quote }] : [],
+      display: task.mode === "supplement" ? [{ kind: "text", id: "supplement", label: "", text: quote }] :
+        task.mode === "diagram" ? [{ kind: "table", id: "log", label: ko ? "기록" : "Delivery log",
+          columns: [ko ? "기록" : "Record"], rows: [{ id: "row", cells: [{ id: "entry", text: quote }] }] }] : [],
       statements: combination ? statementLabels.map((label, i) => ({ label, text: texts[i] })) : [],
       choices: combination ? [["ㄱ"], ["ㄴ"], ["ㄱ", "ㄷ"], ["ㄴ", "ㄷ"], ["ㄱ", "ㄴ", "ㄷ"]].map(subset => ({ subset, text: "" })) as Result<"engineer">["items"][number]["choices"]
         : texts.map(text => ({ text, subset: [] })),
@@ -73,6 +76,10 @@ function write({ category, language, tasks, repair }: WriterInput): Result<"engi
   return output;
 }
 
+function subjectFromStem(stem: string, language: "en" | "ko") {
+  return stems[language].indexOf(stem.replace(/ Use the passage\.$/u, "").replace(/ \[BLANK\]$/u, "").replace(/ Select the exception\.$| 일치하지 않는 것을 고르시오\.$/u, ""));
+}
+
 function solve(input: ReturnType<typeof printedProblem>): Result<"solver"> {
   const source = input.sections.flatMap(s => s.passages ?? [])[0]?.blocks[0];
   const stem = input.sections.find(s => "stem" in s)?.stem ?? "";
@@ -81,7 +88,7 @@ function solve(input: ReturnType<typeof printedProblem>): Result<"solver"> {
   const quote = ko ? koreanEvidence : evidence;
   const ref = source?.id ?? "s1";
   const supported = source?.kind === "text" && source.text.includes(quote);
-  const subject = Math.max(0, stems[language].findIndex(s => s === stem.replace(/ Select the exception\.$| 일치하지 않는 것을 고르시오\.$/u, "")));
+  const subject = Math.max(0, subjectFromStem(stem, language));
   const option = input.statements.length ? "ㄴ" : choices[language][subject][1];
   const matches = (text: string) => input.statements.length || subject !== 0 || ko
     ? text === option : /\bnoon\b/i.test(text);

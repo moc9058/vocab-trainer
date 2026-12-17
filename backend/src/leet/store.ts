@@ -3,10 +3,10 @@ import { FieldPath, type Transaction } from "@google-cloud/firestore";
 import { db, getLLMModelConfig, getTokenCostConfig } from "../firestore.js";
 import { callLLM, recordUsage } from "../llm.js";
 import { LLM_WORKER_LEET_MS } from "../llm-budget.js";
-import { acceptsLeetModel, lrPins, lrPinVersion, outputTokens, pinVersion, pins, previewVersion, rolePrompt, roles } from "./assets.js";
+import { acceptsLeetModel, outputTokens, pinsFor, previewVersion, rolePrompt, roles, writerContractFor } from "./assets.js";
 import { canonical, hash, resolveGeneration, type Assignment, type GenerationRequest, type Recent } from "./catalog.js";
 import { advance, initialWorkflow, RoleContractError, type Model, type Step, type Workflow } from "./controller.js";
-import { responseSchema, stimulusSchema, studentSchema, type Key, type Role, type WriterContract } from "./contracts.js";
+import { responseSchema, stimulusSchema, studentSchema, type Key, type Role } from "./contracts.js";
 import { configured, dispatch, emulator, priceLimits, workerConfigured, type Task } from "./dispatch.js";
 import { addCost, costView, emptyCost, priceModels, receiptCost, type CostTotals, type Rates } from "./cost.js";
 import { render, type PrintedUnit } from "./render.js";
@@ -120,8 +120,8 @@ export async function preview(input: GenerationRequest) {
   const designLR = input.category !== "RC" && process.env.LEET_LR_DESIGN_ENABLED === "true";
   resolveGeneration(input, [], designLR); // Reject impossible requests before querying history.
   const recent = await recentHistory(designLR);
-  const a = resolveGeneration(normalizeAssignment(input), recent, designLR);
-  const pin = a.lrDesign ? lrPinVersion : pinVersion;
+  const a = resolveGeneration(normalizeAssignment(input), recent, designLR, process.env.LEET_LR_VERIFIER_ENABLED === "true");
+  const { version: pin } = pinsFor(a);
   return { a, recent, pin, view: {
     version: previewVersion(pin, a), category: a.category, language: a.language,
     format: a.format, adapted: a.adapted, size: a.items.length, mode: a.mode, topic: a.topic, difficulty: a.difficulty,
@@ -155,7 +155,7 @@ export async function createJob(input: GenerationRequest, version: string, opera
     if ((count ?? 0) >= maxActive) throw new LeetError(429, "queueFull");
     tx.set(active, { count: (count ?? 0) + 1 });
     tx.create(jobs.doc(id), job);
-    tx.create(generations.doc(id), { pins: a.lrDesign ? lrPins : pins, models, assignment: a, createdAt: now, cleanupAt: cleanupAt() });
+    tx.create(generations.doc(id), { pins: pinsFor(a).config, models, assignment: a, createdAt: now, cleanupAt: cleanupAt() });
     tx.create(stageState(id), { workflow: initialWorkflow(), cleanupAt: cleanupAt() });
     tx.create(receipt, { digest, result: { id } });
     return job;
@@ -260,8 +260,7 @@ async function settleUsage(jobId: string, ref: FirebaseFirestore.DocumentReferen
 
 function paidModel(job: Job, token: string, adapter?: Model): Model {
   return async (role, payload) => {
-    const contract: WriterContract = !job.assignment.lrDesign ? "legacy" :
-      job.assignment.lrDesign.response === "standard_three" ? "standard_three" : "designed";
+    const contract = writerContractFor(job.assignment);
     const system = rolePrompt(role, contract);
     const user = JSON.stringify(payload);
     const bytes = Buffer.byteLength(system + user);
@@ -311,7 +310,7 @@ export async function runTask(task: Task, adapter?: Model) {
     if (!snapshot.exists) return null;
     const job = getJob(snapshot);
     if (terminal(job) || job.sequence !== task.sequence || job.nextWakeAt > Date.now()) return null;
-    const supportedPin = job.assignment.lrDesign ? lrPinVersion : pinVersion;
+    const supportedPin = pinsFor(job.assignment).version;
     if (job.pin !== supportedPin || job.deadline <= Date.now() || job.retries >= 3) {
       await finish(tx, job, { status: "failed", reason: job.pin !== supportedPin ? "versionUnavailable" :
         job.deadline <= Date.now() ? "budgetExhausted" : "workerUnavailable" });

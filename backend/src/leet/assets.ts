@@ -1,9 +1,11 @@
-import { asset, catalogVersion, hash } from "./catalog.js";
+import { asset, catalogVersion, hash, type Assignment } from "./catalog.js";
 import { z } from "zod";
+import { finiteLimits } from "./finite-proof.js";
 import { responseSchema, roleSchemas, type Role, type WriterContract } from "./contracts.js";
 
 const lrNames = ["lr-operations.json", "lr-positions.json", "lr-menus.json",
   "roles/engineer-lr.md", "roles/solver-lr.md"];
+const verifierNames = ["roles/engineer-verify.md", "roles/solver-verify.md"];
 export const roles = Object.keys(roleSchemas) as Role[];
 const inventory = new Map(asset("SHA256SUMS").trim().split("\n").map(line => {
   const [digest, name] = line.split("  ");
@@ -13,10 +15,13 @@ export function verifyAsset(name: string, content: string) {
   if (hash(content) !== inventory.get(name)) throw new Error(`LEET asset hash mismatch: ${name}`);
 }
 for (const name of ["DesignGuide.md", "ExamWriter.md", "QuestionProfiles.json", "choice-policy.json", "model-ids.json",
-  ...roles.map(role => `roles/${role}.md`), ...lrNames]) verifyAsset(name, asset(name));
+  ...roles.map(role => `roles/${role}.md`), ...lrNames, ...verifierNames]) verifyAsset(name, asset(name));
 export const prompts = Object.fromEntries(roles.map(role => [role, asset(`roles/${role}.md`)])) as Record<Role, string>;
 const lrPrompts = Object.fromEntries(roles.map(role => [role, `${prompts[role]}\n\n${asset(`roles/${role}-lr.md`)}`])) as Record<Role, string>;
+const verifierPrompts = Object.fromEntries(roles.map(role =>
+  [role, `${lrPrompts[role]}\n\n${asset(`roles/${role}-verify.md`)}`])) as Record<Role, string>;
 export function rolePrompt(role: Role, contract: WriterContract = "legacy") {
+  if (contract === "verified_direct" || contract === "verified_triple") return verifierPrompts[role];
   return contract === "legacy" ? prompts[role] : lrPrompts[role];
 }
 // The provider currently publishes these release IDs without dated snapshots.
@@ -55,4 +60,29 @@ export const lrPinVersion = hash(JSON.stringify(lrPins));
 
 export function previewVersion(pin: string, assignment: unknown) {
   return hash(JSON.stringify([pin, assignment]));
+}
+
+export const verifierPins = {
+  ...lrPins,
+  workflow: "leet-lr-phase-2-v1",
+  verifier: "leet-proof-v1",
+  finiteLimits,
+  policy: `leet-lr-release-v2-${hash(policyText)}`,
+  verifierAssets: Object.fromEntries(verifierNames.map(name => [name, inventory.get(name)])),
+  verifierSchemas: Object.fromEntries((["verified_triple", "verified_direct"] as const).map(contract =>
+    [contract, hash(JSON.stringify(responseSchema("engineer", contract)))])),
+};
+export const verifierPinVersion = hash(JSON.stringify(verifierPins));
+
+export function pinsFor(assignment: Assignment) {
+  if (assignment.lrProof) return { version: verifierPinVersion, config: verifierPins };
+  if (assignment.lrDesign) return { version: lrPinVersion, config: lrPins };
+  return { version: pinVersion, config: pins };
+}
+
+export function writerContractFor(assignment: Assignment): WriterContract {
+  if (!assignment.lrDesign) return "legacy";
+  const triple = assignment.lrDesign.response === "standard_three";
+  if (assignment.lrProof) return triple ? "verified_triple" : "verified_direct";
+  return triple ? "standard_three" : "designed";
 }

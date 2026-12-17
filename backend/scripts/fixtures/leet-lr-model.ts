@@ -1,6 +1,8 @@
 // Original, scripted reasoning problems. The solver matches a complete printed
 // set or full choice text, independently of the writer and menu implementation.
 import type { Result, TripleWriter } from "../../src/leet/contracts.js";
+import { correctScriptedGraph, withScriptedProof } from "./leet-lr-proof-model.js";
+import type { ProofPlan } from "../../src/leet/verify-proof.js";
 import type { Operation } from "../../src/leet/lr-design.js";
 import type { printedProblem } from "../../src/leet/render.js";
 
@@ -144,7 +146,7 @@ const options = (example: Example, negative: boolean, ko: boolean) => [
 ].map((text, i) => !negative && i === 2 ? ko ? `“${text}”는 추론할 수 없다.` : `It cannot be inferred that: ${text}` : text);
 type WriterInput = {
   language: "en" | "ko";
-  tasks: { itemId: string; mode: string; negative: boolean; design: { operation: Operation; response: string } }[];
+  tasks: { itemId: string; mode: string; negative: boolean; design: { operation: Operation; response: string; proofPlan?: ProofPlan } }[];
   repair: { defect: { scope: string } } | null;
 };
 
@@ -152,7 +154,7 @@ type Judgment = Result<"solver">["judgments"][number];
 const judge = (example: Example): Judgment[] => labels.map((label, i) => ({
   label, matches: i !== 1, refs: ["lr_source"], reason: example.reason,
 }));
-export function writeLR({ language, tasks, repair }: WriterInput): TripleWriter | (Result<"engineer"> & { contrast: TripleWriter["contrast"] }) {
+function writePhase1LR({ language, tasks, repair }: WriterInput): TripleWriter | (Result<"engineer"> & { contrast: TripleWriter["contrast"] }) {
   const [task] = tasks;
   const ko = language === "ko";
   const example = (ko ? korean : examples)[task.design.operation];
@@ -189,6 +191,12 @@ export function writeLR({ language, tasks, repair }: WriterInput): TripleWriter 
       requiresFinite: false, finite: null }], contrast };
 }
 
+export function writeLR(input: WriterInput) {
+  const draft = writePhase1LR(input);
+  const [task] = input.tasks;
+  return task.design.proofPlan ? withScriptedProof(draft, task.design.operation, task.design.proofPlan, task.negative) : draft;
+}
+
 export function solveLR(input: ReturnType<typeof printedProblem>): Result<"solver"> | null {
   const block = input.sections.flatMap(section => section.passages ?? []).flatMap(p => p.blocks)[0];
   if (block?.kind !== "text" || block.id !== "lr_source") return null;
@@ -198,7 +206,8 @@ export function solveLR(input: ReturnType<typeof printedProblem>): Result<"solve
     label, matches: text === example.claims[0] || text === example.claims[2], reason: example.reason, refs: [block.id],
   })) : [];
   const correct = judgments.filter(j => j.matches).map(j => j.label).join(", ");
-  const rightText = input.statements.length ? correct : example?.claims[negative ? 1 : 0];
+  const graph = input.choices.every(choice => choice.text.includes("→"));
+  const rightText = graph ? correctScriptedGraph : input.statements.length ? correct : example?.claims[negative ? 1 : 0];
   const defensible = example ? input.choices.filter(choice => choice.text === rightText).map(choice => choice.index) : [];
   return { index: defensible.length === 1 ? defensible[0] : null, negative, defensible, defect: example ? "none" : "source",
     feedback: example ? "" : "Restore the decisive comparison.", evidence: example ? [{ ref: block.id, quote: example.decisive }] : [],

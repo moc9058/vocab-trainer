@@ -1022,6 +1022,72 @@ reproduced from that commit in a separate checkout. For an offline candidate
 smoke test add `LEET_LR_DESIGN_ENABLED=true` to the scripted local backend
 command below. No live comparison or human review has been performed.
 
+### Logical Reasoning verification and matched pilot
+
+Enable `LEET_LR_VERIFIER_ENABLED=true` alongside `LEET_LR_DESIGN_ENABLED=true`
+in a scripted local environment to exercise Phase 2. Phase 2 has a separate
+preview and job pin. Baseline and Phase 1 jobs keep their original prompts,
+schemas and worker support. Keep both candidate flags off in production until
+the paid comparison and independent review are complete.
+
+Logical, truth and numerical constraint assignments require a formal proof.
+Quantity, scientific-model and procedure operations also require finite
+verification with live arithmetic or cited events. The verifier enumerates
+bounded permutations and discrete worlds, keeps the original rules across
+hypotheticals, and replaces only named facts. Each claim specifies its own
+quantifier, antecedent and evidence. Nonempty base and branch sets are
+required. Arithmetic uses exact rational values, unit conversion and explicit
+rounding, with budgets for worlds, branch work, evaluation time and expression
+depth. Use a finite domain for numerical claims that would otherwise require an
+interval proof. A disagreement triggers a bounded rewrite. Viewpoint and
+evidence records check the stated commitments and predictions. Rule and
+argument records document the decisive facts for the prose review. Graph
+verification checks grouped dependencies within the existing response layout.
+
+The solver sees only the printed copy and still needs to agree on the unique
+answer and each component or positive verdict. Explanations use its visible
+evidence and decisive reasons. Exact-set choices explain omitted and added
+labels, while component explanations appear once. Proof methods, live model
+counts, witnesses and author diagnostics stay in the expiring private audit.
+
+Run the matched harness separately from learner jobs and Firestore:
+
+```bash
+npm run leet:pilot --prefix backend
+npm run leet:pilot --prefix backend -- --dry-run --input-rate INPUT_USD_PER_MILLION --output-rate OUTPUT_USD_PER_MILLION
+```
+
+The default uses scripted providers and an isolated temporary directory. Each
+arm runs all 60 frozen Korean starts in a deterministic randomized order.
+A separate adapted English start verifies the language path. The dry run
+estimates a conservative ceiling at the supplied input and output rates,
+including all allowed repairs and transport retries. A clean run needs 240
+Korean calls plus two for the English smoke test.
+
+A separately authorized paid comparison requires `--live --cap-usd AMOUNT`,
+the two rate flags, `--engineer-model ID --solver-model ID`,
+`--out-dir /path/outside/the/checkout`, and an `OPENAI_API_KEY` in the
+environment. The same model IDs and checkpoint budgets apply to both arms.
+Reserve spend before each request and stop at the cap. Missing usage
+receipts retain their reservation and mark cost estimates incomplete. Use
+the same options and output directory to resume. Starts already recorded as
+interrupted stay in the denominator. After an abrupt hard kill, remove a
+stale `run.lock` only after confirming its recorded process has exited.
+
+Share only `blind-review.json` with two Korean-proficient reviewers in the first
+round. Have them record a key, any alternative reading, the decisive fact
+and an attractive error independently. Use `review-key.json` only in the
+second round to reveal the intended operation and score each item. Keep the
+two individual records and adjudication in one file with `independent`
+(two objects with `reviewer` and `ratings`) and `adjudicated` (rating rows).
+Each row has `id`, `key` (1–5 or null), `alternative` (empty if none),
+`decisiveFact`, `attractiveError`, and integer scores 0–2 for `alignment`,
+`distractors`, `korean` and `evidence`. Import with
+`npm run leet:pilot --prefix backend -- --out-dir /path/to/run --review-file /path/to/ratings.json`.
+The summary reports the two yields, paired wins, ties and losses, repair
+and approval rates, costs, and confidence intervals. A passing scripted
+mechanics run supplies no human quality or difficulty evidence.
+
 ### Generation cost and question library
 
 Each generation saves its estimated USD cost from reported model usage. It

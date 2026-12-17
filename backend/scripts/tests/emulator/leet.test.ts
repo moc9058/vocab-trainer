@@ -339,3 +339,45 @@ test("gated LR design replaces stale previews and survives gate rollback after a
     delete process.env.LEET_LR_DESIGN_ENABLED;
   }
 });
+
+test("verified LR publishes solver reasons while its proof and diagnostics remain in the expiring audit", async () => {
+  process.env.LEET_LR_DESIGN_ENABLED = "true";
+  const input = { category: "LR", skill: "dialogue", language: "ko", topic: "Shared print studio" };
+  const phase1 = await post("resolve", input);
+  assert.equal(phase1.statusCode, 200);
+  process.env.LEET_LR_VERIFIER_ENABLED = "true";
+  try {
+    const phase2 = await post("resolve", input);
+    assert.equal(phase2.statusCode, 200);
+    assert.notEqual(phase1.json().version, phase2.json().version);
+    const privateFields = /"lrProof"|"proof"|"verification"|"diagnostics"|closestMisconception/;
+    assert.doesNotMatch(phase2.body, privateFields);
+    const stale = await post("jobs", { assignment: input, version: phase1.json().version, operationId: randomUUID() });
+    assert.equal(stale.statusCode, 409);
+    const accepted = await post("jobs", { assignment: input, version: phase2.json().version, operationId: randomUUID() });
+    assert.equal(accepted.statusCode, 202, accepted.body);
+    const job = accepted.json();
+    assert.doesNotMatch(accepted.body, privateFields);
+    await store.runTask({ jobId: job.id, sequence: 0 }, scriptedModel);
+    const workflow = await db.doc(`leet_workflows/${job.id}`).get();
+    assert.equal(workflow.get("workflow.verification.method"), "viewpoints");
+    assert.ok(workflow.get("workflow.diagnostics").length);
+    delete process.env.LEET_LR_VERIFIER_ENABLED;
+    await finish(job.id);
+    const path = `sessions/${job.id}`;
+    const student = await app.inject(url(path));
+    assert.equal(student.statusCode, 200, student.body);
+    assert.doesNotMatch(student.body, privateFields);
+    const [item] = student.json().copy.items;
+    const answer = await app.inject(url(`${path}/explanations/${item.id}`));
+    assert.equal(answer.statusCode, 200, answer.body);
+    assert.deepEqual(Object.keys(answer.json()).sort(), ["choices", "evidence", "index", "itemId", "judgments", "reason"]);
+    assert.doesNotMatch(answer.body, privateFields);
+    assert.ok(answer.json().evidence.length);
+    const receipts = await db.collection("leet_usage").where("jobId", "==", job.id).get();
+    assert.equal(receipts.size, 2);
+  } finally {
+    delete process.env.LEET_LR_DESIGN_ENABLED;
+    delete process.env.LEET_LR_VERIFIER_ENABLED;
+  }
+});
