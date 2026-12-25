@@ -165,6 +165,7 @@ export default function SearchPreviewInput({
             setOpen(true);
           }}
           onKeyDown={handleKeyDown}
+          aria-label={id ? undefined : placeholder}
           placeholder={placeholder}
           required={required}
           autoFocus={autoFocus}

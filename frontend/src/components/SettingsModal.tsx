@@ -374,7 +374,7 @@ export default function SettingsModal({ onClose, currentLanguageCode }: Props) {
             <select
               value={defaultGrammarDefLang}
               onChange={(e) => setDefaultGrammarDefLang(e.target.value)}
-              className="w-full rounded-lg border border-gray-600 bg-gray-700 px-2 py-1.5 text-sm text-gray-100 focus:border-blue-400 focus:outline-none"
+              className="app-field w-full"
             >
               {order.map((code) => (
                 <option key={code} value={code}>{LANG_LABEL_MAP[code] ?? code}</option>
@@ -392,7 +392,7 @@ export default function SettingsModal({ onClose, currentLanguageCode }: Props) {
             <select
               value={printDefLang}
               onChange={(e) => setPrintDefLang(e.target.value)}
-              className="w-full rounded-lg border border-gray-600 bg-gray-700 px-2 py-1.5 text-sm text-gray-100 focus:border-blue-400 focus:outline-none"
+              className="app-field w-full"
             >
               {order.map((code) => (
                 <option key={code} value={code}>{LANG_LABEL_MAP[code] ?? code}</option>
@@ -432,7 +432,7 @@ export default function SettingsModal({ onClose, currentLanguageCode }: Props) {
             <select
               value={defaultSpeakingUseCase}
               onChange={(e) => setDefaultSpeakingUseCase(e.target.value)}
-              className="w-full rounded-lg border border-gray-600 bg-gray-700 px-2 py-1.5 text-sm text-gray-100 focus:border-blue-400 focus:outline-none"
+              className="app-field w-full"
             >
               {SPEAKING_USE_CASE_KEYS.map((key) => (
                 <option key={key} value={key}>{t(USE_CASE_LABEL_KEYS[key] as TranslationKey)}</option>
@@ -446,7 +446,7 @@ export default function SettingsModal({ onClose, currentLanguageCode }: Props) {
             <select
               value={defaultWritingUseCase}
               onChange={(e) => setDefaultWritingUseCase(e.target.value)}
-              className="w-full rounded-lg border border-gray-600 bg-gray-700 px-2 py-1.5 text-sm text-gray-100 focus:border-blue-400 focus:outline-none"
+              className="app-field w-full"
             >
               {WRITING_USE_CASE_KEYS.map((key) => (
                 <option key={key} value={key}>{t(USE_CASE_LABEL_KEYS[key] as TranslationKey)}</option>
@@ -475,7 +475,7 @@ export default function SettingsModal({ onClose, currentLanguageCode }: Props) {
                   return updated;
                 });
               }}
-              className="w-full rounded-lg border border-gray-600 bg-gray-700 px-2 py-1.5 text-sm text-gray-100 focus:border-blue-400 focus:outline-none"
+              className="app-field w-full"
             >
               {order.map((code) => (
                 <option key={code} value={code}>{LANG_LABEL_MAP[code] ?? code}</option>

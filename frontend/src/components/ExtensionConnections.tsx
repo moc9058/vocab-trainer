@@ -1,3 +1,4 @@
+import StudyHeader, { StudyHeaderControls } from "./StudyHeader";
 import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n/context';
 import { fetchJson, postJson } from '../api/client';
@@ -24,8 +25,9 @@ export default function ExtensionConnections() {
     if (id && /^[A-Za-z0-9_-]{43}$/.test(id)) void fetchJson<typeof request>(`/api/auth/extension/request/${id}`).then(setRequest).catch(e => setError(String(e)));
   }, [id]);
   const button = 'app-button app-button-secondary min-h-11';
-  return <main className="min-h-screen space-y-5 bg-gray-900 p-5 text-gray-200">
-    <h1 className="text-xl font-bold">{t('safariConnections')}</h1><p>{t('safariConnectHelp')}</p>
+  return <main className="app-page min-h-screen space-y-5 py-6">
+    <StudyHeader title={t("safariConnections")} back={{ to: "/", label: t("appTitle") }} controls={<StudyHeaderControls />} />
+    <p className="app-meta">{t("safariConnectHelp")}</p>
     {error && <p role="alert" className="text-red-300">{error}</p>}
     {request && <section className="space-y-3 rounded border border-gray-700 p-4"><p>{t('safariCode')}: <strong className="font-mono">{request.code}</strong></p>
       <p>{t('safariCompareCode')}</p>
@@ -38,6 +40,5 @@ export default function ExtensionConnections() {
       <button className={button} disabled={busy} onClick={() => {
         setBusy(true); void postJson('/api/auth/extension/connections/revoke', { id: c.id }).then(refresh).catch(e => setError(String(e))).finally(() => setBusy(false));
       }}>{t('safariDisconnect')}</button></li>)}</ul>
-    <a className="block underline" href="/">{t('back')}</a>
   </main>;
 }

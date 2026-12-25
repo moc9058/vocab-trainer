@@ -142,7 +142,7 @@ export default function LLMModelsView() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
-      <h2 className="text-xl font-bold text-gray-100">LLM Models</h2>
+      <h2 className="app-section-title">LLM Models</h2>
 
       {/* The one coupling between this screen and the Costs tab — worth stating
           up front, because $0 spend looks like "free", not "unconfigured". */}

@@ -1,3 +1,4 @@
+import StudyHeader, { StudyHeaderControls } from "../components/StudyHeader";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { ApiError, isRetryableError } from "../api/client";
@@ -154,83 +155,85 @@ function Setup() {
   }
 
   return <main className="app-page py-6">
-    <Link to="/" className="app-button app-button-secondary">← {t("back")}</Link>
-    <h1 className="app-heading mt-4">LEET</h1>
+    <StudyHeader title="LEET" back={{ to: "/", label: t("languages") }} controls={<StudyHeaderControls />} />
     <p className="app-meta mt-2">{t("leetUnofficial")}</p>
     <div className="action-row mt-4">
       {mockAvailable && <Link to="/leet/mocks" className="app-button app-button-secondary">{t("leetMock")}</Link>}
       <Link to="/leet/library" className="app-button app-button-secondary">{t("leetAllQuestions")}</Link>
       {latest && <Link to={questionPath(latest.sessionId, latest.itemId)} className="app-button app-button-secondary">{t("leetLatestQuestion")}</Link>}
     </div>
-    <section className="leet-card mt-6" aria-label={t("leetSetup")}>
-      {optionsError && <p role="alert">{t(optionsError)} <button className="app-button app-button-secondary" onClick={retry}>{t("leetRetry")}</button></p>}
-      {options && !options.available && <p className="app-meta">{t("leetDisabled")}</p>}
-      <fieldset disabled={sending} className="leet-fields">
-        <Field label={t("leetLanguage")}>
-          <select className="app-field" value={language} onChange={e => update({ language: e.target.value as PracticeLanguage })}>
-            <option value="en">English</option><option value="ko">한국어</option>
-          </select>
-        </Field>
-        <Field label={t("leetSection")}>
-          <select className="app-field" value={category} onChange={e => update({ category: e.target.value as Category, skill: undefined })}>
-            <option value="RC">{t("leetRC")}</option><option value="LR">{t("leetLR")}</option>
-          </select>
-        </Field>
-      </fieldset>
-      <details className="mt-4">
-        <summary>{t("leetAdvanced")}</summary>
-        <fieldset disabled={sending} className="leet-fields mt-4">
-          <Field label={t("leetSkill")}>
-            <select className="app-field" value={assignment.skill ?? ""} onChange={e => update({ skill: e.target.value || undefined })}>
-              <option value="">{t("leetAutomatic")}</option>
-              {Object.entries(options?.skills[category] ?? {}).map(([id, label]) =>
-                <option value={id} key={id}>{label[interfaceLanguage === "ko" ? "ko" : "en"]}</option>)}
+    <div className="leet-setup-layout mt-6">
+      <section className="leet-card" aria-labelledby="leet-setup-title">
+        <h2 className="app-section-title mb-4" id="leet-setup-title">{t("leetSetup")}</h2>
+        {optionsError && <p role="alert">{t(optionsError)} <button className="app-button app-button-secondary" onClick={retry}>{t("leetRetry")}</button></p>}
+        {options && !options.available && <p className="app-meta">{t("leetDisabled")}</p>}
+        <fieldset disabled={sending} className="leet-fields">
+          <Field label={t("leetLanguage")}>
+            <select className="app-field" value={language} onChange={e => update({ language: e.target.value as PracticeLanguage })}>
+              <option value="en">English</option><option value="ko">한국어</option>
             </select>
           </Field>
-          <Field label={t("leetTopic")}>
-            <input className="app-field" value={assignment.topic ?? ""} placeholder={t("leetAutomatic")} maxLength={160}
-              onChange={e => update({ topic: e.target.value || undefined })} />
-          </Field>
-          <Field label={t("leetDifficulty")}>
-            <select className="app-field" value={assignment.difficulty ?? "medium"} onChange={e => update({ difficulty: e.target.value as Assignment["difficulty"] })}>
-              <option value="easy">{t("leetEasy")}</option>
-              <option value="medium">{t("leetMedium")}</option><option value="hard">{t("leetHard")}</option>
+          <Field label={t("leetSection")}>
+            <select className="app-field" value={category} onChange={e => update({ category: e.target.value as Category, skill: undefined })}>
+              <option value="RC">{t("leetRC")}</option><option value="LR">{t("leetLR")}</option>
             </select>
           </Field>
         </fieldset>
-      </details>
-      {!current && !previewError && options && <p role="status" className="app-meta mt-4">{t("leetResolving")}</p>}
-      {current && <p role="status" className="app-meta mt-4">
-        {current.format} · {t("leetQuestionCount").replace("{count}", String(current.size))}
-        {current.adapted && ` · ${t("leetAdapted")}`}
-      </p>}
-      {(error || previewError) && <p role="alert" className="mt-3">{t((error || previewError)!)}
-        {previewError === "leetUnavailable" && <button onClick={retry} className="app-button app-button-secondary ml-3">{t("leetRetry")}</button>}
-      </p>}
-      <button className="app-button app-button-primary mt-4" disabled={!current || !options?.available || sending} onClick={() => void generate()}>
-        {t(sending ? "leetStarting" : "leetGenerate")}
-      </button>
-    </section>
-    <section className="mt-6">
-      <h2 className="app-section-title">{t("leetRecent")}</h2>
-      {historyError && <p role="alert">{t(historyError)} <button onClick={retry} className="app-button app-button-secondary">{t("leetRetry")}</button></p>}
-      {loadingHistory && <p role="status" className="app-meta">{t("leetLoading")}</p>}
-      {!loadingHistory && !jobs.length && !historyError && <p className="app-meta">{t("leetNoHistory")}</p>}
-      <ul className="leet-history">
-        {jobs.map(job => <li key={job.id} className="leet-card"><Link className="block"
-          to={job.sessionId ? `/leet/sessions/${job.sessionId}` : `/leet/jobs/${job.id}`}>
-          {job.format} · {languageName(job.language)} · {t(sectionKey(job.category))}
-          <span className="app-meta block">{t(statuses[job.status])} · {new Date(job.createdAt).toLocaleString(interfaceLanguage, { dateStyle: "medium", timeStyle: "short" })}</span>
-          <span className="app-meta block"><GenerationCost estimate={job.cost} /></span>
-        </Link>
-          {job.sessionId && job.status === "ready" && <button className="app-button app-button-secondary mt-2"
-            disabled={deleting !== null || loadingMore} onClick={() => void remove(job.sessionId!)}>
-            {t("leetDeleteQuiz")}
-          </button>}
-        </li>)}
-      </ul>
-      {cursor && <button disabled={loadingMore || deleting !== null} className="app-button app-button-secondary mt-3" onClick={() => void more()}>{t("leetMore")}</button>}
-    </section>
+        <details className="mt-4">
+          <summary>{t("leetAdvanced")}</summary>
+          <fieldset disabled={sending} className="leet-fields mt-4">
+            <Field label={t("leetSkill")}>
+              <select className="app-field" value={assignment.skill ?? ""} onChange={e => update({ skill: e.target.value || undefined })}>
+                <option value="">{t("leetAutomatic")}</option>
+                {Object.entries(options?.skills[category] ?? {}).map(([id, label]) =>
+                  <option value={id} key={id}>{label[interfaceLanguage === "ko" ? "ko" : "en"]}</option>)}
+              </select>
+            </Field>
+            <Field label={t("leetTopic")}>
+              <input className="app-field" value={assignment.topic ?? ""} placeholder={t("leetAutomatic")} maxLength={160}
+                onChange={e => update({ topic: e.target.value || undefined })} />
+            </Field>
+            <Field label={t("leetDifficulty")}>
+              <select className="app-field" value={assignment.difficulty ?? "medium"} onChange={e => update({ difficulty: e.target.value as Assignment["difficulty"] })}>
+                <option value="easy">{t("leetEasy")}</option>
+                <option value="medium">{t("leetMedium")}</option><option value="hard">{t("leetHard")}</option>
+              </select>
+            </Field>
+          </fieldset>
+        </details>
+        {!current && !previewError && options && <p role="status" className="app-meta mt-4">{t("leetResolving")}</p>}
+        {current && <p role="status" className="app-meta mt-4">
+          {current.format} · {t("leetQuestionCount").replace("{count}", String(current.size))}
+          {current.adapted && ` · ${t("leetAdapted")}`}
+        </p>}
+        {(error || previewError) && <p role="alert" className="mt-3">{t((error || previewError)!)}
+          {previewError === "leetUnavailable" && <button onClick={retry} className="app-button app-button-secondary ml-3">{t("leetRetry")}</button>}
+        </p>}
+        <button className="app-button app-button-primary mt-4" disabled={!current || !options?.available || sending} onClick={() => void generate()}>
+          {t(sending ? "leetStarting" : "leetGenerate")}
+        </button>
+      </section>
+      <section aria-labelledby="leet-recent-title">
+        <h2 className="app-section-title" id="leet-recent-title">{t("leetRecent")}</h2>
+        {historyError && <p role="alert">{t(historyError)} <button onClick={retry} className="app-button app-button-secondary">{t("leetRetry")}</button></p>}
+        {loadingHistory && <p role="status" className="app-meta">{t("leetLoading")}</p>}
+        {!loadingHistory && !jobs.length && !historyError && <p className="app-meta">{t("leetNoHistory")}</p>}
+        <ul className="leet-history">
+          {jobs.map(job => <li key={job.id} className="leet-card"><Link className="block"
+            to={job.sessionId ? `/leet/sessions/${job.sessionId}` : `/leet/jobs/${job.id}`}>
+            {job.format} · {languageName(job.language)} · {t(sectionKey(job.category))}
+            <span className="app-meta block">{t(statuses[job.status])} · {new Date(job.createdAt).toLocaleString(interfaceLanguage, { dateStyle: "medium", timeStyle: "short" })}</span>
+            <span className="app-meta block"><GenerationCost estimate={job.cost} /></span>
+          </Link>
+            {job.sessionId && job.status === "ready" && <button className="app-button app-button-secondary mt-2"
+              disabled={deleting !== null || loadingMore} onClick={() => void remove(job.sessionId!)}>
+              {t("leetDeleteQuiz")}
+            </button>}
+          </li>)}
+        </ul>
+        {cursor && <button disabled={loadingMore || deleting !== null} className="app-button app-button-secondary mt-3" onClick={() => void more()}>{t("leetMore")}</button>}
+      </section>
+    </div>
   </main>;
 }
 
@@ -269,8 +272,7 @@ function JobProgress({ id }: { id: string }) {
     finally { setCancelling(false); }
   }
   return <main className="app-page py-6">
-    <Link className="app-button app-button-secondary" to="/leet">← {t("back")}</Link>
-    <h1 className="app-heading mt-4">{t("leetGeneration")}</h1>
+    <StudyHeader title={t("leetGeneration")} back={{ to: "/leet", label: "LEET" }} controls={<StudyHeaderControls />} />
     <section className="leet-card mt-5">
       <p role="status">{t(job ? statuses[job.status] : "leetLoading")}</p>
       {job && <p className="app-meta mt-1"><GenerationCost estimate={job.cost} /></p>}
@@ -324,8 +326,7 @@ function QuestionLibrary() {
   }
 
   return <main className="app-page py-6">
-    <Link to="/leet" className="app-button app-button-secondary">← {t("back")}</Link>
-    <h1 className="app-heading mt-4">{t("leetAllQuestions")}</h1>
+    <StudyHeader title={t("leetAllQuestions")} back={{ to: "/leet", label: "LEET" }} controls={<StudyHeaderControls />} />
     {loading && <p role="status" className="app-meta mt-3">{t("leetLoading")}</p>}
     {error && <p role="alert" className="mt-3">{t(error)} <button className="app-button app-button-secondary"
       onClick={() => cursor ? void loadMore() : setRefresh(n => n + 1)}>{t("leetRetry")}</button></p>}

@@ -1,3 +1,4 @@
+import StudyHeader, { StudyHeaderControls } from "../components/StudyHeader";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { fetchJson, postJson } from "../api/client";
@@ -110,14 +111,11 @@ export default function MathLibrary() {
   }
   return (
     <>
-      <header className="math-page-heading">
-        <Link className="math-back" to="/">
-          ← {t("mathCategories")}
-        </Link>
-        <p className="math-eyebrow">{t("mathLibrary")}</p>
-        <h1>{t("mathTitle")}</h1>
+      <div className="math-page-heading">
+        <StudyHeader title={t("mathTitle")} back={{ to: "/", label: t("mathCategories") }}
+          controls={<StudyHeaderControls />} />
         <p>{t("mathContinuousIntro")}</p>
-      </header>
+      </div>
       {error && (
         <div role="alert" className="math-error">
           {error}

@@ -132,7 +132,7 @@ export default function MetricsView() {
 
   return (
     <div className="mx-auto max-w-4xl p-4 sm:p-6 space-y-6">
-      <h2 className="text-xl font-bold text-gray-100">LLM Usage Metrics</h2>
+      <h2 className="app-section-title">LLM Usage Metrics</h2>
 
       {/* Tabs */}
       <div className="action-row rounded-lg bg-gray-800 p-1">

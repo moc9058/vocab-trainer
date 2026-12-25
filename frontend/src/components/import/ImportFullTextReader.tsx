@@ -165,7 +165,8 @@ export default function ImportFullTextReader({ session, sourceView, openSentence
     void generate();
   }, [selected?.sentenceIndex, selected?.occurrenceId, session.id, reading, busy]);
 
-  return <div className={`min-w-0 ${selected ? "lg:pr-[26rem]" : ""}`} data-testid="import-full-text-reader">
+  return <div className="source-reader" data-details-open={!!selected} data-testid="import-full-text-reader">
+    <div className="min-w-0">
     {session.paragraphs.flatMap(p => p.sentences).map(s => <ImportReadingWarnings key={s.index} sentence={s} items={session.items}
       language={session.language} onAssist={onAssistWord} locked={revisionLocked || busy} />)}
     <div className="mb-5 space-y-2 text-xs text-gray-400">
@@ -235,11 +236,12 @@ export default function ImportFullTextReader({ session, sourceView, openSentence
       <p className="whitespace-pre-wrap break-words text-[17px] leading-relaxed">{session.analysisProgress.chunks.slice(session.analysisProgress.nextChunk).join("")}</p>
     </section>}
 
+    </div>
     {sentence && selected && <>
       <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" onClick={close} />
       <aside ref={panelRef} tabIndex={-1} role="dialog" aria-modal={window.matchMedia("(max-width: 1023px)").matches || undefined}
         aria-label={t("importSentenceExplanation")}
-        className="fixed inset-x-0 bottom-0 z-50 max-h-[78dvh] overflow-y-auto overscroll-contain rounded-t-2xl border border-[var(--study-divider)] bg-gray-800 p-4 shadow-2xl outline-none sm:p-6 lg:inset-x-auto lg:bottom-4 lg:right-4 lg:top-48 lg:max-h-none lg:w-[min(26rem,45vw)] lg:rounded-2xl">
+        className="source-reader-detail">
         <header className="mb-3 flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <p className={`mb-1 text-xs ${word && !fixedGrammar.has(word.id) ? "text-indigo-300" : "text-emerald-300"}`}>

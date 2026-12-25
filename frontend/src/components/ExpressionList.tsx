@@ -98,12 +98,12 @@ export default function ExpressionList({ language, onBack }: Props) {
 
   return (
     <div className="mx-auto max-w-4xl p-4 sm:p-6">
-      <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-gray-100">{t("browseExpressions")}</h2>
+      <div className="action-row mb-4 justify-between">
+        <h2 className="app-section-title">{t("browseExpressions")}</h2>
         <div className="action-row">
           <button
             onClick={() => setShowAddModal(true)}
-            className="rounded-lg bg-orange-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-orange-500 transition-colors"
+            className="app-button app-button-primary"
           >
             + {t("addExpression")}
           </button>
@@ -123,12 +123,12 @@ export default function ExpressionList({ language, onBack }: Props) {
           value={search}
           onChange={(e) => { setSearch(e.target.value); setPage(1); }}
           placeholder={t("searchPlaceholder")}
-          className="flex-1 min-w-40 rounded-lg border border-gray-600 bg-gray-800 px-3 py-1.5 text-sm text-gray-100 placeholder-gray-500 focus:border-orange-400 focus:outline-none"
+          className="app-field min-w-0 flex-1"
         />
         <select
           value={selectedGroupId}
           onChange={(e) => { setSelectedGroupId(e.target.value); setPage(1); }}
-          className="rounded-lg border border-gray-600 bg-gray-800 px-3 py-1.5 text-sm text-gray-300 focus:border-orange-400 focus:outline-none"
+          className="app-field"
         >
           <option value="">{t("noGroupFilter")}</option>
           {groups.map((g) => (
@@ -199,9 +199,9 @@ export default function ExpressionList({ language, onBack }: Props) {
       ) : items.length === 0 ? (
         <p className="text-center text-gray-500 py-8">{t("noWordsFound")}</p>
       ) : (
-        <div className="space-y-2">
+        <div className="study-task-list">
           {items.map((item) => (
-            <div key={item.id} className="rounded-lg border border-gray-700 bg-gray-800/60">
+            <div key={item.id} className="library-entry border-b">
               <button
                 className="w-full px-4 py-3 text-left"
                 aria-expanded={expandedId === item.id}
@@ -252,7 +252,7 @@ export default function ExpressionList({ language, onBack }: Props) {
                     )}
                     <button
                       onClick={() => setDeletingId(item.id)}
-                      className="rounded bg-red-900/40 px-3 py-1 text-xs text-red-400 hover:bg-red-900/60"
+                      className="app-button app-button-danger"
                     >
                       {t("deleteWord")}
                     </button>

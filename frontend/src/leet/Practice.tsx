@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import StudyHeader, { StudyHeaderControls } from "../components/StudyHeader";
+import { useReadingPosition } from "../hooks/useReadingPosition";
 import { useI18n } from "../i18n/context";
 import type { TranslationKey } from "../i18n/translations";
 import { useAuth } from "../auth/context";
@@ -27,11 +28,12 @@ export default function Practice({ id, initialItemId }: { id: string; initialIte
   const [refresh, setRefresh] = useState(0);
   const [reveals, setReveals] = useState<Record<string, Reveal>>({});
   const [jump, setJump] = useState<string | null>(null);
-  const reader = useRef<HTMLElement>(null);
-  const readingTop = useRef(0);
-  useLayoutEffect(() => {
-    if (pane === "reading" && reader.current) reader.current.scrollTop = readingTop.current;
-  }, [pane]);
+  const [citation, setCitation] = useState<string | null>(null);
+  const { reader, remember } = useReadingPosition(pane === "reading" && !!session);
+  const lastChoice = useRef<{ itemId: string; index: number } | null>(null);
+  const explanationLink = useRef<HTMLElement | null>(null);
+  const question = useRef<HTMLElement>(null);
+  const back = initialItemId ? { to: "/leet/library", label: t("leetAllQuestions") } : { to: "/leet", label: "LEET" };
   const questionTitle = useRef<HTMLHeadingElement>(null);
   const loaded = useRef(false);
   const deferredLoad = !loaded.current && writes.length > 0;
@@ -50,13 +52,19 @@ export default function Practice({ id, initialItemId }: { id: string; initialIte
   useEffect(() => {
     if (!jump) return;
     const target = document.getElementById(linkId(jump));
-    target?.focus();
+    target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: "nearest" });
     setJump(null);
   }, [jump, pane, selectedItem]);
+  useLayoutEffect(() => {
+    if (!citation) return;
+    const target = document.getElementById(linkId(citation));
+    target?.setAttribute("data-cited", "");
+    return () => target?.removeAttribute("data-cited");
+  }, [citation, selectedItem]);
 
   if (!session) return <main className="app-page py-6">
-    <Link to={initialItemId ? "/leet/library" : "/leet"} className="app-button app-button-secondary">← {t("back")}</Link>
+    <StudyHeader title="LEET" back={back} controls={<StudyHeaderControls />} />
     {error ? <p role="alert" className="mt-4">{t(error)} <button className="app-button app-button-secondary" onClick={() => setRefresh(n => n + 1)}>{t("leetRetry")}</button></p> :
       <p role="status" className="mt-4">{t(deferredLoad ? "leetSaving" : "leetLoading")}</p>}
   </main>;
@@ -113,45 +121,69 @@ export default function Practice({ id, initialItemId }: { id: string; initialIte
     }
   }
   function selectPane(next: "reading" | "question") {
-    if (pane === "reading" && next === "question" && reader.current) readingTop.current = reader.current.scrollTop;
+    if (pane === "reading" && next === "question") remember();
     setPane(next);
   }
+  function showQuestion() {
+    selectPane("question");
+    requestAnimationFrame(() => {
+      const current = lastChoice.current;
+      const choice = current?.itemId === item.id
+        ? question.current?.querySelector<HTMLInputElement>(`input[value="${current.index}"]`)
+        : null;
+      (choice ?? questionTitle.current)?.focus({ preventScroll: true });
+    });
+  }
   function go(index: number) {
+    setCitation(null);
     setSelectedItem(copy.items[index].id);
     selectPane("question");
-    requestAnimationFrame(() => questionTitle.current?.focus());
+    requestAnimationFrame(() => questionTitle.current?.focus({ preventScroll: true }));
   }
-  function evidence(ref: string) {
-    const sourceRef = document.querySelector(`[data-leet-reading] [id="${linkId(ref)}"]`);
-    if (sourceRef) setPane("reading");
+  function evidence(ref: string, link: HTMLElement) {
+    const target = document.getElementById(linkId(ref));
+    if (target && reader.current?.contains(target)) selectPane("reading");
+    explanationLink.current = link;
+    setCitation(ref);
     setJump(ref);
   }
+  function returnToExplanation() {
+    setCitation(null);
+    selectPane("question");
+    requestAnimationFrame(() => explanationLink.current?.focus());
+  }
+  const answeredCount = copy.items.filter(question => answers[question.id] !== undefined).length;
+  const counts = t("leetAnswerCounts").replace("{answered}", String(answeredCount))
+    .replace("{unanswered}", String(copy.items.length - answeredCount));
+  const position = `${itemIndex + 1} / ${copy.items.length}`;
 
   return <main className="app-page leet-practice py-5">
-    <Link to={initialItemId ? "/leet/library" : "/leet"} className="app-button app-button-secondary">← {t("back")}</Link>
-    <h1 className="app-heading mt-4">{t(sectionKey(copy.category))}</h1>
-    <p className="app-meta">{copy.format} · {t("leetUnofficial")}{copy.adapted && ` · ${t("leetAdapted")}`}</p>
+    <StudyHeader title={t(sectionKey(copy.category))} back={back} controls={<StudyHeaderControls />} />
+    <p className="app-meta">{copy.format} · {t("leetUnofficial")}{copy.adapted && ` · ${t("leetAdapted")}`} · <span lang={copy.language}>{copy.language === "ko" ? "한국어" : "English"}</span></p>
     <p className="app-meta"><GenerationCost estimate={session.cost} /></p>
     <p lang={copy.language} className="leet-prose mt-3">{copy.directions}</p>
     {error && <p role="alert" className="leet-card mt-3">{t(error)}
       <button className="app-button app-button-secondary ml-3" disabled={!!writes.length} onClick={() => setRefresh(n => n + 1)}>{t("leetReload")}</button>
     </p>}
-    {writes.length > 0 && <p role="status" className="app-meta mt-2">{t("leetSaving")}
-      <button className="app-button app-button-secondary ml-3" onClick={outbox.flush}>{t("leetRetry")}</button>
-    </p>}
-    <nav className="leet-question-controls mt-4" aria-label={t("leetQuestions")}>
+    <div className="leet-save-line action-row">
+      <p role="status" className="app-meta">{writes.length > 0 ? t("leetSaving") : counts}</p>
+      {writes.length > 0 && <button className="app-button app-button-secondary" onClick={outbox.flush}>{t("leetRetry")}</button>}
+    </div>
+    {copy.items.length > 1 && <nav className="leet-question-controls" aria-label={t("leetQuestions")}>
       {copy.items.map((question, i) => <button key={question.id} aria-current={itemIndex === i ? "step" : undefined}
         aria-label={`${t("leetQuestion")} ${question.number} · ${t(answers[question.id] ? "leetAnswered" : "leetUnanswered")}`}
         onClick={() => go(i)} className="app-button app-button-secondary">{question.number}{answers[question.id] ? " ✓" : ""}</button>)}
-    </nav>
+    </nav>}
     {usePanes && <div className="leet-pane-switch" role="group" aria-label={t("leetPanes")}>
       <button onClick={() => selectPane("reading")} aria-pressed={pane === "reading"} className="app-button app-button-secondary">{t("leetReading")}</button>
-      <button onClick={() => selectPane("question")} aria-pressed={pane === "question"} className="app-button app-button-secondary">{t("leetQuestion")}</button>
+      <button onClick={showQuestion} aria-pressed={pane === "question"} className="app-button app-button-secondary">{t("leetQuestion")} {item.number} · {position}</button>
     </div>}
+    {citation && <button type="button" className="app-button leet-reference" onClick={returnToExplanation}>{t("leetReturnToExplanation")}</button>}
     <div className={`leet-layout ${usePanes ? "leet-split" : ""} mt-3`}>
-      {usePanes && <section ref={reader} className="leet-card leet-reading" data-leet-reading data-active={pane === "reading"} aria-label={t("leetReading")}>{source}</section>}
-      <section className="leet-card leet-question" data-active={!usePanes || pane === "question"} aria-labelledby="leet-question-title">
+      {usePanes && <section ref={reader} className="leet-card leet-reading" data-leet-reading onFocusCapture={() => setPane("reading")} onScroll={remember} data-active={pane === "reading"} aria-label={t("leetReading")}>{source}</section>}
+      <section ref={question} onFocusCapture={() => setPane("question")} className="leet-card leet-question" data-active={!usePanes || pane === "question"} aria-labelledby="leet-question-title">
         <h2 className="app-section-title" id="leet-question-title" tabIndex={-1} ref={questionTitle}>{t("leetQuestion")} {item.number}</h2>
+        {copy.items.length > 1 && <p className="app-meta leet-wide-position">{position}</p>}
         <div lang={copy.language}>
           {!usePanes && !stemFirst && source}
           <fieldset disabled={!open} className="leet-choices" key={item.id}>
@@ -161,7 +193,8 @@ export default function Practice({ id, initialItemId }: { id: string; initialIte
             {!!item.statements.length && <ul className="leet-statements">{item.statements.map(statement =>
               <li key={statement.label}><b>{statement.label}</b> {statement.text}</li>)}</ul>}
             {item.choices.map(choice => <label key={choice.index} className="leet-choice" data-key={solution?.index === choice.index}>
-              <input type="radio" name={item.id} checked={answers[item.id] === choice.index} onChange={() => edit(choice.index)} />
+              <input type="radio" name={item.id} value={choice.index}
+                onFocus={() => { lastChoice.current = { itemId: item.id, index: choice.index }; }} checked={answers[item.id] === choice.index} onChange={() => edit(choice.index)} />
               <span><b className="mr-2">{choice.label}</b>{choice.text}</span>
             </label>)}
           </fieldset>
@@ -178,7 +211,7 @@ export default function Practice({ id, initialItemId }: { id: string; initialIte
           <div lang={copy.language}>
             <p className="leet-prose">{solution.reason}</p>
             <ul>{solution.evidence.map(({ ref, quote }, i) => <li key={`${ref}-${i}`}>
-              <a href={`#${linkId(ref)}`} onClick={event => { event.preventDefault(); evidence(ref); }}>{quote}</a>
+              <a href={`#${linkId(ref)}`} onClick={event => { event.preventDefault(); evidence(ref, event.currentTarget); }}>{quote}</a>
             </li>)}</ul>
             {!!solution.judgments.length && <ul>{solution.judgments.map(j => <li key={j.label}><b>{j.label} {j.matches ? "✓" : "✗"}</b> {j.reason}</li>)}</ul>}
             <ul>{solution.choices.filter(choice => !solution.judgments.length || choice.index !== solution.index ||

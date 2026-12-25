@@ -11,7 +11,7 @@ const entry = {
   }],
 };
 
-async function openLibrary(page: Page) {
+async function openLibrary(page: Page, groupNames = [longGroup, longGroup]) {
   let word = structuredClone(entry);
   const writes: Partial<typeof entry & { notes: string }>[] = [];
   await page.route(url => url.pathname.startsWith("/api/"), async route => {
@@ -29,9 +29,9 @@ async function openLibrary(page: Page) {
         }
         json = word;
         break;
-      case "/api/vocab/chinese/filters": json = { topics: [], levels: [] }; break;
+      case "/api/vocab/chinese/filters": json = { topics: ["Daily life"], levels: ["HSK 2"] }; break;
       case "/api/vocab/chinese/groups":
-        json = [{ id: "a", name: longGroup, wordIds: ["w"] }, { id: "b", name: longGroup, category: "B", wordIds: ["w"] }];
+        json = [{ id: "a", name: groupNames[0], wordIds: ["w"] }, { id: "b", name: groupNames[1], category: "B", wordIds: ["w"] }];
         break;
       case "/api/vocab/chinese/check-terms": json = { existing: {} }; break;
       case "/api/vocab/chinese/drafts": json = []; break;
@@ -102,6 +102,30 @@ for (const width of [320, 390, 768, 1280]) {
   });
 }
 
+for (const [width, maximum] of [[320, 440], [390, 380], [768, 380], [1280, 340]]) {
+  test(`the first matching term starts above ${maximum}px at ${width}px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openLibrary(page, ["Daily vocabulary", "Reading group"]);
+    const term = page.getByRole("button", { name: /^了解/ });
+    await expect(page.getByText("Group B · Reading group", { exact: true }).filter({ visible: true })).toBeVisible();
+    expect((await bounds(term)).y).toBeLessThanOrEqual(maximum);
+    await noPageOverflow(page);
+    if (width === 390) {
+      await info.attach("browse 390", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+    }
+    if (width < 896) await page.getByRole("button", { name: "Filters", exact: true }).click();
+    const topic = page.getByRole("combobox", { name: "Topic", exact: true });
+    expect((await bounds(topic)).height).toBeLessThanOrEqual(48);
+    await topic.selectOption("Daily life");
+    if (width < 896) await expect(page.getByRole("button", { name: "Filters (1)", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await expect(topic).toHaveValue("");
+    await term.click();
+    const destination = page.getByRole("combobox", { name: "Destination group for 情况" });
+    await bounds(destination);
+  });
+}
+
 test("the short edit dialog keeps its footer reachable and returns focus on save and Escape", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 350 });
   const writes = await openLibrary(page);
@@ -138,8 +162,8 @@ test("the short edit dialog keeps its footer reachable and returns focus on save
 test("browse navigation wraps complete Japanese and Korean action labels", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 650 });
   await openLibrary(page);
-  for (const [language, code] of [["JA", "ja"], ["KO", "ko"]]) {
-    await page.getByRole("button", { name: language, exact: true }).click();
+  for (const code of ["ja", "ko"]) {
+    await page.locator(".interface-language-compact").selectOption(code);
     await noPageOverflow(page);
     const actions = await page.getByRole("button").filter({ visible: true }).evaluateAll(buttons =>
       buttons.map(button => ({ content: button.textContent?.trim(), width: button.getBoundingClientRect().width,

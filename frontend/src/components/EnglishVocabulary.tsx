@@ -1,3 +1,4 @@
+import StudyHeader, { StudyHeaderControls } from "./StudyHeader";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
@@ -121,7 +122,6 @@ function VocabularyList({ revision }: { revision: number }) {
   };
   return <>
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="app-heading">{t("englishVocabulary")}</h1>
       <div className="flex flex-wrap gap-2">
         <Link className={primary} to="/english/quiz">{t("englishVocabularyQuiz")}</Link>
         <Link className={button} to={`${home}/new`}>{t("englishAdd")}</Link>
@@ -463,7 +463,11 @@ export default function EnglishVocabulary({ warning }: { warning: ReactNode }) {
   const correction = jobs.find((job): job is FailedEnglishCreate => job.status === "failed" && job.id === state?.correctionId);
   return <main className="min-h-screen bg-gray-900 p-4 text-gray-100 sm:p-8">
     <div className="mx-auto max-w-2xl space-y-5">
-      <Link className={button} to={slug ? back : "/"}>← {t(slug ? "englishVocabulary" : "languages")}</Link>
+      {slug ? <div className="action-row justify-between">
+        <Link className="app-button study-back" to={back}>← {t("englishVocabulary")}</Link>
+        <StudyHeaderControls subjectCode="en" />
+      </div> : <StudyHeader title={t("englishVocabulary")} back={{ to: "/", label: t("languages") }}
+        controls={<StudyHeaderControls subjectCode="en" />} />}
       {warning}
       {slug ? <VocabularyItem key={slug === "new" ? key : pathname} id={slug === "new" ? undefined : slug}
         edit={action === "edit"} back={back} correction={correction} /> : <VocabularyList revision={revision} />}

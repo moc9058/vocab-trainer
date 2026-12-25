@@ -60,6 +60,7 @@ export default function WordList({ language, initialExpandId, initialSearch, ref
   // focused, so browsing without searching costs nothing.
   const [previewEnabled, setPreviewEnabled] = useState(false);
   const { entries: previewEntries } = useSearchIndex("word", language, previewEnabled);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [topic, setTopic] = useState("");
   const [level, setLevel] = useState("");
   const [groupId, setGroupId] = useState("");
@@ -850,45 +851,12 @@ export default function WordList({ language, initialExpandId, initialSearch, ref
     setSelectedIds(new Set());
   }, [language, debouncedSearch, topic, level, groupId, page]);
 
+  const filterCount = [topic, level, groupId].filter(Boolean).length;
+
   return (
     <div className="flex h-full flex-col">
-      {/* Header */}
-      <div className="border-b border-gray-700 bg-gray-800 px-3 sm:px-6 py-4">
-        <div className="action-row mb-3">
-          <h1 className="app-section-title w-full sm:w-auto">{t("browseWords")}</h1>
-          <button
-            onClick={() => setShowSmartAdd(true)}
-            className="app-button app-button-primary sm:ml-auto"
-          >
-            + {t("addWord")}
-          </button>
-          <button
-            disabled={uploading}
-            onClick={() => jsonFileInputRef.current?.click()}
-            className="rounded-lg border border-gray-600 px-3 py-1.5 text-sm text-gray-300 hover:bg-gray-700 disabled:opacity-50"
-          >
-            {uploading ? "..." : t("uploadDraftsJson")}
-          </button>
-          <input
-            ref={jsonFileInputRef}
-            type="file"
-            accept=".json,application/json"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (file) handleDraftsJsonFile(file);
-            }}
-          />
-        </div>
-        {uploadStatus && (
-          <p className={`mb-2 text-sm ${uploadStatus.ok ? "text-green-400" : "text-red-400"}`}>
-            {uploadStatus.message}
-          </p>
-        )}
-
-        {/* Search & Filters */}
-        <div className="library-toolbar flex flex-col flex-wrap gap-2 sm:flex-row">
+      <div className="library-toolbar" role="search" aria-label={t("browseWords")}>
+        <div className="library-search">
           <SearchPreviewInput
             value={search}
             onChange={setSearch}
@@ -902,14 +870,35 @@ export default function WordList({ language, initialExpandId, initialSearch, ref
             searchIn={searchIn}
             onSearchInChange={setSearchIn}
             placeholder={t("searchPlaceholder")}
-            className="w-full lg:w-[26rem]"
+            className="min-w-0"
           />
+          <button onClick={() => setShowSmartAdd(true)} className="app-button app-button-primary">+ {t("addWord")}</button>
+        </div>
+        <div className="library-disclosures">
+          <button className="app-button app-button-secondary library-filter-toggle" aria-expanded={filtersOpen}
+            aria-controls="word-library-filters" onClick={() => setFiltersOpen(open => !open)}>
+            {t("libraryFilters")}{filterCount > 0 && ` (${filterCount})`}
+          </button>
+          <details className="library-tools">
+            <summary className="app-button app-button-secondary">{t("libraryTools")}</summary>
+            <div className="action-row library-tools-content">
+              <button className="app-button app-button-secondary" disabled={uploading}
+                onClick={() => jsonFileInputRef.current?.click()}>{uploading ? "…" : t("uploadDraftsJson")}</button>
+              <button className="app-button app-button-secondary"
+                onClick={() => setShowGroupPicker({ wordIds: [], manage: true })}>{t("manageGroups")}</button>
+              <button className="app-button app-button-secondary"
+                onClick={() => setShowGroupPicker({ wordIds: [], manage: true, category: "B" })}>{t("manageGroupB")}</button>
+            </div>
+          </details>
+        </div>
+        <div id="word-library-filters" className="library-filters" data-open={filtersOpen}>
           {filterOptions && (
             <>
               <select
+                aria-label={t("topic")}
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
-                className="min-h-11 max-w-full rounded-lg border border-gray-600 bg-gray-700 px-3 py-1.5 text-sm text-gray-100 focus:border-blue-400 focus:outline-none md:max-w-xs"
+                className="app-field"
               >
                 <option value="">{t("topic")}</option>
                 {filterOptions.topics.map((t) => (
@@ -917,9 +906,10 @@ export default function WordList({ language, initialExpandId, initialSearch, ref
                 ))}
               </select>
               <select
+                aria-label={t("level")}
                 value={level}
                 onChange={(e) => setLevel(e.target.value)}
-                className="min-h-11 max-w-full rounded-lg border border-gray-600 bg-gray-700 px-3 py-1.5 text-sm text-gray-100 focus:border-blue-400 focus:outline-none md:max-w-xs"
+                className="app-field"
               >
                 <option value="">{t("level")}</option>
                 {filterOptions.levels.map((l) => (
@@ -929,42 +919,37 @@ export default function WordList({ language, initialExpandId, initialSearch, ref
             </>
           )}
           {groups.length > 0 && (
-            <div className="action-row min-w-0">
               <select
+                aria-label={t("groups")}
                 value={groupId}
                 onChange={(e) => setGroupId(e.target.value)}
-                className="min-h-11 max-w-full rounded-lg border border-gray-600 bg-gray-700 px-3 py-1.5 text-sm text-gray-100 focus:border-blue-400 focus:outline-none md:max-w-xs"
+                className="app-field"
               >
                 <option value="">{t("groups")}: {t("noGroupFilter")}</option>
                 {groups.map((g) => (
                   <option key={g.id} value={g.id}>{g.name} ({g.wordIds.length})</option>
                 ))}
               </select>
-              <button
-                onClick={() => setShowGroupPicker({ wordIds: [], manage: true })}
-                className="rounded-lg border border-gray-600 bg-gray-700 px-2 py-1.5 text-xs text-gray-400 hover:bg-gray-600"
-                title={t("manageGroups")}
-              >
-                {t("manageGroups")}
-              </button>
-              <button
-                onClick={() => setShowGroupPicker({ wordIds: [], manage: true, category: "B" })}
-                className="rounded-lg border border-amber-700/60 bg-gray-700 px-2 py-1.5 text-xs text-amber-300 hover:bg-gray-600"
-                title={t("manageGroupB")}
-              >
-                {t("manageGroupB")}
-              </button>
-            </div>
           )}
-          {groups.length === 0 && (
-            <button
-              onClick={() => setShowGroupPicker({ wordIds: [], manage: true })}
-              className="rounded-lg border border-gray-600 bg-gray-700 px-3 py-1.5 text-sm text-gray-400 hover:bg-gray-600"
-            >
-              + {t("groups")}
-            </button>
-          )}
+          {filterCount > 0 && <button className="app-button app-button-secondary" onClick={() => {
+            setTopic("");
+            setLevel("");
+            setGroupId("");
+          }}>{t("libraryClearFilters")}</button>}
         </div>
+          <input
+            ref={jsonFileInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) handleDraftsJsonFile(file);
+            }}
+          />
+        {uploadStatus && <p role={uploadStatus.ok ? "status" : "alert"}
+          className={uploadStatus.ok ? "text-green-300" : "text-red-300"}>{uploadStatus.message}</p>}
       </div>
 
       {/* Bulk action bar */}
@@ -997,7 +982,7 @@ export default function WordList({ language, initialExpandId, initialSearch, ref
       )}
 
       {/* Word List */}
-      <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-4">
+      <div className="flex-1 py-2">
         {/* Uploaded drafts panel */}
         {drafts.length > 0 && (
           <div className="mb-4 rounded-lg border border-amber-700/60 bg-amber-950/30">
@@ -1107,7 +1092,7 @@ export default function WordList({ language, initialExpandId, initialSearch, ref
           </div>
         )}
         {loading ? (
-          <p className="text-gray-400">Loading...</p>
+          <p role="status" className="app-meta">{t("libraryLoadingWords")}</p>
         ) : error ? (
           <div className="flex flex-col items-center gap-3 py-8">
             <p className="text-red-400">{error}</p>
@@ -1115,7 +1100,7 @@ export default function WordList({ language, initialExpandId, initialSearch, ref
               onClick={fetchData}
               className="rounded-lg bg-gray-700 px-4 py-2 text-sm text-gray-200 hover:bg-gray-600"
             >
-              Retry
+              {t("retry")}
             </button>
           </div>
         ) : !result || result.items.length === 0 ? (
@@ -1747,28 +1732,11 @@ function WordCard({
       </div>
       {expanded && (
         <div className="library-expanded mt-2 p-3">
-          <div className="action-row mb-3">
-            <button type="button" onClick={onEdit} className="app-button app-button-primary">{t("editWord")}</button>
-            {onAddToGroup && <button type="button" onClick={onAddToGroup} className="app-button app-button-secondary">{t("addToGroup")}</button>}
-            <button type="button" onClick={onDelete} className="app-button app-button-danger">{t("deleteWord")}</button>
-          </div>
-          {groupBNames && (
-            <div className="mb-3 flex flex-wrap items-center gap-2">
-              <button
-                disabled={removingFromB}
-                onClick={(e) => { e.stopPropagation(); onRemoveFromGroupB(); }}
-                className="rounded bg-amber-900/50 px-3 py-2 text-sm text-amber-200 hover:bg-amber-800/50 disabled:opacity-50"
-              >
-                {removingFromB ? "…" : t("removeFromGroupB")}
-              </button>
-            </div>
-          )}
-          {removeFromBError && <p className="mb-3 text-xs text-red-400">{removeFromBError}</p>}
           {settings.showKoreanHanja && word.hanjaReadings && (
             <div className="mb-3">
               <div className="flex items-center gap-2 mb-3">
                 <div className="h-px flex-1 bg-amber-500/50"></div>
-                <span className="text-xs font-semibold text-amber-400">🀄 {t("sectionKoreanHanja")}</span>
+                <span className="text-xs font-semibold text-amber-400">{t("sectionKoreanHanja")}</span>
                 <div className="h-px flex-1 bg-amber-500/50"></div>
               </div>
               {word.hanjaReadings.length > 0 ? (
@@ -1801,7 +1769,7 @@ function WordCard({
             <>
               <div className="flex items-center gap-2 mb-3">
                 <div className="h-px flex-1 bg-indigo-500/50"></div>
-                <span className="text-xs font-semibold text-indigo-400">📖 {t("definitions")}</span>
+                <span className="text-xs font-semibold text-indigo-400">{t("definitions")}</span>
                 <div className="h-px flex-1 bg-indigo-500/50"></div>
               </div>
               <div className="space-y-2">
@@ -1838,7 +1806,7 @@ function WordCard({
             <div className={word.definitions.length > 0 ? "mt-3" : ""}>
               <div className="flex items-center gap-2 mb-3">
                 <div className="h-px flex-1 bg-teal-500/50"></div>
-                <span className="text-xs font-semibold text-teal-400">💬 {t("examples")}</span>
+                <span className="text-xs font-semibold text-teal-400">{t("examples")}</span>
                 <div className="h-px flex-1 bg-teal-500/50"></div>
               </div>
               <ul className="space-y-2">
@@ -1899,9 +1867,8 @@ function WordCard({
                                           onChange={(e) => setChipGroupId(seg.text, e.target.value)}
                                           onClick={(e) => e.stopPropagation()}
                                           disabled={busy}
-                                          className="max-w-[7rem] truncate rounded border border-gray-600 bg-gray-800 px-1 py-0.5 text-[10px] text-gray-200 focus:border-blue-400 focus:outline-none disabled:opacity-50"
-                                          aria-label={`Group for ${seg.text}`}
-                                          title={`Group for ${seg.text}`}
+                                          className="app-field library-destination"
+                                          aria-label={t("librarySegmentDestination").replace("{segment}", seg.text)}
                                         >
                                           <option value="">—</option>
                                           {wordGroups.map((g) => (
@@ -1962,6 +1929,18 @@ function WordCard({
               ))}
             </div>
           )}
+          <div className="action-row mt-3">
+            <button type="button" onClick={onEdit} className="app-button app-button-primary">{t("editWord")}</button>
+            {onAddToGroup && <button type="button" onClick={onAddToGroup} className="app-button app-button-secondary">{t("addToGroup")}</button>}
+          </div>
+          <div className="library-destructive action-row">
+            <button type="button" onClick={onDelete} className="app-button app-button-danger">{t("deleteWord")}</button>
+            {!!groupBNames?.length && <button type="button" disabled={removingFromB}
+              onClick={onRemoveFromGroupB} className="app-button app-button-secondary text-amber-200">
+              {removingFromB ? "…" : t("removeFromGroupB")}
+            </button>}
+          </div>
+          {removeFromBError && <p className="mb-3 text-xs text-red-400">{removeFromBError}</p>}
         </div>
       )}
     </div>
@@ -2081,7 +2060,7 @@ function WordRow({
               <div className="mb-3">
                 <div className="flex items-center gap-2 mb-3">
                   <div className="h-px flex-1 bg-amber-500/50"></div>
-                  <span className="text-xs font-semibold text-amber-400">🀄 {t("sectionKoreanHanja")}</span>
+                  <span className="text-xs font-semibold text-amber-400">{t("sectionKoreanHanja")}</span>
                   <div className="h-px flex-1 bg-amber-500/50"></div>
                 </div>
                 {word.hanjaReadings.length > 0 ? (
@@ -2114,7 +2093,7 @@ function WordRow({
               <>
                 <div className="flex items-center gap-2 mb-3">
                   <div className="h-px flex-1 bg-indigo-500/50"></div>
-                  <span className="text-xs font-semibold text-indigo-400">📖 {t("definitions")}</span>
+                  <span className="text-xs font-semibold text-indigo-400">{t("definitions")}</span>
                   <div className="h-px flex-1 bg-indigo-500/50"></div>
                 </div>
                 <div className="space-y-2">
@@ -2151,7 +2130,7 @@ function WordRow({
               <div className={word.definitions.length > 0 ? "mt-3" : ""}>
                 <div className="flex items-center gap-2 mb-3">
                   <div className="h-px flex-1 bg-teal-500/50"></div>
-                  <span className="text-xs font-semibold text-teal-400">💬 {t("examples")}</span>
+                  <span className="text-xs font-semibold text-teal-400">{t("examples")}</span>
                   <div className="h-px flex-1 bg-teal-500/50"></div>
                 </div>
                 <ul className="space-y-2">
@@ -2212,9 +2191,8 @@ function WordRow({
                                             onChange={(e) => setChipGroupId(seg.text, e.target.value)}
                                             onClick={(e) => e.stopPropagation()}
                                             disabled={busy}
-                                            className="max-w-[7rem] truncate rounded border border-gray-600 bg-gray-800 px-1 py-0.5 text-[10px] text-gray-200 focus:border-blue-400 focus:outline-none disabled:opacity-50"
-                                            aria-label={`Group for ${seg.text}`}
-                                            title={`Group for ${seg.text}`}
+                                            className="app-field library-destination"
+                                            aria-label={t("librarySegmentDestination").replace("{segment}", seg.text)}
                                           >
                                             <option value="">—</option>
                                             {wordGroups.map((g) => (
@@ -2279,35 +2257,31 @@ function WordRow({
               {onAddToGroup && (
                 <button
                   onClick={(e) => { e.stopPropagation(); onAddToGroup(); }}
-                  className="rounded bg-indigo-700 px-2 py-1 text-xs text-gray-200 hover:bg-indigo-600"
+                  className="app-button app-button-secondary"
                 >
                   {t("addToGroup")}
                 </button>
               )}
               <button
                 onClick={(e) => { e.stopPropagation(); onEdit(); }}
-                className="rounded bg-gray-600 px-2 py-1 text-xs text-gray-200 hover:bg-gray-500"
+                className="app-button app-button-primary"
               >
                 {t("editWord")}
               </button>
+            </div>
+            <div className="library-destructive action-row">
               <button
                 onClick={(e) => { e.stopPropagation(); onDelete(); }}
-                className="rounded bg-red-700 px-2 py-1 text-xs text-gray-200 hover:bg-red-600"
+                className="app-button app-button-danger"
               >
                 {t("deleteWord")}
               </button>
+              {!!groupBNames?.length && <button type="button" disabled={removingFromB}
+                onClick={(e) => { e.stopPropagation(); onRemoveFromGroupB(); }}
+                className="app-button app-button-secondary text-amber-200">
+                {removingFromB ? "…" : t("removeFromGroupB")}
+              </button>}
             </div>
-            {groupBNames && (
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <button
-                  disabled={removingFromB}
-                  onClick={(e) => { e.stopPropagation(); onRemoveFromGroupB(); }}
-                  className="rounded bg-amber-900/50 px-2 py-1 text-xs text-amber-200 hover:bg-amber-800/50 disabled:opacity-50"
-                >
-                  {removingFromB ? "…" : t("removeFromGroupB")}
-                </button>
-              </div>
-            )}
             {removeFromBError && <p className="mt-1 text-xs text-red-400">{removeFromBError}</p>}
           </td>
         </tr>

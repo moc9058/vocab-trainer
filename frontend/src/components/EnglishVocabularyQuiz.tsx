@@ -1,5 +1,6 @@
+import StudyHeader, { StudyHeaderControls } from "./StudyHeader";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { getCurrentSession, startQuiz } from "../api/quiz";
 import { useAnswerOutbox } from "../hooks/useAnswerOutbox";
@@ -54,12 +55,10 @@ export default function EnglishVocabularyQuiz({ warning }: { warning: ReactNode 
   }
 
   return <main className="min-h-screen bg-gray-900 text-gray-100">
-    <header className="mx-auto flex max-w-2xl flex-wrap items-center gap-4 p-4">
-      <Link className="app-button app-button-secondary min-h-11" to={library}>
-        ← {t("englishVocabulary")}
-      </Link>
-      <h1 className="text-xl font-bold">{t("englishVocabularyQuiz")}</h1>
-    </header>
+    <div className="app-page">
+      <StudyHeader title={t("englishVocabularyQuiz")} back={{ to: library, label: t("englishVocabulary") }}
+        controls={<StudyHeaderControls subjectCode="en" />} />
+    </div>
     {session ? (
       <QuizTaking key={session.startedAt} session={session} onComplete={() => {}}
         onBrowse={() => navigate(library)} onStartNew={begin} />

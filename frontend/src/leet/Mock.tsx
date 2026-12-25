@@ -1,3 +1,4 @@
+import StudyHeader, { StudyHeaderControls } from "../components/StudyHeader";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useI18n } from "../i18n/context";
@@ -51,9 +52,8 @@ export function MockHome() {
       setError(notice(err));
     } finally { setBusy(false); }
   }
-  return <main className="app-page leet-page">
-    <Link className="app-button app-button-secondary" to="/leet">← {t("back")}</Link>
-    <h1 className="app-heading mt-4">{t("leetMock")}</h1>
+  return <main className="app-page leet-page py-6">
+    <StudyHeader title={t("leetMock")} back={{ to: "/leet", label: "LEET" }} controls={<StudyHeaderControls />} />
     <p className="app-meta">{t("leetMockDescription")}</p>
     {enabled && <section className="leet-card mt-4"><button className="app-button app-button-primary" disabled={busy} onClick={() => void generate()}>
       {t(preview ? "leetGenerate" : "leetMockPreview")}</button>
@@ -172,9 +172,8 @@ function MockAttemptScreen({ id }: { id: string }) {
   const item = current?.copy.items[0];
   const choicesLocked = attempt?.attempt !== "open" || seconds === 0 || busy;
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-  return <main className="app-page leet-page">
-    <Link className="app-button app-button-secondary" to="/leet/mocks">← {t("back")}</Link>
-    <h1 className="app-heading mt-4">{t("leetMock")}</h1>
+  return <main className="app-page leet-page py-6">
+    <StudyHeader title={t("leetMock")} back={{ to: "/leet/mocks", label: t("leetMock") }} controls={<StudyHeaderControls />} />
     {error && <p role="alert">{t(error)} <button onClick={() => setRefresh(v => v + 1)}>{t("leetRetry")}</button></p>}
     {expiredUnsynced && <p role="alert">{t("leetMockUnsynced")}</p>}
     {attempt && !attempt.attempt && <section className="leet-card mt-4">

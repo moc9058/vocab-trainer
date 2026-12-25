@@ -185,7 +185,7 @@ export default function SpeakingWritingView({ mode, language }: Props) {
   if (phase === "input") {
     return (
       <div className="mx-auto max-w-2xl p-4 sm:p-6 space-y-5">
-        <h2 className="text-lg font-bold text-gray-100">{t("sectionSpeakingWriting")}</h2>
+        <h2 className="app-section-title">{t("sectionSpeakingWriting")}</h2>
 
         <NavigationBar />
 
@@ -237,7 +237,7 @@ export default function SpeakingWritingView({ mode, language }: Props) {
           value={inputText}
           onChange={(e) => setInputText(e.target.value)}
           placeholder={t("swInputPlaceholder")}
-          className="w-full rounded-lg border border-gray-600 bg-gray-800 px-4 py-3 text-gray-100 placeholder-gray-500 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 resize-y"
+          className="app-field w-full resize-y"
           rows={5}
         />
 
@@ -267,7 +267,7 @@ export default function SpeakingWritingView({ mode, language }: Props) {
   if (phase === "loading") {
     return (
       <div className="mx-auto max-w-2xl p-4 sm:p-6 space-y-4">
-        <h2 className="text-lg font-bold text-gray-100">{t("sectionSpeakingWriting")}</h2>
+        <h2 className="app-section-title">{t("sectionSpeakingWriting")}</h2>
         <NavigationBar />
         {error ? (
           <div className="rounded-lg bg-red-900/30 border border-red-700 p-4 space-y-3">

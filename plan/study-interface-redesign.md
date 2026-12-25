@@ -2,6 +2,14 @@
 
 **Implementation proposal · 16 December 2026**
 
+The implemented layout and current LEET behavior are documented in the
+[study interface guide](../docs/study-interface.md). Physical iPhone
+verification is pending a valid Xcode signing account and provisioning
+profile. The original LEET proposal below predates the saved question library,
+per-question explanations, verification drafts, and gated timed mocks.
+Use the current [LEET development reference](../docs/development-reference.md#leet-practice-generator)
+for product behavior and rollout.
+
 Make the first useful thing on each screen easy to find. On Study, that is the
 session the learner wants to resume. In Browse, it is the first matching term.
 In a reading exercise, it is the passage and the question that goes with it.

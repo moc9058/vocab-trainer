@@ -22,7 +22,7 @@ async function mockPractice(page: Page, initial: Assignment, saveFailure = false
           { id: "r1", cells: [{ id: "year", text: "2025" }, { id: "visitors", text: "126" }] },
         ] },
       ] }, ...(paired ? [{ label: "B", blocks: [{ kind: "text" as const, id: "b1", label: "", text: "다른 해석을 제시한다." }] }] : [])],
-      items: Array.from({ length: size }, (_, i) => ({ id: `q${i + 1}`, number: i + 1, stem: lang === "ko" ? "지문의 내용으로 알 수 있는 것은?" : "Which choice is supported?",
+      items: Array.from({ length: size }, (_, i) => ({ id: `q${i + 1}`, number: (paired ? 7 : 1) + i, stem: lang === "ko" ? "지문의 내용으로 알 수 있는 것은?" : "Which choice is supported?",
         display: [], statements: triple ? [
           { label: "ㄱ", text: lang === "ko" ? "등록한 방문객에게 적용된다." : "The policy applies to registered visitors." },
           { label: "ㄴ", text: lang === "ko" ? "미등록 방문객에게만 적용된다." : "The policy applies only to unregistered visitors." },
@@ -129,15 +129,15 @@ for (const fixture of [
     await page.getByRole("button", { name: "Generate", exact: true }).click();
     await expect(page.getByText("Queued", { exact: true })).toBeVisible();
     await expect(page.getByText(/Estimated generation cost.*0\.184762/)).toBeVisible();
-    await page.getByRole("link", { name: /Back/ }).click();
+    await page.getByRole("link", { name: "← LEET", exact: true }).click();
     await page.getByRole("link", { name: /Queued/ }).click();
     release();
     await page.reload();
     await page.getByRole("link", { name: "Open practice" }).click();
-    await expect(page.locator("main [lang]").first()).toHaveAttribute("lang", fixture.language);
-    if (fixture.category === "RC" && fixture.width < 760) {
+    await expect(page.locator("main .leet-prose[lang]").first()).toHaveAttribute("lang", fixture.language);
+    if (fixture.category === "RC" && fixture.width < 968) {
       await expect(page.getByRole("table", { name: "Visits" })).toBeVisible();
-      await page.getByRole("button", { name: "Question", exact: true }).click();
+      await page.locator(".leet-pane-switch").getByRole("button", { name: /^Question 1 · / }).click();
     }
     const radios = page.getByRole("radio");
     await expect(radios).toHaveCount(5);
@@ -162,7 +162,7 @@ for (const fixture of [
     expect(used[0].operationId).toBe(used[1].operationId);
     expect(used[2].revision).toBe(1);
     await page.reload();
-    if (fixture.category === "RC" && fixture.width < 760) await page.getByRole("button", { name: "Question", exact: true }).click();
+    if (fixture.category === "RC" && fixture.width < 968) await page.locator(".leet-pane-switch").getByRole("button", { name: /^Question 1 · / }).click();
     await expect(radios.nth(1)).toBeChecked();
     await expect(page.getByRole("button", { name: "Submit practice" })).toHaveCount(0);
     await expect(page.getByText("Supported by the reading for q1.")).toHaveCount(0);
@@ -180,6 +180,9 @@ for (const fixture of [
     }
     await page.getByRole("link", { name: "Evidence in the reading" }).click();
     await expect(page.locator("#leet-evidence-a1")).toBeFocused();
+    await expect(page.locator("#leet-evidence-a1")).toHaveAttribute("data-cited", "");
+    await page.getByRole("button", { name: "Return to explanation" }).click();
+    await expect(page.getByRole("link", { name: "Evidence in the reading" })).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     expect(requests.some(r => r.language === fixture.language && r.category === fixture.category && r.difficulty === (fixture.category === "LR" ? "hard" : "easy"))).toBeTruthy();
   });
@@ -193,7 +196,7 @@ test("saved questions can be opened directly from the library or latest shortcut
   await page.getByRole("link", { name: "Latest question" }).click();
   await expect(page).toHaveURL(/sessions\/session\/questions\/q1$/);
   await expect(page.getByRole("heading", { name: "Question 1", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: /Back/ }).click();
+  await page.getByRole("link", { name: "← All questions", exact: true }).click();
   await expect(page.getByRole("heading", { name: "All questions" })).toBeVisible();
   await expect(page.getByText(/Estimated generation cost.*0\.184762/)).toBeVisible();
   await page.getByRole("link", { name: "2. Which choice is supported?" }).click();
@@ -214,6 +217,39 @@ test("older LSAT practice retains its saved pair and A–E labels", async ({ pag
   await expect(page.getByRole("radio").first()).toHaveAccessibleName(/^A/);
   await page.getByRole("button", { name: "Reading", exact: true }).click();
   await expect(page.getByRole("region", { name: "Reading B" })).toBeVisible();
+});
+
+test("paired reading keeps the passage anchor, question number and cleared choice across layouts", async ({ page }, info) => {
+  const { used, release } = await mockPractice(page, { language: "ko", category: "RC" }, false, true);
+  release();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/leet/sessions/session/questions/q3");
+  await expect(page.getByRole("heading", { name: "Question 9", exact: true })).toBeVisible();
+  const choices = page.getByRole("radio");
+  await choices.first().check();
+  await expect(page.getByText("1 answered · 7 unanswered", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Reading", exact: true }).click();
+  const pane = page.locator("[data-leet-reading]");
+  await pane.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  const scrollTop = () => pane.evaluate(el => el.scrollTop);
+  const before = await scrollTop();
+  expect(before).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Question 10 · Unanswered", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Question 10", exact: true })).toBeVisible();
+  await expect(pane).toBeHidden();
+  await page.getByRole("button", { name: "Reading", exact: true }).click();
+  await expect.poll(scrollTop).toBe(before);
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await expect(page.getByRole("heading", { name: "Question 10", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Reading B" })).toBeVisible();
+  await info.attach("paired reading 1280", { body: await page.screenshot(), contentType: "image/png" });
+  await page.getByRole("button", { name: "Question 9 · Answered", exact: true }).click();
+  await expect(choices.first()).toBeChecked();
+  await page.getByRole("button", { name: "Clear answer", exact: true }).click();
+  await expect.poll(() => used.at(-1)?.index).toBeNull();
+  await page.reload();
+  await expect(choices.first()).not.toBeChecked();
+  await expect(page.getByText("0 answered · 8 unanswered", { exact: true })).toBeVisible();
 });
 
 test("withheld generation shows the readable question as an unverified draft", async ({ page }) => {

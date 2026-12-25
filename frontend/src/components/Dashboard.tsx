@@ -2,8 +2,7 @@ import { useCaptureNavigationBlocker } from '../hooks/useCaptureNavigation';
 import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate, useLocation, Navigate } from "react-router-dom";
 import { useI18n } from "../i18n/context";
-import { uiLanguages } from "../i18n/translations";
-import { useSettings } from "../settings/context";
+import StudyHeader, { InterfaceLanguageControl } from "./StudyHeader";
 import SettingsModal from "./SettingsModal";
 import { getCurrentSession, startQuiz } from "../api/quiz";
 import { startGrammarQuiz, getCurrentGrammarSession } from "../api/grammar";
@@ -68,8 +67,7 @@ export default function Dashboard() {
   // the rendered category and the route can never disagree.
   const articleQuizCategory: ArticleQuizCategory | null =
     subPath === "/import-quiz-a" ? "A" : subPath === "/import-quiz-b" ? "B" : null;
-  const { t, language: uiLang, setLanguage } = useI18n();
-  const { settings } = useSettings();
+  const { t } = useI18n();
   // Keep session-refetching reads behind the same serial boundary as local-first answers.
   // Quiz screens subscribe separately for their badges; the queue itself is module-level.
   const quizOutbox = useAnswerOutbox();
@@ -625,61 +623,22 @@ export default function Dashboard() {
 
   return (
     <div className="flex min-h-screen flex-col bg-gray-900">
-      <header className="border-b border-[var(--study-divider)] bg-gray-800">
-        <div className="app-page action-row justify-between py-2">
-          <div className="action-row">
-            <button
-              onClick={goHome}
-              className="text-base sm:text-xl font-bold text-gray-100 hover:text-gray-300 transition-colors"
-            >
-              {t("appTitle")}
-            </button>
-            {language && <span lang={isoCode} className="app-meta font-semibold">
-              {ALL_KNOWN_LANGUAGES.find(item => item.code === isoCode)?.nativeLabel ?? language}
-            </span>}
-          </div>
-          <div className="action-row">
-            <div className="action-row">
-              {settings.languageOrder
-                .filter((c) => settings.activeUiLanguages.includes(c) && (uiLanguages as readonly string[]).includes(c))
-                .map((lang) => (
-                <button
-                  key={lang}
-                  onClick={() => setLanguage(lang as typeof uiLang)}
-                  aria-pressed={uiLang === lang}
-                  lang={lang}
-                  className="app-button app-tab"
-                >
-                  {lang.toUpperCase()}
-                </button>
-              ))}
-            </div>
-            <button
-              onClick={() => setShowSettingsModal(true)}
-              className="app-button app-button-secondary"
-              aria-label={t("settings")}
-              title={t("settings")}
-            >
-              &#9881;
-            </button>
-            {showBackButton ? (
-              <button
-                onClick={goHome}
-                className="app-button app-button-secondary"
-              >
-                {t("back")}
+      <div className="study-masthead">
+        <div className="app-page">
+          <StudyHeader
+            title={ALL_KNOWN_LANGUAGES.find(item => item.code === isoCode)?.nativeLabel ?? language ?? t("appTitle")}
+            titleLanguage={isoCode}
+            back={showBackButton ? { label: t("studyHomeHeading"), onClick: goHome } : { label: t("languages"), to: "/" }}
+            controls={<>
+              <InterfaceLanguageControl />
+              <button onClick={() => setShowSettingsModal(true)} className="app-button app-button-secondary"
+                aria-label={t("settings")} title={t("settings")}>
+                <span aria-hidden="true">&#9881;</span>
               </button>
-            ) : (
-              <button
-                onClick={() => navigate("/")}
-                className="app-button app-button-secondary"
-              >
-                ← {t("languages")}
-              </button>
-            )}
-          </div>
+            </>}
+          />
         </div>
-      </header>
+      </div>
       {showSettingsModal && (
         <SettingsModal onClose={() => setShowSettingsModal(false)} currentLanguageCode={isoCode} />
       )}

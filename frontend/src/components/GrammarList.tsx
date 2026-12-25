@@ -68,70 +68,10 @@ interface ItemProps {
   displayGrammarDefEntries: (record: Record<string, string>) => [string, string][];
 }
 
-/** The detail footer's actions, rendered twice by `GrammarDetail`: phone-sized at the TOP
- *  below `md` (the detail can run long, and delete was buried at the bottom with 24px
- *  targets) and in the original bottom spot from `md`. */
-function GrammarActionButtons({
-  size,
-  className,
-  onEdit,
-  onAddToGroup,
-  onRemoveFromGroup,
-  onDelete,
-}: {
-  size: "phone" | "desktop";
-  className: string;
-  onEdit: () => void;
-  onAddToGroup: () => void;
-  onRemoveFromGroup: (() => void) | null;
-  onDelete: () => void;
-}) {
-  const { t } = useI18n();
-  const pad = size === "phone" ? "px-3 py-2 text-sm" : "px-2 py-1 text-xs";
-  return (
-    <div className={className}>
-      <button
-        onClick={(e) => { e.stopPropagation(); onEdit(); }}
-        className={`rounded bg-gray-600 ${pad} text-gray-200 hover:bg-gray-500`}
-      >
-        {t("editGrammar")}
-      </button>
-      <button
-        onClick={(e) => { e.stopPropagation(); onAddToGroup(); }}
-        className={`rounded bg-gray-600 ${pad} text-gray-200 hover:bg-gray-500`}
-      >
-        {t("addToGroup")}
-      </button>
-      {onRemoveFromGroup && (
-        <button
-          onClick={(e) => { e.stopPropagation(); onRemoveFromGroup(); }}
-          className={`rounded bg-amber-900/50 ${pad} text-amber-200 hover:bg-amber-800/50`}
-        >
-          {t("removeFromGroup")}
-        </button>
-      )}
-      <button
-        onClick={(e) => { e.stopPropagation(); onDelete(); }}
-        className={`rounded bg-red-900/50 ${pad} text-red-300 hover:bg-red-800/50`}
-      >
-        {t("deleteGrammar")}
-      </button>
-    </div>
-  );
-}
-
 function GrammarDetail({ item, onEdit, onDelete, onAddToGroup, onRemoveFromGroup, groupBNames, onRemoveFromGroupB, removingFromB, removeFromBError, displayGrammarDefEntries }: ItemProps) {
   const { t } = useI18n();
   return (
     <div className="mt-3 border-t border-gray-700 pt-3">
-      <GrammarActionButtons
-        size="phone"
-        className="mb-3 flex flex-wrap gap-2 md:hidden"
-        onEdit={onEdit}
-        onAddToGroup={onAddToGroup}
-        onRemoveFromGroup={onRemoveFromGroup}
-        onDelete={onDelete}
-      />
       {item.descriptions?.map((d, di) => {
         const entries = displayGrammarDefEntries(d.text || {});
         return (
@@ -195,29 +135,32 @@ function GrammarDetail({ item, onEdit, onDelete, onAddToGroup, onRemoveFromGroup
         </div>
       )}
 
-      {groupBNames && (
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="min-w-0 max-w-full [overflow-wrap:anywhere] rounded border border-amber-600/60 bg-amber-900/30 px-1.5 py-0.5 text-xs font-medium text-amber-300">
-            ✓ {t("importInGroupB")}: {groupBNames.join(", ")}
-          </span>
-          <button
-            disabled={removingFromB}
-            onClick={(e) => { e.stopPropagation(); onRemoveFromGroupB(); }}
-            className="rounded bg-amber-900/50 px-3 py-2 text-sm text-amber-200 hover:bg-amber-800/50 disabled:opacity-50 md:px-2 md:py-1 md:text-xs"
-          >
-            {removingFromB ? "…" : t("removeFromGroupB")}
-          </button>
-        </div>
-      )}
-      {removeFromBError && <p className="mt-1 text-xs text-red-400">{removeFromBError}</p>}
-      <GrammarActionButtons
-        size="desktop"
-        className="mt-3 hidden md:flex flex-wrap gap-2"
-        onEdit={onEdit}
-        onAddToGroup={onAddToGroup}
-        onRemoveFromGroup={onRemoveFromGroup}
-        onDelete={onDelete}
-      />
+      {groupBNames?.length ? (
+        <p className="app-meta mt-3 text-amber-200 [overflow-wrap:anywhere]">
+          {t("categoryBLabel")} · {groupBNames.join(", ")}
+        </p>
+      ) : null}
+      <div className="action-row mt-3">
+        <button onClick={(e) => { e.stopPropagation(); onEdit(); }} className="app-button app-button-primary">
+          {t("editGrammar")}
+        </button>
+        <button onClick={(e) => { e.stopPropagation(); onAddToGroup(); }} className="app-button app-button-secondary">
+          {t("addToGroup")}
+        </button>
+      </div>
+      <div className="library-destructive action-row">
+        <button onClick={(e) => { e.stopPropagation(); onDelete(); }} className="app-button app-button-danger">
+          {t("deleteGrammar")}
+        </button>
+        {onRemoveFromGroup && <button onClick={(e) => { e.stopPropagation(); onRemoveFromGroup(); }}
+          className="app-button app-button-secondary text-amber-200">{t("removeFromGroup")}</button>}
+        {!!groupBNames?.length && <button disabled={removingFromB}
+          onClick={(e) => { e.stopPropagation(); onRemoveFromGroupB(); }}
+          className="app-button app-button-secondary text-amber-200">
+          {removingFromB ? "…" : t("removeFromGroupB")}
+        </button>}
+      </div>
+      {removeFromBError && <p role="alert" className="app-meta mt-1 text-red-400">{removeFromBError}</p>}
     </div>
   );
 }
@@ -641,103 +584,91 @@ export default function GrammarList({ language, onQueue, onGrammarQueue, onGramm
   const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.has(id));
   const somePageSelected = pageIds.some((id) => selectedIds.has(id));
 
+  const filterCount = Number(!!selectedGroupId) + Number(!!level);
+
   return (
-    <div className="mx-auto max-w-4xl p-4 sm:p-6">
-      {/* flex-wrap on both: four px-4 buttons beside the title overflow a 375px viewport. */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold text-gray-100">{t("grammarBrowse")}</h2>
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() => setShowAddModal(true)}
-            className="rounded-lg border border-gray-600 px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
-          >
-            {t("addGrammar")}
-          </button>
-          <button
-            disabled={uploading}
-            onClick={() => jsonFileInputRef.current?.click()}
-            className="rounded-lg border border-gray-600 px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700 disabled:opacity-50"
-          >
-            {uploading ? "..." : t("uploadDraftsJson")}
-          </button>
-          <input
-            ref={jsonFileInputRef}
-            type="file"
-            accept=".json,application/json"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (file) handleDraftsJsonFile(file);
+    <section aria-label={t("grammarBrowse")} className="py-3">
+      <div className="grid gap-2 border-b border-[var(--study-divider)] pb-3 mb-3">
+        <div className="library-search">
+          <SearchPreviewInput
+            value={search}
+            onChange={setSearch}
+            entries={previewEntries}
+            onSelect={(entry) => {
+              // Fetch by id — the selection may sit outside the current page/filter.
+              getGrammarItemsByIds(language, [entry.id])
+                .then(({ items: fetched }) => { if (fetched[0]) setEditingItem(fetched[0]); })
+                .catch(() => {});
             }}
+            onFirstFocus={() => setPreviewEnabled(true)}
+            allowMeaningToggle
+            searchIn={searchIn}
+            onSearchInChange={setSearchIn}
+            placeholder={t("searchGrammar")}
+            className="min-w-0"
           />
+          <button onClick={() => setShowAddModal(true)} className="app-button app-button-primary">{t("addGrammar")}</button>
         </div>
+        <div className="library-disclosures">
+          <details className="library-tools">
+            <summary className="app-button app-button-secondary">
+              {t("libraryFilters")}{filterCount > 0 && ` (${filterCount})`}
+            </summary>
+            <div className="action-row library-tools-content">
+              <select
+                aria-label={t("grammarGroups")}
+                value={selectedGroupId}
+                onChange={(e) => { setSelectedGroupId(e.target.value); setPage(1); }}
+                className="app-field"
+              >
+                <option value="">{t("grammarGroups")}: All</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name} ({g.grammarIds.length})
+                  </option>
+                ))}
+              </select>
+              {levelOptions && (
+                <select
+                  aria-label={t("level")}
+                  value={level}
+                  onChange={(e) => { setLevel(e.target.value); setPage(1); }}
+                  className="app-field"
+                >
+                  <option value="">{t("level")}</option>
+                  {levelOptions.map((lv) => (
+                    <option key={lv} value={lv}>{lv}</option>
+                  ))}
+                </select>
+              )}
+              {filterCount > 0 && <button className="app-button app-button-secondary" onClick={() => {
+                setSelectedGroupId("");
+                setLevel("");
+                setPage(1);
+              }}>{t("libraryClearFilters")}</button>}
+            </div>
+          </details>
+          <details className="library-tools">
+            <summary className="app-button app-button-secondary">{t("libraryTools")}</summary>
+            <div className="action-row library-tools-content">
+              <button className="app-button app-button-secondary" disabled={uploading}
+                onClick={() => jsonFileInputRef.current?.click()}>{uploading ? "…" : t("uploadDraftsJson")}</button>
+              <button className="app-button app-button-secondary"
+                onClick={() => { setGroupPickerCategory("A"); setGroupPickerIds([]); }}>{t("manageGroups")}</button>
+              <button className="app-button app-button-secondary"
+                onClick={() => { setGroupPickerCategory("B"); setGroupPickerIds([]); }}>{t("manageGroupB")}</button>
+            </div>
+          </details>
+        </div>
+        <input ref={jsonFileInputRef} type="file" accept=".json,application/json" className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) handleDraftsJsonFile(file);
+          }} />
+        {uploadStatus && <p role={uploadStatus.ok ? "status" : "alert"}
+          className={uploadStatus.ok ? "text-green-300" : "text-red-300"}>{uploadStatus.message}</p>}
       </div>
-
-      {uploadStatus && (
-        <p className={`mb-3 text-sm ${uploadStatus.ok ? "text-green-400" : "text-red-400"}`}>
-          {uploadStatus.message}
-        </p>
-      )}
-
-      {/* Group + level filters */}
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <select
-          value={selectedGroupId}
-          onChange={(e) => { setSelectedGroupId(e.target.value); setPage(1); }}
-          className="rounded-lg border border-gray-600 bg-gray-800 px-3 py-1.5 text-sm text-gray-100 focus:border-blue-400 focus:outline-none"
-        >
-          <option value="">{t("grammarGroups")}: All</option>
-          {groups.map((g) => (
-            <option key={g.id} value={g.id}>
-              {g.name} ({g.grammarIds.length})
-            </option>
-          ))}
-        </select>
-        {levelOptions && (
-          <select
-            value={level}
-            onChange={(e) => { setLevel(e.target.value); setPage(1); }}
-            className="rounded-lg border border-gray-600 bg-gray-800 px-3 py-1.5 text-sm text-gray-100 focus:border-blue-400 focus:outline-none"
-          >
-            <option value="">{t("level")}</option>
-            {levelOptions.map((lv) => (
-              <option key={lv} value={lv}>{lv}</option>
-            ))}
-          </select>
-        )}
-        <button
-          onClick={() => { setGroupPickerCategory("A"); setGroupPickerIds([]); }}
-          className="rounded-lg border border-gray-600 px-3 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
-        >
-          {t("manageGroups")}
-        </button>
-        <button
-          onClick={() => { setGroupPickerCategory("B"); setGroupPickerIds([]); }}
-          className="rounded-lg border border-amber-700/60 px-3 py-1.5 text-sm text-amber-300 hover:bg-gray-700"
-        >
-          {t("manageGroupB")}
-        </button>
-      </div>
-
-      {/* Search */}
-      <SearchPreviewInput
-        value={search}
-        onChange={setSearch}
-        entries={previewEntries}
-        onSelect={(entry) => {
-          // Fetch by id — the selection may sit outside the current page/filter.
-          getGrammarItemsByIds(language, [entry.id])
-            .then(({ items: fetched }) => { if (fetched[0]) setEditingItem(fetched[0]); })
-            .catch(() => {});
-        }}
-        onFirstFocus={() => setPreviewEnabled(true)}
-        allowMeaningToggle
-        searchIn={searchIn}
-        onSearchInChange={setSearchIn}
-        placeholder={t("searchGrammar")}
-        className="mb-4 w-full"
-      />
 
       {/* OCR drafts panel */}
       {drafts.length > 0 && (
@@ -1144,6 +1075,6 @@ export default function GrammarList({ language, onQueue, onGrammarQueue, onGramm
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }

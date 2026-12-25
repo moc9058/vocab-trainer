@@ -35,12 +35,6 @@
 .leet-key { border-top: 1px solid var(--study-divider); padding-top: 1rem; }
 .leet-key ul { list-style: disc; padding-inline-start: 1.25rem; margin-top: 0.6rem; }
 .leet-key a { text-decoration: underline; text-underline-offset: 0.2em; }
-@media (min-width: 760px) {
-  .leet-pane-switch { display: none; }
-  .leet-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
-  .leet-split [data-active=false] { display: block; }
-  .leet-reading { position: sticky; top: 1rem; }
-}
 .leet-library-questions a {
   display: block;
   min-height: 44px;
@@ -58,4 +52,38 @@
 }
 .leet-mock-nav button[aria-current="step"] {
   outline: 2px solid currentColor;
+}
+
+.leet-setup-layout { display: grid; align-items: start; gap: 24px; }
+.leet-setup-layout > section { min-width: 0; }
+.leet-history {
+  display: block;
+  border-radius: var(--study-radius);
+  background: var(--study-surface);
+}
+.leet-history > li { border: 0; border-radius: 0; background: transparent; }
+.leet-history > li + li { border-top: 1px solid var(--study-divider); }
+.leet-history > li > a { min-height: 44px; overflow-wrap: anywhere; }
+.leet-practice { max-width: var(--study-workspace); container-type: inline-size; }
+.study-passage, .leet-passage { max-width: var(--study-prose); margin-inline: auto; }
+.leet-passage .leet-prose { font-size: 1.125rem; line-height: 1.75; }
+.leet-choice:hover:has(input:not(:disabled)) { background: var(--study-hover); }
+.leet-choice:has(input:checked) { background: var(--study-selected); }
+.leet-choice[data-key=true] { border-color: var(--study-success-border); background: var(--study-success-surface); }
+.leet-choice input { accent-color: var(--study-accent); }
+.leet-reference, .leet-key a { color: var(--study-reference); text-decoration: underline; text-underline-offset: 0.2em; }
+.leet-practice [data-cited] { background: var(--study-reference-surface); }
+.leet-save-line { min-height: 44px; margin-block-start: 8px; }
+.leet-wide-position { display: none; }
+.leet-practice:not(:has(.leet-split)) .leet-question { width: min(100%, 50rem); margin-inline: auto; }
+.leet-reading { overflow-anchor: none; padding-block-end: 1.5rem; }
+@media (min-width: 56rem) {
+  .leet-setup-layout { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+}
+@container (min-width: 57.5rem) {
+  .leet-pane-switch { display: none; }
+  .leet-wide-position { display: block; }
+  .leet-split { grid-template-columns: minmax(32rem, 1fr) minmax(24rem, 0.85fr); gap: 1.5rem; align-items: start; }
+  .leet-split [data-active=false] { display: block; }
+  .leet-reading { position: sticky; top: 1rem; }
 }

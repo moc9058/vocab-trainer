@@ -331,7 +331,7 @@ export default function TranslationView({ mode, language }: Props) {
   if (phase === "input") {
     return (
       <div className="mx-auto max-w-2xl p-4 sm:p-6 space-y-5">
-        <h2 className="text-lg font-bold text-gray-100">{t("sectionTranslation")}</h2>
+        <h2 className="app-section-title">{t("sectionTranslation")}</h2>
 
         {phase === "input" && <TranslationNavBar />}
 
@@ -339,7 +339,7 @@ export default function TranslationView({ mode, language }: Props) {
           value={inputText}
           onChange={(e) => setInputText(e.target.value)}
           placeholder={t("enterTextPlaceholder")}
-          className="w-full rounded-lg border border-gray-600 bg-gray-800 px-4 py-3 text-gray-100 placeholder-gray-500 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500 resize-y"
+          className="app-field w-full resize-y"
           rows={4}
         />
 
@@ -348,9 +348,10 @@ export default function TranslationView({ mode, language }: Props) {
           <textarea
             value={contextText}
             onChange={(e) => setContextText(e.target.value)}
+            aria-label={t("contextLabel")}
             placeholder={t("contextPlaceholder")}
             maxLength={2000}
-            className="w-full rounded-lg border border-gray-600 bg-gray-800 px-4 py-2 text-sm text-gray-100 placeholder-gray-500 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500 resize-y"
+            className="app-field w-full resize-y"
             rows={2}
           />
         </div>
@@ -396,7 +397,7 @@ export default function TranslationView({ mode, language }: Props) {
     const decomposedSentenceCount = (decomposeChunks.match(/"text"\s*:/g) ?? []).length;
     return (
       <div className="mx-auto max-w-2xl p-4 sm:p-6 space-y-4">
-        <h2 className="text-lg font-bold text-gray-100">{t("translating")}</h2>
+        <h2 className="app-section-title">{t("translating")}</h2>
         <TranslationNavBar />
 
         {error && (

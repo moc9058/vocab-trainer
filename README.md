@@ -1453,9 +1453,9 @@ React hooks (`useState`, `useEffect`) + Context API (`I18nProvider` for UI langu
 ### Styling
 
 Tailwind CSS 4 utilities share the [study theme and responsive controls](frontend/src/index.css).
-[Mathematics](frontend/src/math/math.css) builds on the same theme. The
-[web and iPhone redesign plan](plan/study-interface-redesign.md) describes the
-proposed next steps and their dependencies on LEET.
+[Mathematics](frontend/src/math/math.css) and [LEET](frontend/src/leet/leet.css) use the same theme.
+The [study interface guide](docs/study-interface.md) describes the web and
+iPhone layouts and links to the checked Browse and LEET reading fixtures.
 
 ---
 

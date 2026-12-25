@@ -1,3 +1,4 @@
+import StudyHeader, { InterfaceLanguageControl } from "./StudyHeader";
 import { useSearchParams } from "react-router-dom";
 import { useI18n } from "../i18n/context";
 import { useAuth } from "../auth/context";
@@ -33,7 +34,7 @@ export default function LoginPage() {
 
   return (
     <main className="app-page flex min-h-screen flex-col items-start justify-center py-8">
-      <h1 className="app-heading mb-2">{t("appTitle")}</h1>
+      <div className="w-full"><StudyHeader title={t("appTitle")} controls={<InterfaceLanguageControl />} /></div>
       <p className="app-meta mb-6">{t("signInPrompt") ?? "Sign in to continue"}</p>
 
       {error && (

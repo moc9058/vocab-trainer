@@ -27,6 +27,7 @@ test('selectors disable English and keyboard navigation still opens Chinese', as
   await expect(english).toBeDisabled();
   const chinese = page.getByRole('button', { name: /Chinese/ });
   await expect(chinese).toBeEnabled();
+  await page.getByRole('button', { name: 'Settings' }).focus();
   await page.keyboard.press('Tab');
   await expect(chinese).toBeFocused();
   await page.keyboard.press('Enter');
@@ -35,7 +36,7 @@ test('selectors disable English and keyboard navigation still opens Chinese', as
   await expect(page.getByRole('button', { name: 'EN', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'JA', exact: true }).click();
   await page.getByRole('button', { name: 'EN', exact: true }).click();
-  await expect(page.getByRole('button', { name: /Languages/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Languages/ })).toBeVisible();
 
   await page.goto('/tests/browser/harness.html?mode=language-select');
   await expect(page.getByRole('button', { name: /English.*Temporarily unavailable/ })).toBeDisabled();
@@ -386,6 +387,41 @@ for (const [width, lang, resume, mixed, word, grammar] of [
     }
   });
 }
+
+test('one resumable quiz remains available when another session fails to load', async ({ page }) => {
+  await mockApp(page);
+  let fail = true;
+  await page.route('**/api/quiz/session/language/chinese', route => route.fulfill({ json: studySession }));
+  await page.route('**/api/grammar-quiz/session/language/chinese', route =>
+    route.fulfill({ status: fail ? 503 : 404, json: {} }));
+  await page.goto('/chinese');
+  const resume = page.getByRole('button', { name: 'Resume · Word Quiz', exact: true });
+  await expect(resume).toBeVisible();
+  await page.getByRole('button', { name: 'Grammar', exact: true }).click();
+  await expect(resume).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Some study sessions could not be loaded.');
+  fail = false;
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(resume).toBeVisible();
+});
+
+test('practice subjects are available while the language list recovers', async ({ page }) => {
+  await mockApp(page);
+  let fail = true;
+  await page.route('**/api/languages/', route =>
+    fail ? route.fulfill({ status: 503, json: {} }) : route.fulfill({ json: [] }));
+  await page.route('**/api/leet/options', route => route.fulfill({ json: { enabled: true, available: false } }));
+  await page.goto('/');
+  await expect(page.getByRole('alert')).toContainText('Could not load study languages.');
+  const practice = page.getByRole('region', { name: 'Practice' });
+  await expect(practice.getByRole('button', { name: /Mathematics/ })).toBeVisible();
+  await expect(practice.getByRole('button', { name: /^LEET/ })).toBeVisible();
+  fail = false;
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(practice.getByRole('button', { name: /^LEET/ })).toBeVisible();
+});
 
 test('Imports starts both article quizzes with their matching pools', async ({ page }) => {
   await mockApp(page);

@@ -58,6 +58,8 @@ export default function EmptyState({ language, deferSessionLoad = false, onResum
   const [combinedSession, setCombinedSession] = useState<CombinedQuizSession | null>(null);
   const [mixedSession, setMixedSession] = useState<CombinedQuizSession | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [wordGrammarTab, setWordGrammarTab] = useState<"word" | "grammar">("word");
 
   useEffect(() => {
@@ -66,6 +68,7 @@ export default function EmptyState({ language, deferSessionLoad = false, onResum
       return;
     }
     setLoading(true);
+    setLoadFailed(false);
     if (deferSessionLoad) {
       return;
     }
@@ -75,16 +78,14 @@ export default function EmptyState({ language, deferSessionLoad = false, onResum
         // `allSettled`, not `all`: these getters now reject on a transport failure instead of
         // swallowing everything into `null`, and one domain being unreachable must not hide
         // the other resume buttons.
-        const [vocabResult, grammarResult, combinedResult, mixedResult] = await Promise.allSettled([
+        const results = await Promise.allSettled([
           getCurrentSession(language),
           getCurrentGrammarSession(language),
           SHOW_LEGACY_GROUP_QUIZZES ? getCurrentCombinedSession(language) : Promise.resolve(null),
           // The mixed quiz is Chinese-only, so don't spend a request looking for a session
           // that can never exist elsewhere.
           showMixed ? getCurrentCombinedSession(language, "mixed") : Promise.resolve(null),
-        ]).then((results) =>
-          results.map((r) => (r.status === "fulfilled" ? r.value : null))
-        );
+        ] as const);
         if (!cancelled) {
           const resumable = <T extends QuizSession | GrammarQuizSession | CombinedQuizSession>(
             session: T | null
@@ -95,34 +96,40 @@ export default function EmptyState({ language, deferSessionLoad = false, onResum
             )
               ? session
               : null;
-          setVocabSession(resumable(vocabResult as QuizSession | null));
-          setGrammarSession(resumable(grammarResult as GrammarQuizSession | null));
-          setCombinedSession(resumable(combinedResult as CombinedQuizSession | null));
-          setMixedSession(resumable(mixedResult as CombinedQuizSession | null));
+          const [vocab, grammar, combined, mixed] = results;
+          if (vocab.status === "fulfilled") setVocabSession(resumable(vocab.value));
+          if (grammar.status === "fulfilled") setGrammarSession(resumable(grammar.value));
+          if (combined.status === "fulfilled") setCombinedSession(resumable(combined.value));
+          if (mixed.status === "fulfilled") setMixedSession(resumable(mixed.value));
+          setLoadFailed(results.some(result => result.status === "rejected"));
         }
-      } catch {
-        // ignore
       } finally {
         if (!cancelled) setLoading(false);
       }
     })();
     return () => { cancelled = true; };
-  }, [language, showMixed, deferSessionLoad]);
+  }, [language, showMixed, deferSessionLoad, loadAttempt]);
 
   const sections = {
     "word-grammar": (
       <section className="study-section study-library">
         <h2 className="app-section-title">{t("sectionWordGrammar")}</h2>
         {loading && <p role="status" className="app-meta">{t("studySessionsLoading")}</p>}
-        {SHOW_LEGACY_GROUP_QUIZZES && (
-          <StudyTask title={t("combinedQuiz")} onStart={onCombinedQuiz}
-            resume={!loading && combinedSession ? () => onResumeCombined(combinedSession) : undefined}
-            progress={combinedSession && <SessionProgress session={combinedSession} />} />
-        )}
-        {showMixed && (
-          <StudyTask title={t("studyMixedQuiz")} onStart={onMixedQuiz}
-            resume={!loading && mixedSession ? () => onResumeMixed(mixedSession) : undefined}
-            progress={mixedSession && <SessionProgress session={mixedSession} />} />
+        {loadFailed && <div className="action-row">
+          <p role="alert" className="app-meta">{t("studySessionLoadFailed")}</p>
+          <button className={secondary} onClick={() => setLoadAttempt(n => n + 1)}>{t("retry")}</button>
+        </div>}
+        {!loading && (vocabSession || grammarSession || combinedSession || mixedSession) && (
+          <div className="study-task-list">
+            {mixedSession && <StudyTask title={t("studyMixedQuiz")} onStart={onMixedQuiz}
+              resume={() => onResumeMixed(mixedSession)} progress={<SessionProgress session={mixedSession} />} />}
+            {combinedSession && <StudyTask title={t("combinedQuiz")} onStart={onCombinedQuiz}
+              resume={() => onResumeCombined(combinedSession)} progress={<SessionProgress session={combinedSession} />} />}
+            {vocabSession && <StudyTask title={t("startWordQuiz")} onStart={onStartNew}
+              resume={() => onResume(vocabSession)} progress={<SessionProgress session={vocabSession} />} />}
+            {grammarSession && <StudyTask title={t("grammarQuiz")} onStart={onGrammarQuiz}
+              resume={() => onResumeGrammar(grammarSession)} progress={<SessionProgress session={grammarSession} />} />}
+          </div>
         )}
         <div className="action-row" role="group" aria-label={t("sectionWordGrammar")}>
           <button onClick={() => setWordGrammarTab("word")} aria-pressed={wordGrammarTab === "word"}
@@ -130,20 +137,18 @@ export default function EmptyState({ language, deferSessionLoad = false, onResum
           <button onClick={() => setWordGrammarTab("grammar")} aria-pressed={wordGrammarTab === "grammar"}
             className="app-button app-tab flex-1">{t("sectionGrammar")}</button>
         </div>
-        {!loading && vocabSession && (
-          <StudyTask title={t("startWordQuiz")} onStart={onStartNew} resume={() => onResume(vocabSession)}
-            progress={<SessionProgress session={vocabSession} />} />
-        )}
-        {!loading && grammarSession && (
-          <StudyTask title={t("grammarQuiz")} onStart={onGrammarQuiz} resume={() => onResumeGrammar(grammarSession)}
-            progress={<SessionProgress session={grammarSession} />} />
-        )}
-        {wordGrammarTab === "word" && (loading || !vocabSession) && (
-          <StudyTask title={t("startWordQuiz")} onStart={onStartNew} />
-        )}
-        {wordGrammarTab === "grammar" && (loading || !grammarSession) && (
-          <StudyTask title={t("grammarQuiz")} onStart={onGrammarQuiz} />
-        )}
+        <div className="study-task-list">
+          {wordGrammarTab === "word" && (loading || !vocabSession) && (
+            <StudyTask title={t("startWordQuiz")} onStart={onStartNew} />
+          )}
+          {wordGrammarTab === "grammar" && (loading || !grammarSession) && (
+            <StudyTask title={t("grammarQuiz")} onStart={onGrammarQuiz} />
+          )}
+          {showMixed && (loading || !mixedSession) && <StudyTask title={t("studyMixedQuiz")} onStart={onMixedQuiz} />}
+          {SHOW_LEGACY_GROUP_QUIZZES && (loading || !combinedSession) && (
+            <StudyTask title={t("combinedQuiz")} onStart={onCombinedQuiz} />
+          )}
+        </div>
         <div className="action-row">
           {wordGrammarTab === "word" ? <>
             <button onClick={onBrowse} className={secondary}>{t("browseWords")}</button>
@@ -186,7 +191,7 @@ export default function EmptyState({ language, deferSessionLoad = false, onResum
 
   return (
     <div className="app-page py-6 sm:py-8">
-      <h1 className="app-heading mb-6">{t("studyHomeHeading")}</h1>
+      <h2 className="app-section-title mb-4">{t("studyHomeHeading")}</h2>
       <div className="study-sections">
         {sectionOrder.map(section => Object.hasOwn(sections, section) && (
           <Fragment key={section}>{sections[section as keyof typeof sections]}</Fragment>
