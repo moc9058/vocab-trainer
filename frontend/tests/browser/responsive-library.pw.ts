@@ -95,7 +95,7 @@ for (const width of [320, 390, 768, 1280]) {
     expect(saveBox.x - cancelBox.x - cancelBox.width).toBeGreaterThanOrEqual(8);
     await noPageOverflow(page);
     await testInfo.attach("expanded library", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
-    await save.click({ position: { x: 2, y: 2 } });
+    await save.click();
     await expect.poll(() => writes.length).toBe(1);
     expect(writes[0].examples?.[0].segments).toEqual([{ text: "了解情况", transliteration: "ǎ" }]);
     await expect(opener).toHaveAttribute("aria-expanded", "true");

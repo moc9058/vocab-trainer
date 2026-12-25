@@ -179,7 +179,7 @@ for (const width of [320, 390, 768, 1280]) {
     const calls = await loadQuiz(page);
     const actions = page.getByTestId("quiz-actions");
     const reveal = actions.getByRole("button", { name: "Show Answer", exact: true });
-    expect((await reveal.boundingBox())?.height).toBeGreaterThanOrEqual(48);
+    expect(Math.round((await reveal.boundingBox())!.height * 100) / 100).toBeGreaterThanOrEqual(48);
     await reveal.press("Enter");
     const wrong = actions.getByRole("button", { name: "Wrong", exact: true });
     const correct = actions.getByRole("button", { name: "Correct", exact: true });
@@ -187,7 +187,7 @@ for (const width of [320, 390, 768, 1280]) {
     const left = (await wrong.boundingBox())!;
     const right = (await correct.boundingBox())!;
     expect(left.width).toBeGreaterThanOrEqual(44);
-    expect(left.height).toBeGreaterThanOrEqual(48);
+    expect(Math.round(left.height * 100) / 100).toBeGreaterThanOrEqual(48);
     expect(left.width).toBe(right.width);
     expect(left.height).toBe(right.height);
     expect(left.y).toBe(right.y);

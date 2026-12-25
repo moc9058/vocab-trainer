@@ -46,6 +46,7 @@ tools alongside sessions broke translated labels at phone width. The selected
 list and its Browse and LEET treatments were captured with synthetic data.
 
 - Study at [390 px](visual-redesign/study-390.png) and [1280 px](visual-redesign/study-1280.png)
+- Study with no active sessions in the [iPhone 17 Simulator](visual-redesign/study-ios-simulator.png)
 - Browse at [390 px](visual-redesign/browse-390.png)
 - Paired Korean reading at [1280 px](visual-redesign/leet-1280.png)
 
