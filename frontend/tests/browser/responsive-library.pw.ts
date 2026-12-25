@@ -126,7 +126,7 @@ for (const [width, maximum] of [[320, 440], [390, 380], [768, 380], [1280, 340]]
   });
 }
 
-test("the short edit dialog keeps its footer reachable and returns focus on save and Escape", async ({ page }) => {
+test("the short edit dialog keeps its footer reachable and returns focus on save and Escape", async ({ page, browserName }) => {
   await page.setViewportSize({ width: 320, height: 350 });
   const writes = await openLibrary(page);
   const search = page.waitForResponse(response => new URL(response.url()).searchParams.get("search") === "了解");
@@ -144,9 +144,11 @@ test("the short edit dialog keeps its footer reachable and returns focus on save
   const save = dialog.getByRole("button", { name: "Save", exact: true });
   const box = await bounds(save);
   expect(box.y + box.height).toBeLessThanOrEqual(350);
-  await page.keyboard.press("Tab");
+  // macOS WebKit uses Option-Tab to include buttons in keyboard traversal.
+  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  await page.keyboard.press(tab);
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tab);
   await expect(save).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);

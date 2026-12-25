@@ -29,6 +29,10 @@ export default function Practice({ id, initialItemId }: { id: string; initialIte
   const [reveals, setReveals] = useState<Record<string, Reveal>>({});
   const [jump, setJump] = useState<string | null>(null);
   const [citation, setCitation] = useState<string | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{
+    kind: "question" | "choice" | "explanation" | "return";
+    itemId: string;
+  } | null>(null);
   const { reader, remember } = useReadingPosition(pane === "reading" && !!session);
   const lastChoice = useRef<{ itemId: string; index: number } | null>(null);
   const explanationLink = useRef<HTMLElement | null>(null);
@@ -63,6 +67,24 @@ export default function Practice({ id, initialItemId }: { id: string; initialIte
     return () => target?.removeAttribute("data-cited");
   }, [citation, selectedItem]);
 
+  const foundItem = session?.copy.items.findIndex(question => question.id === selectedItem) ?? 0;
+  const itemIndex = Math.max(0, foundItem);
+  const activeItemId = session?.copy.items[itemIndex]?.id;
+  useLayoutEffect(() => {
+    if (!focusRequest || (focusRequest.kind === "explanation" && focusRequest.itemId !== activeItemId)) return;
+    if (focusRequest.kind === "explanation") {
+      document.getElementById(answerId(focusRequest.itemId))?.focus();
+    } else if (focusRequest.kind === "return") {
+      explanationLink.current?.focus();
+    } else {
+      const current = lastChoice.current;
+      const choice = focusRequest.kind === "choice" && current?.itemId === focusRequest.itemId
+        ? question.current?.querySelector<HTMLInputElement>(`input[value="${current.index}"]`)
+        : null;
+      (choice ?? questionTitle.current)?.focus({ preventScroll: true });
+    }
+  }, [focusRequest]);
+
   if (!session) return <main className="app-page py-6">
     <StudyHeader title="LEET" back={back} controls={<StudyHeaderControls />} />
     {error ? <p role="alert" className="mt-4">{t(error)} <button className="app-button app-button-secondary" onClick={() => setRefresh(n => n + 1)}>{t("leetRetry")}</button></p> :
@@ -76,7 +98,6 @@ export default function Practice({ id, initialItemId }: { id: string; initialIte
     if (write.index === null) delete answers[write.itemId];
     else answers[write.itemId] = write.index;
   }
-  const itemIndex = Math.max(0, copy.items.findIndex(question => question.id === selectedItem));
   const item = copy.items[itemIndex];
   const reveal = reveals[item.id];
   const solution = reveal?.state === "ready" ? reveal.answer : null;
@@ -115,7 +136,7 @@ export default function Practice({ id, initialItemId }: { id: string; initialIte
     try {
       const answer = await getLeetExplanation(id, itemId);
       setReveals(previous => ({ ...previous, [itemId]: { state: "ready", answer } }));
-      requestAnimationFrame(() => document.getElementById(answerId(itemId))?.focus());
+      setFocusRequest({ kind: "explanation", itemId });
     } catch (err) {
       setReveals(previous => ({ ...previous, [itemId]: { state: "error", message: errorMessage(err) } }));
     }
@@ -126,19 +147,13 @@ export default function Practice({ id, initialItemId }: { id: string; initialIte
   }
   function showQuestion() {
     selectPane("question");
-    requestAnimationFrame(() => {
-      const current = lastChoice.current;
-      const choice = current?.itemId === item.id
-        ? question.current?.querySelector<HTMLInputElement>(`input[value="${current.index}"]`)
-        : null;
-      (choice ?? questionTitle.current)?.focus({ preventScroll: true });
-    });
+    setFocusRequest({ kind: "choice", itemId: item.id });
   }
   function go(index: number) {
     setCitation(null);
     setSelectedItem(copy.items[index].id);
     selectPane("question");
-    requestAnimationFrame(() => questionTitle.current?.focus({ preventScroll: true }));
+    setFocusRequest({ kind: "question", itemId: copy.items[index].id });
   }
   function evidence(ref: string, link: HTMLElement) {
     const target = document.getElementById(linkId(ref));
@@ -150,7 +165,7 @@ export default function Practice({ id, initialItemId }: { id: string; initialIte
   function returnToExplanation() {
     setCitation(null);
     selectPane("question");
-    requestAnimationFrame(() => explanationLink.current?.focus());
+    setFocusRequest({ kind: "return", itemId: item.id });
   }
   const answeredCount = copy.items.filter(question => answers[question.id] !== undefined).length;
   const counts = t("leetAnswerCounts").replace("{answered}", String(answeredCount))

@@ -199,6 +199,17 @@ body {
   padding: 8px 12px;
   font-size: 1rem;
 }
+/* WebKit's native select drawing can ignore the field's minimum height. */
+select.app-field {
+  appearance: none;
+  padding-inline-end: 28px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--study-secondary) 50%),
+    linear-gradient(135deg, var(--study-secondary) 50%, transparent 50%);
+  background-position: right 13px center, right 8px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
 .app-field::placeholder {
   color: var(--study-muted);
 }
@@ -518,7 +529,7 @@ body {
 .study-back { color: var(--study-accent); }
 .study-masthead { border-bottom: 1px solid var(--study-divider); }
 .study-masthead .app-heading { font-size: clamp(1.2rem, 3vw, 1.75rem); }
-.interface-language-compact { min-inline-size: 52px; padding-inline: 8px; }
+.interface-language-compact { min-inline-size: 52px; padding-inline-start: 8px; }
 .interface-language-wide { display: none; }
 .subject-section { display: grid; gap: 12px; margin-block-start: 24px; }
 .study-task-list {

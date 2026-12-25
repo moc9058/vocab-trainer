@@ -1,5 +1,5 @@
 import StudyHeader, { StudyHeaderControls } from "../components/StudyHeader";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useI18n } from "../i18n/context";
 import type { TranslationKey } from "../i18n/translations";
@@ -125,7 +125,7 @@ function MockAttemptScreen({ id }: { id: string }) {
     let current = true;
     setProblemError(undefined);
     void mockReadItem(id, slot).then(result => {
-      if (current) { setQuestion({ slot, result }); requestAnimationFrame(() => h.current?.focus()); }
+      if (current) setQuestion({ slot, result });
     }).catch(err => { if (current) setProblemError(notice(err)); });
     return () => { current = false; };
   }, [slot, id, attempt?.attempt, resumeEpoch, refresh]);
@@ -169,6 +169,9 @@ function MockAttemptScreen({ id }: { id: string }) {
     } catch (err) { setError(notice(err)); } finally { setBusy(false); }
   }
   const current = question?.slot === slot ? question?.result : undefined;
+  useLayoutEffect(() => {
+    if (current) h.current?.focus();
+  }, [current]);
   const item = current?.copy.items[0];
   const choicesLocked = attempt?.attempt !== "open" || seconds === 0 || busy;
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;

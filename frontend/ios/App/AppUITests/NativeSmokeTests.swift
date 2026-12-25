@@ -38,20 +38,22 @@ final class NativeSmokeTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--vocab-local-smoke"]
         app.launch()
-        let english = app.buttons.containing(NSPredicate(format: "label CONTAINS 'English'")).firstMatch
-        XCTAssertTrue(english.waitForExistence(timeout: 20), "Start ios:smoke with local assets before running this test")
-        english.tap()
-        XCTAssertTrue(app.buttons["Word Quiz"].waitForExistence(timeout: 10))
+        let chinese = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Chinese'")).firstMatch
+        XCTAssertTrue(chinese.waitForExistence(timeout: 20), "Start ios:smoke with local assets before running this test")
+        chinese.tap()
+        let browse = app.buttons["Browse Words"]
+        XCTAssertTrue(browse.waitForExistence(timeout: 10))
         let home = XCTAttachment(screenshot: app.screenshot()); home.name = "Native emulator dashboard"; home.lifetime = .keepAlways; add(home)
         XCUIDevice.shared.press(.home)
         app.activate()
-        XCTAssertTrue(app.buttons["Word Quiz"].waitForExistence(timeout: 20))
+        XCTAssertTrue(browse.waitForExistence(timeout: 20))
     }
     func testAnswerSyncAndResume() throws {
         let app = XCUIApplication(); app.launchArguments = ["--vocab-local-smoke"]; app.launch()
         let english = app.buttons.containing(NSPredicate(format: "label CONTAINS 'English'")).firstMatch
         XCTAssertTrue(english.waitForExistence(timeout: 20)); english.tap()
-        app.buttons["Word Quiz"].tap()
+        let quizLink = app.links["Vocabulary quiz"]
+        XCTAssertTrue(quizLink.waitForExistence(timeout: 10)); quizLink.tap()
         let start = app.buttons["Start Word Quiz"]
         XCTAssertTrue(start.waitForExistence(timeout: 10)); start.tap()
         let startNew = app.buttons["Start New"]
@@ -66,9 +68,8 @@ final class NativeSmokeTests: XCTestCase {
     }
     func testKeyboardAndStreamingTranslation() throws {
         let app = XCUIApplication(); app.launchArguments = ["--vocab-local-smoke"]; app.launch()
-        let english = app.buttons.containing(NSPredicate(format: "label CONTAINS 'English'")).firstMatch
-        XCTAssertTrue(english.waitForExistence(timeout: 20)); english.tap()
-        app.swipeUp()
+        let chinese = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Chinese'")).firstMatch
+        XCTAssertTrue(chinese.waitForExistence(timeout: 20)); chinese.tap()
         let start = app.buttons["Start Translation"]
         XCTAssertTrue(start.waitForExistence(timeout: 10)); start.tap()
         let startNew = app.buttons["Start New"]
