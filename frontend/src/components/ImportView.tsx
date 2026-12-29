@@ -1,3 +1,5 @@
+import ArticlePdfButton, { type ArticlePdfRequest } from "../pdf/ArticlePdfButton";
+import { prepareArticles, type ArticleSelection } from "../pdf/articleData";
 import { useCaptureNavigationBlocker } from '../hooks/useCaptureNavigation';
 import { useSearchParams } from 'react-router-dom';
 import { isNative } from '../platform/native';
@@ -90,6 +92,7 @@ export default function ImportView({ language, onQueue, onGrammarQueue, onArticl
     session,
     compareSaved, resolveSaved,
     prepareAnalysis,
+    snapshotSaved,
     acceptAnalysisSession,
     saveStatus,
     saveError,
@@ -272,11 +275,45 @@ export default function ImportView({ language, onQueue, onGrammarQueue, onArticl
 
   </>;
 
+  function articlePdfRequest(openArticle: boolean): ArticlePdfRequest | undefined {
+    if (language !== "chinese") return undefined;
+    return {
+      async prepare(selected, signal, report) {
+        let input = selected;
+        if (openArticle) {
+          const article = selected[0];
+          try {
+            const saved = await snapshotSaved(article.id);
+            signal.throwIfAborted();
+            if (!saved) return { articles: [], issues: [{ ...article, kind: "changed" }] };
+            input = [{ ...article, ...saved }];
+          } catch {
+            signal.throwIfAborted();
+            return { articles: [], issues: [{ ...article, kind: "save" }] };
+          }
+        }
+        return prepareArticles(input, id => getImportSession(language, id, signal), signal, report,
+          error => error instanceof ApiError && [401, 403, 404, 410].includes(error.status) ? "unavailable" : "network");
+      },
+      ...(!openArticle && {
+        refresh: refreshSessions,
+        review: ({ id }) => { setCaptureImage(null); void handleResume(id); },
+      }),
+    };
+  }
+
   // ===== REVIEW =====
   if (phase === "review" && session) {
+    const request = articlePdfRequest(true);
+    const selection: ArticleSelection = { id: session.id, title: session.title, updatedAt: session.updatedAt };
     return (
       <ImportReview
         session={session}
+        renderPdfAction={request && (editSentence => <ArticlePdfButton key={session.id} selected={[selection]} request={{
+          ...request,
+          canReview: issue => issue.sentence !== undefined,
+          review: issue => { if (issue.sentence !== undefined) editSentence(issue.sentence - 1); },
+        }} />)}
         openSentence={captureImage ? openSentence : undefined}
         sourceView={captureImage ? <div className="space-y-3"><CaptureImage capture={captureImage} onChoose={id => {
           if (captureImage.operations[id]?.sessionId === session.id || !captureImage.operations[id]) setOpenSentence({ index: session.paragraphs[0]?.sentences[0]?.index ?? 0, sequence: Date.now() });
@@ -362,6 +399,7 @@ export default function ImportView({ language, onQueue, onGrammarQueue, onArticl
       )}
       <ImportSessionList
         sessions={sessions}
+        pdfRequest={articlePdfRequest(false)}
         loading={listLoading}
         onResume={id => { setCaptureImage(null); void handleResume(id); }}
         onDelete={handleDelete}

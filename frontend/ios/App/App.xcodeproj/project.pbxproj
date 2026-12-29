@@ -21,6 +21,7 @@
 		D10020261024000000000001 /* CaptureInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20020261024000000000001 /* CaptureInbox.swift */; };
 		D10020261024000000000002 /* CaptureIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20020261024000000000002 /* CaptureIntents.swift */; };
 		D10020261024000000000003 /* NativeCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20020261024000000000003 /* NativeCapture.swift */; };
+		D10020261229000000000001 /* NativePdfExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20020261229000000000001 /* NativePdfExport.swift */; };
 		E10020261024000000000001 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E10020261024000000000002 /* Localizable.xcstrings */; };
 /* End PBXBuildFile section */
 
@@ -52,6 +53,7 @@
 		D20020261024000000000001 /* CaptureInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureInbox.swift; sourceTree = "<group>"; };
 		D20020261024000000000002 /* CaptureIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureIntents.swift; sourceTree = "<group>"; };
 		D20020261024000000000003 /* NativeCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeCapture.swift; sourceTree = "<group>"; };
+		D20020261229000000000001 /* NativePdfExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePdfExport.swift; sourceTree = "<group>"; };
 		E10020261024000000000002 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A10920261027000000000001 /* release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = ../release.xcconfig; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
@@ -104,6 +106,7 @@
 				C10020261022000000000002 /* NativeAuth.swift */,
 				E10020261024000000000002 /* Localizable.xcstrings */,
 				D20020261024000000000003 /* NativeCapture.swift */,
+				D20020261229000000000001 /* NativePdfExport.swift */,
 				D20020261024000000000002 /* CaptureIntents.swift */,
 				D20020261024000000000001 /* CaptureInbox.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -240,6 +243,7 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				C10020261022000000000001 /* NativeAuth.swift in Sources */,
 				D10020261024000000000003 /* NativeCapture.swift in Sources */,
+				D10020261229000000000001 /* NativePdfExport.swift in Sources */,
 				D10020261024000000000002 /* CaptureIntents.swift in Sources */,
 				D10020261024000000000001 /* CaptureInbox.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,

@@ -33,7 +33,7 @@ export function readingOccurrences(sentence: ImportSentence, items: ImportItem[]
   for (const row of [...live].sort((a, b) => Number(!!edited(b)) - Number(!!edited(a)) || b.term.length - a.term.length)) {
     const source = original.find(word => word.lemma === row.term.trim() && word.range.start === row.range?.start && word.range.end === row.range?.end && word.surface === row.surface);
     if (source) {
-      add({ ...source, contextualMeaning: row.meaning ?? source.contextualMeaning, transliteration: row.transliteration ?? source.transliteration });
+      add({ ...source, contextualMeaning: row.meaning ?? source.contextualMeaning, transliteration: row.transliteration ?? source.transliteration, explanationLanguage: row.explanationLanguage ?? source.explanationLanguage });
       continue;
     }
     // A later sentence-only explanation is independent of old untouched review rows.
@@ -46,7 +46,7 @@ export function readingOccurrences(sentence: ImportSentence, items: ImportItem[]
       const verified = original.find(word => word.range.start === start && word.surface === term && word.lemma === term);
       add({ ...(verified ?? {}), id: `row-${row.id}-${start}`, range: { start, end: row.range && starts.length === 1 && start === row.range.start && row.sourceTerm === term ? row.range.end : start + term.length }, surface: row.sourceTerm === term && row.surface ? row.surface : term, lemma: term,
         contextualMeaning: row.meaning ?? "", transliteration: row.transliteration,
-        explanationLanguage: row.explanationLanguage ?? "ja", partOfSpeech: verified?.partOfSpeech ?? "",
+        explanationLanguage: row.explanationLanguage ?? verified?.explanationLanguage ?? validReading(sentence)?.explanationLanguage ?? "ja", partOfSpeech: verified?.partOfSpeech ?? "",
         role: verified?.role ?? "", reasoning: verified?.reasoning ?? "", contrast: verified?.contrast ?? "",
         senseKey: verified?.senseKey ?? "", constructionIds: verified?.constructionIds ?? [] });
     }

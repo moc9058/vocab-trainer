@@ -1,6 +1,6 @@
 # Chinese quiz and External Sources PDF downloads
 
-**Status** Proposed implementation. Both downloads belong to Chinese study mode on the web and in the iPhone app.
+**Status** Implemented. Physical iPhone release checks remain pending. Both downloads belong to Chinese study mode on the web and in the iPhone app.
 
 | Where | Action | What the learner gets |
 | --- | --- | --- |

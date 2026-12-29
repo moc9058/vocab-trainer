@@ -25,6 +25,7 @@ const TRANSLATION_PREF_KEY = "importShowTranslations";
 interface Props {
   session: ImportSession;
   sourceView?: React.ReactNode;
+  renderPdfAction?: (editSentence: (index: number) => void) => React.ReactNode;
   openSentence?: { index: number; sequence: number };
   analysisError?: string | null;
   onContinueAnalysis?: () => void;
@@ -52,7 +53,7 @@ interface Props {
 
 export default function ImportReview({
   session,
-  sourceView, openSentence,
+  sourceView, openSentence, renderPdfAction,
   analysisError,
   onContinueAnalysis,
   allWordGroups,
@@ -172,6 +173,15 @@ export default function ImportReview({
     return () => cancelAnimationFrame(frame);
   }, [viewMode]);
 
+  function editSentence(index: number) {
+    if (!sentences.some(sentence => sentence.index === index)) return;
+    editingRef.current = viewMode !== "sentences";
+    switchMode("sentences");
+    setCollapsed(false);
+    if (index !== focused) onPatch(s => ({ ...s, focusedSentenceIndex: index }));
+    if (!editingRef.current) requestAnimationFrame(() => focusRef.current?.scrollIntoView({ block: "start" }));
+  }
+
   function focus(index: number) {
     if (index === focused) {
       setCollapsed((prev) => !prev);
@@ -278,6 +288,7 @@ export default function ImportReview({
             </button>
           </div>
         </header>
+        {renderPdfAction && <div className="mb-4">{renderPdfAction(editSentence)}</div>}
 
         <ImportSaveComparison compare={onCompareSaved} resolve={onResolveSaved} disabled={mutationLocked} />
         <ImportRevisionPanel key={session.id} session={session} prepare={onPrepareRevision} accept={onAcceptRevision} onBusy={setRevisionBusy}
@@ -342,11 +353,7 @@ export default function ImportReview({
             groups={(item.kind === "word" ? wordGroupsByTerm.get(item.term) : grammarGroupsById.get(item.existingGrammarId ?? "")) ?? { a: [], b: [], aIds: [] }}
             inLibrary={item.kind === "word" ? inLibrary.has(item.term) : !!item.existingGrammarId}
             onRegister={target => { if (!session.items.some(row => row.id === item.id)) onSetItems(items => [...items, item], true); onRegister(item.id, target); }} />}
-          onEditSentence={index => {
-            editingRef.current = true;
-            switchMode("sentences"); setCollapsed(false);
-            onPatch(s => ({ ...s, focusedSentenceIndex: index }));
-          }} /></> : <>
+          onEditSentence={editSentence} /></> : <>
         {/* Grid placement is explicit so the destination can lead on a phone —
             where it is unreachable at the bottom — and still be the right-hand
             sidebar from `lg`. */}

@@ -189,11 +189,22 @@ export function useImportSession({
     if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
     if (savingRef.current || dirtyRef.current) await new Promise<void>(resolve => {
       saveWaiters.current.push(resolve);
-      if (savingRef.current) pendingRef.current = true;
-      else void save();
+      if (!savingRef.current) void save();
+      else if (dirtyRef.current) pendingRef.current = true;
     });
     if (dirtyRef.current) throw new Error(saveFailure.current ?? "Save pending changes first.");
   }, [save]);
+
+  const snapshotSaved = useCallback(async (id: string) => {
+    if (sessionRef.current?.id !== id) return null;
+    if (dirtyRef.current && saveFailure.current) throw new Error(saveFailure.current);
+    await drainSave();
+    const current = sessionRef.current;
+    return current?.id === id ? {
+      updatedAt: current.updatedAt,
+      revisions: { content: current.contentRevision ?? 0, analysis: current.analysisRevision ?? 0 },
+    } : null;
+  }, [drainSave]);
 
   /** Pause UI edits and drain autosave before handing the session to server-side analysis. */
   const prepareAnalysis = useCallback(async () => {
@@ -769,6 +780,7 @@ export function useImportSession({
     compareSaved,
     resolveSaved,
     prepareAnalysis,
+    snapshotSaved,
     acceptAnalysisSession,
     saveStatus,
     saveError,

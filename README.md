@@ -168,6 +168,25 @@ use the same queue and close-tab warning as answers; a hard reload can lose unse
 so recovery uses the last server-confirmed position. Older sessions gain this state lazily;
 their previously unsaved review position cannot be recovered.
 
+## Chinese PDF downloads
+
+Open a Chinese vocabulary, grammar, Group A+B or article quiz and choose
+**Download quiz PDF**. **Full test** copies the current slot order, including any
+retries already in the test. **Remaining only** is available partway through.
+You can include a separate answer key in the print definition language or
+download the questions alone. Paper answers are for self-checking.
+
+In **External Sources**, use **Download article PDF** in an open article, or
+**Select articles** in the list to arrange several articles into one PDF.
+Each article includes pinyin above its Chinese words and a glossary in
+first-appearance order, including words you have yet to register. If preparation
+identifies a missing reading, incomplete analysis, or changed article, review
+the indicated article or refresh the list and retry.
+
+A connection may be needed to prepare the file. After downloading on the web or
+choosing **Save to Files** from the iPhone share sheet, you can open the PDF
+offline with its fonts and any included answers.
+
 ## Local Development & Verification
 
 Verify changes on your local PC before deploying. Local runs use the **Firestore

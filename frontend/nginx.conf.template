@@ -48,6 +48,10 @@ server {
         proxy_read_timeout 660s;
     }
 
+    location /pdf-fonts/ {
+        try_files $uri =404;
+    }
+
     location / {
         try_files $uri $uri/ /index.html;
     }

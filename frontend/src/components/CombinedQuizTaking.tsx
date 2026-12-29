@@ -1,3 +1,4 @@
+import QuizPdfButton from "../pdf/QuizPdfButton";
 import QuizActions from "./QuizActions";
 import { combinedQuizBase } from "../api/combined-quiz";
 import { useSessionReview } from "../hooks/useSessionReview";
@@ -236,6 +237,9 @@ export default function CombinedQuizTaking({ session, onComplete, onBrowse, onSt
     return [wordIds, grammarIds];
   });
   const prefetch = useQuizPrefetch(currentSession.language, prefetchWordIds, prefetchGrammarIds);
+  const pdfButton = <QuizPdfButton key={`${currentSession.sessionId}:${currentSession.startedAt}:${session.startedAt}`}
+    language={currentSession.language} title={t(({ combined: "combinedQuiz", mixed: "pdfMixedQuiz", importA: "importQuizA", importB: "importQuizB" } as const)[variant])} questions={currentSession.questions}
+    prefetch={prefetch} disabled={applyingWeights || review.pending || !!review.error} />;
 
   // One groups fetch, three consumers: the names behind the per-group progress badges, the
   // A/B category of each group (which drives the per-category progress and the mixed weights
@@ -822,10 +826,10 @@ export default function CombinedQuizTaking({ session, onComplete, onBrowse, onSt
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (review.isBlocked()) return;
+      if (review.isBlocked() || document.querySelector("dialog[open] [data-pdf-dialog]")) return;
       // Ignore shortcuts while typing in a form control (e.g. the weights panel).
       const target = event.target as HTMLElement | null;
-      if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+      if (target && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.closest("[data-pdf-trigger]"))) return;
 
       // Session review: no grading, "Next" only — advance on "1" or "2".
       if (sessionReviewActive) {
@@ -906,7 +910,8 @@ export default function CombinedQuizTaking({ session, onComplete, onBrowse, onSt
 
     const reviewRefId = reviewQ.kind === "word" ? reviewQ.wordId : reviewQ.grammarId;
     const reviewCache = reviewQ.kind === "word" ? prefetch.words : prefetch.grammar;
-    if (!reviewCache.has(reviewRefId) && !prefetch.missing.has(reviewRefId)) {
+    const reviewMissing = reviewQ.kind === "word" ? prefetch.missingWords : prefetch.missingGrammar;
+    if (!reviewCache.has(reviewRefId) && !reviewMissing.has(reviewRefId)) {
       return (
         <QuizLoadState
           error={prefetch.error}
@@ -926,7 +931,7 @@ export default function CombinedQuizTaking({ session, onComplete, onBrowse, onSt
     return (
       <div className="flex min-h-full flex-col items-center justify-center gap-6 p-4 sm:p-8">
         <SessionReviewSyncStatus syncing={review.syncing} />
-        {prefetch.missing.has(reviewRefId) && <p className="text-gray-400">{t("reviewItemDeleted")}</p>}
+        {reviewMissing.has(reviewRefId) && <p className="text-gray-400">{t("reviewItemDeleted")}</p>}
         <p className="text-sm text-gray-400">{sessionReviewIndex + 1} / {sessionLog.length}</p>
         <span
           className={`rounded-full px-3 py-1 text-xs font-medium border ${
@@ -1072,6 +1077,7 @@ export default function CombinedQuizTaking({ session, onComplete, onBrowse, onSt
           onFlush={outbox.flush}
           onAcknowledgeFailed={outbox.acknowledgeFailed}
         />
+        {pdfButton}
         <h2 className="text-xl sm:text-2xl font-bold text-gray-100">{t("quizComplete")}</h2>
         <p className="text-2xl sm:text-4xl font-semibold text-indigo-400">
           {correct} / {currentSession.score.total}
@@ -1108,8 +1114,9 @@ export default function CombinedQuizTaking({ session, onComplete, onBrowse, onSt
   // `QuizTaking.tsx`.
   const cardRefId = question ? (question.kind === "word" ? question.wordId : question.grammarId) : "";
   const cardCache = question?.kind === "grammar" ? prefetch.grammar : prefetch.words;
+  const cardMissing = question?.kind === "grammar" ? prefetch.missingGrammar : prefetch.missingWords;
   const cardResolved =
-    !!question && (cardCache.has(cardRefId) || prefetch.missing.has(cardRefId));
+    !!question && (cardCache.has(cardRefId) || cardMissing.has(cardRefId));
   if (!cardResolved) {
     return (
       <QuizLoadState
@@ -1142,6 +1149,7 @@ export default function CombinedQuizTaking({ session, onComplete, onBrowse, onSt
         >
           🏁 {t("endSession")}
         </button>
+        {pdfButton}
       </div>
 
       {/* Per-category progress (Group A / Group B × word / grammar), for a session that spans

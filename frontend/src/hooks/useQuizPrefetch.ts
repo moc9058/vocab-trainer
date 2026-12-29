@@ -36,7 +36,8 @@ export interface QuizPrefetchResult {
    * session was built. They will never land in the caches, so callers must treat them as
    * resolved rather than as "still loading", or the quiz would deadlock on that card.
    */
-  missing: Set<string>;
+  missingWords: Set<string>;
+  missingGrammar: Set<string>;
   /** True once the first chunk has landed. NOT a promise that every card is loaded — callers
    *  must additionally check that the card they are about to show is in the cache. */
   ready: boolean;
@@ -62,7 +63,8 @@ export function useQuizPrefetch(
 ): QuizPrefetchResult {
   const [words, setWords] = useState<Map<string, QuizQuestion>>(new Map());
   const [grammar, setGrammar] = useState<Map<string, Grammar>>(new Map());
-  const [missing, setMissing] = useState<Set<string>>(new Set());
+  const [missingWords, setMissingWords] = useState<Set<string>>(new Set());
+  const [missingGrammar, setMissingGrammar] = useState<Set<string>>(new Set());
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -147,13 +149,16 @@ export function useQuizPrefetch(
           // word/grammar was deleted mid-session would look permanently "still loading".
           const returnedWords = new Set(wordResult.questions.map((q) => q.wordId));
           const returnedGrammar = new Set(grammarResult.items.map((i) => i.id));
-          const absent = [
-            ...wordSlice.filter((id) => !returnedWords.has(id)),
-            ...grammarSlice.filter((id) => !returnedGrammar.has(id)),
-          ];
-          if (absent.length > 0) {
-            setMissing((prev) => new Set([...prev, ...absent]));
+          function updateMissing(previous: Set<string>, requested: string[], returned: Set<string>) {
+            const next = new Set(previous);
+            for (const id of requested) {
+              if (returned.has(id)) next.delete(id);
+              else next.add(id);
+            }
+            return next;
           }
+          if (wordSlice.length) setMissingWords(prev => updateMissing(prev, wordSlice, returnedWords));
+          if (grammarSlice.length) setMissingGrammar(prev => updateMissing(prev, grammarSlice, returnedGrammar));
         } catch {
           if (cancelled) return;
           // Stop rather than hammering a dead connection. Whatever arrived stays usable, and
@@ -205,8 +210,8 @@ export function useQuizPrefetch(
   const uniqueGrammarIds = new Set(grammarIds);
   const total = uniqueWordIds.size + uniqueGrammarIds.size;
   let loaded = 0;
-  for (const id of uniqueWordIds) if (words.has(id) || missing.has(id)) loaded += 1;
-  for (const id of uniqueGrammarIds) if (grammar.has(id) || missing.has(id)) loaded += 1;
+  for (const id of uniqueWordIds) if (words.has(id) || missingWords.has(id)) loaded += 1;
+  for (const id of uniqueGrammarIds) if (grammar.has(id) || missingGrammar.has(id)) loaded += 1;
 
-  return { words, grammar, missing, ready, loading, loaded, total, error, retry };
+  return { words, grammar, missingWords, missingGrammar, ready, loading, loaded, total, error, retry };
 }

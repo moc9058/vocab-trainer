@@ -394,6 +394,29 @@ docker compose -p vocab-sitting-smoke down
 ### Language Code Convention
 All language codes use ISO 639-1: `ja`, `en`, `ko`, `zh`. The export script normalizes legacy keys (e.g., `"Japanese"` → `"ja"`, `"kr"` → `"ko"`) on export.
 
+### Chinese PDF downloads
+
+The quiz export snapshots the open component's ordered `currentSession.questions`
+at confirmation. Slot counts include retries and repeated IDs. An answer key waits
+for ID-based hydration in each domain. Failed hydration can be retried and missing
+or changed entries offer a questions-only copy. Exporting leaves the local answer
+outbox, session order and review boundary alone.
+
+`ImportView` reads selected saved records with at most two requests in flight and
+outputs them in the selected ID order. Direct export drains the existing autosave
+and checks the retrieved revision against the saved stamps. Preparation checks
+analysis completion, source alignment, verified ranges, pinyin and contextual
+glosses on private copies. Use the named article's review/editor to fix unresolved
+rows, refresh stale summaries, or remove an article from a collection explicitly.
+Registration state is independent of article PDF readiness.
+
+The renderer under `frontend/src/pdf/` runs in a lazy-loaded worker. It loads
+packaged SIL OFL font faces as needed and subsets the drawn glyphs into the file.
+Web delivery uses a PDF Blob. The iOS bridge accepts bounded chunks in a temporary
+file, presents the share sheet, and clears the temporary file after dismissal.
+Saved PDFs are self-contained offline. Preparing them can require data reads.
+The export adds no Firestore fields or generation endpoints.
+
 ### Frontend (`frontend/src/`)
 - **iOS local signing**: `npm run ios:install --prefix frontend -- --device UDID` rebuilds with automatic signing, validates the signed bundle/profile/certificate/device before installation, then checks launch separately; see the [recovery guide](ios-personal-app.md#署名エラーの復旧と検査付き更新). `frontend/ios/debug.xcconfig` and `release.xcconfig` optionally include the ignored `Personal.xcconfig`; both App and AppUITests inherit its `DEVELOPMENT_TEAM`. Keep personal Team IDs out of `project.pbxproj`. Native Intent strings in `Localizable.xcstrings` are explicitly maintained (`extractionState: manual`), including titles/parameters that Xcode can otherwise mark stale. Completed iOS/meaning-unit plans and remaining acceptance work are recorded in [the implementation audit](ios-meaning-units-implementation-audit.md).
 - **English study-language availability**: both selectors read

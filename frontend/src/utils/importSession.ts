@@ -474,6 +474,8 @@ export function mergeWordItems(
     origin: "merge",
     sourceIds,
     term,
+    ...(ordered.every(source => source.explanationLanguage === ordered[0].explanationLanguage)
+      && ordered[0].explanationLanguage ? { explanationLanguage: ordered[0].explanationLanguage } : {}),
     ...(range ? { range, surface: term, sourceTerm: term } : {}),
     // `meaning` is deliberately not carried over: a compound's gloss is not the sum
     // of its parts, and the row's meaning field is there for the user to fill in.
@@ -646,14 +648,17 @@ function tokenizePinyin(chunk: string): string[] | null {
   const plain = [...chunk].map((ch) => TONE_TO_PLAIN[ch] ?? ch.toLowerCase()).join("");
   if (!/^[a-zü]+$/.test(plain)) return null;
 
+  const deadEnds = new Set<number>();
   const walk = (at: number): string[] | null => {
     if (at === plain.length) return [];
+    if (deadEnds.has(at)) return null;
     for (let len = Math.min(MAX_SYLLABLE, plain.length - at); len >= 1; len--) {
       if (!SYLLABLES.has(plain.slice(at, at + len))) continue;
       if (toneCount(chunk.slice(at, at + len)) > 1) continue;
       const rest = walk(at + len);
       if (rest) return [chunk.slice(at, at + len), ...rest];
     }
+    deadEnds.add(at);
     return null;
   };
   return walk(0);
@@ -668,6 +673,15 @@ function tokenizePinyinChunks(chunks: string[]): string[] | null {
     out.push(...tokens);
   }
   return out;
+}
+
+/** Validate saved Mandarin readings without filling in tones or choosing pronunciations. */
+export function isMandarinPinyin(reading: string): boolean {
+  const chunks = reading.toLowerCase().split(/[\s'’·-]+/u).filter(Boolean);
+  return chunks.length > 0 && chunks.every(chunk => chunk.length <= 64 && (
+    /^[hmnńňǹḿg\u0300\u0301\u030c]+$/u.test(chunk) && /^(m|hm|n|ng|hng)$/u.test(chunk.normalize("NFD").replace(/\p{M}/gu, "")) ||
+    !!tokenizePinyin(chunk) || (chunk.endsWith("r") && !!tokenizePinyin(chunk.slice(0, -1)))
+  ));
 }
 
 export function splitWordItem(items: ImportItem[], id: string, parts: string[]): ImportItem[] {
@@ -697,6 +711,7 @@ export function splitWordItem(items: ImportItem[], id: string, parts: string[]):
     origin: "split",
     sourceIds: [source.id],
     term,
+    ...(source.explanationLanguage ? { explanationLanguage: source.explanationLanguage } : {}),
     ...(positioned ? { range: { start: source.range!.start + offsets[k]!.start, end: source.range!.start + offsets[k]!.end }, surface: term, sourceTerm: term } : {}),
     ...(readings[k] ? { transliteration: readings[k] } : {}),
   }));

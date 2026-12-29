@@ -16,6 +16,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), tailwindcss(), ...(ios ? [{ name: 'ios-build-metadata',
       generateBundle(this: { emitFile: (file: object) => void }) { this.emitFile({ type: 'asset', fileName: 'ios-build.json', source: JSON.stringify({ mode, apiOrigin: origin }) }); }
     }] : [])],
+    optimizeDeps: { include: ["@pdf-lib/fontkit", "fflate", "pdf-lib"] },
     build: { outDir: ios ? 'dist-ios' : 'dist' },
     server: {
       proxy: { '/api': 'http://localhost:3000' },

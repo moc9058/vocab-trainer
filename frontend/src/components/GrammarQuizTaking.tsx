@@ -1,3 +1,4 @@
+import QuizPdfButton from "../pdf/QuizPdfButton";
 import QuizActions from "./QuizActions";
 import { useSessionReview } from "../hooks/useSessionReview";
 import SessionReviewStatus from "./SessionReviewStatus";
@@ -64,6 +65,9 @@ export default function GrammarQuizTaking({ session, onComplete, onStartNew }: P
     session.questions.map((q) => q.grammarId)
   );
   const prefetch = useQuizPrefetch(currentSession.language, EMPTY_IDS, prefetchGrammarIds);
+  const pdfButton = <QuizPdfButton key={`${currentSession.sessionId}:${currentSession.startedAt}:${session.startedAt}`}
+    language={currentSession.language} title={t("grammarQuiz")} questions={currentSession.questions}
+    prefetch={prefetch} disabled={applyingWeights || review.pending || !!review.error} />;
 
   useEffect(() => {
     if (!session.groupMembership || Object.keys(session.groupMembership).length === 0) return;
@@ -204,7 +208,7 @@ export default function GrammarQuizTaking({ session, onComplete, onStartNew }: P
       );
     }
 
-    if (!prefetch.grammar.has(reviewQuestion.grammarId) && !prefetch.missing.has(reviewQuestion.grammarId)) {
+    if (!prefetch.grammar.has(reviewQuestion.grammarId) && !prefetch.missingGrammar.has(reviewQuestion.grammarId)) {
       return <QuizLoadState error={prefetch.error} loaded={prefetch.loaded} total={prefetch.total} onRetry={prefetch.retry} />;
     }
     const reviewGrammar = prefetch.grammar.get(reviewQuestion.grammarId);
@@ -215,7 +219,7 @@ export default function GrammarQuizTaking({ session, onComplete, onStartNew }: P
           {sessionReviewIndex + 1} / {sessionLog.length}
         </p>
         <h2 className="quiz-prompt">
-          {prefetch.missing.has(reviewQuestion.grammarId) ? t("reviewItemDeleted") : reviewQuestion.statement || reviewGrammar?.statement}
+          {prefetch.missingGrammar.has(reviewQuestion.grammarId) ? t("reviewItemDeleted") : reviewQuestion.statement || reviewGrammar?.statement}
         </h2>
 
         {reviewGrammar && <GrammarDescriptionsPanel item={reviewGrammar} />}
@@ -268,6 +272,7 @@ export default function GrammarQuizTaking({ session, onComplete, onStartNew }: P
           onFlush={outbox.flush}
           onAcknowledgeFailed={outbox.acknowledgeFailed}
         />
+        {pdfButton}
         <h2 className="text-xl sm:text-2xl font-bold text-gray-100">{t("quizComplete")}</h2>
         <p className="text-2xl sm:text-4xl font-semibold text-emerald-400">
           {correct} / {currentSession.score.total}
@@ -299,7 +304,7 @@ export default function GrammarQuizTaking({ session, onComplete, onStartNew }: P
   // no descriptions at all (the panel is conditional on `grammar`) while grading stays live.
   const cardResolved =
     !!question &&
-    (prefetch.grammar.has(question.grammarId) || prefetch.missing.has(question.grammarId));
+    (prefetch.grammar.has(question.grammarId) || prefetch.missingGrammar.has(question.grammarId));
   if (!cardResolved) {
     return (
       <QuizLoadState
@@ -332,6 +337,7 @@ export default function GrammarQuizTaking({ session, onComplete, onStartNew }: P
         >
           🏁 {t("endSession")}
         </button>
+        {pdfButton}
       </div>
 
       <div className="flex flex-wrap justify-center gap-2 items-center">

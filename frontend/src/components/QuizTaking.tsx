@@ -1,3 +1,4 @@
+import QuizPdfButton from "../pdf/QuizPdfButton";
 import QuizActions from "./QuizActions";
 import type { EnglishContent } from "../api/english-vocabulary";
 import { useSessionReview } from "../hooks/useSessionReview";
@@ -122,6 +123,9 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
     session.questions.map((q) => q.wordId)
   );
   const prefetch = useQuizPrefetch(currentSession.language, prefetchWordIds, EMPTY_IDS);
+  const pdfButton = <QuizPdfButton key={`${currentSession.sessionId}:${currentSession.startedAt}:${session.startedAt}`}
+    language={currentSession.language} title={t("pdfWordQuiz")} questions={currentSession.questions}
+    prefetch={prefetch} disabled={applyingWeights || review.pending || !!review.error} />;
 
   useEffect(() => {
     if (!session.groupMembership || Object.keys(session.groupMembership).length === 0) return;
@@ -260,10 +264,10 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (review.isBlocked()) return;
+      if (review.isBlocked() || document.querySelector("dialog[open] [data-pdf-dialog]")) return;
       // Ignore shortcuts while typing in a form control (e.g. the weights panel).
       const target = event.target as HTMLElement | null;
-      if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+      if (target && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.closest("[data-pdf-trigger]"))) return;
 
       // Session review: no grading, "Next" only — advance on "1" or "2", never back.
       if (sessionReviewActive) {
@@ -340,7 +344,7 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
       );
     }
 
-    if (!prefetch.words.has(reviewQuestion.wordId) && !prefetch.missing.has(reviewQuestion.wordId)) {
+    if (!prefetch.words.has(reviewQuestion.wordId) && !prefetch.missingWords.has(reviewQuestion.wordId)) {
       return (
         <QuizLoadState
           error={prefetch.error}
@@ -362,7 +366,7 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
         </p>
         <RecentWordGroupBadges groupAddedAt={reviewQuestion.groupAddedAt} />
         <h2 className="quiz-prompt">
-          {prefetch.missing.has(reviewQuestion.wordId) ? t("reviewItemDeleted") : reviewQuestion.term}
+          {prefetch.missingWords.has(reviewQuestion.wordId) ? t("reviewItemDeleted") : reviewQuestion.term}
         </h2>
 
         {settings.showKoreanHanja && reviewQuestion.hanjaReadings && reviewQuestion.hanjaReadings.length > 0 && (
@@ -454,6 +458,7 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
           onFlush={outbox.flush}
           onAcknowledgeFailed={outbox.acknowledgeFailed}
         />
+        {pdfButton}
         <h2 className="text-xl sm:text-2xl font-bold text-gray-100">{t("quizComplete")}</h2>
         <p className="text-2xl sm:text-4xl font-semibold text-blue-400">
           {correct} / {currentSession.score.total}
@@ -491,7 +496,7 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
   // stayed live, recording an answer for a blank card. `missing` counts as resolved, so a word
   // deleted mid-session shows its term alone rather than deadlocking here.
   const cardResolved =
-    !!question && (prefetch.words.has(question.wordId) || prefetch.missing.has(question.wordId));
+    !!question && (prefetch.words.has(question.wordId) || prefetch.missingWords.has(question.wordId));
   if (!cardResolved) {
     return (
       <QuizLoadState
@@ -524,6 +529,7 @@ export default function QuizTaking({ session, onComplete, onBrowse, onStartNew }
         >
           🏁 {t("endSession")}
         </button>
+        {pdfButton}
       </div>
       <div className="flex flex-wrap justify-center gap-2 items-center">
         {groupProgress && groupsOpen &&
