@@ -26,7 +26,7 @@ export function buildArticle(record: ImportSession): ArticleSheet["articles"][nu
   const source = normalizeLines(copy.text);
   const body: Ruby[] = [];
   const grammar: ArticleGrammar[] = [];
-  const glossary = new Map<string, { cells: [string, string, string]; language: string }>();
+  const glossary = new Map<string, { index: number; cells: [string, string, string]; language: string }>();
   let offset = 0;
   function plain(base: string, sentence?: number) {
     if (han.test(base)) throw new ArticlePdfError("coverage", sentence, base.trim().slice(0, 40));
@@ -98,9 +98,13 @@ export function buildArticle(record: ImportSession): ArticleSheet["articles"][nu
         const meaning = word.contextualMeaning?.trim();
         const language = word.explanationLanguage?.trim();
         if (!meaning || !language) throw new ArticlePdfError("meaning", number, base);
-        body.push({ base, reading });
         const key = JSON.stringify([base, reading, word.senseKey, meaning, language]);
-        if (!glossary.has(key)) glossary.set(key, { cells: [base, reading, meaning], language });
+        let entry = glossary.get(key);
+        if (!entry) {
+          entry = { index: glossary.size, cells: [base, reading, meaning], language };
+          glossary.set(key, entry);
+        }
+        body.push({ base, reading, glossaryIndex: entry.index });
       }
       plain(normalizeLines(sentence.text.slice(cursor)), number);
       const constructions = readingConstructions(sentence, rows);

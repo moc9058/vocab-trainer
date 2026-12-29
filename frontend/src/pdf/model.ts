@@ -22,6 +22,7 @@ export interface QuizSheet {
 export interface Ruby {
   base: string;
   reading?: string;
+  glossaryIndex?: number;
 }
 
 export interface ArticleGrammar {

@@ -55,6 +55,7 @@ test("uses verified occurrences, preserves source separators and deduplicates on
   expect(result.body.map(piece => piece.base).join("")).toBe(saved.text.replaceAll("\r\n", "\n"));
   expect(result.body.filter(piece => piece.reading).map(piece => piece.reading)).toEqual(["xíng", "háng", "xíng"]);
   expect(result.glossary).toEqual([["行", "xíng", "[en] okay"], ["行", "háng", "[ja] 列"]]);
+  expect(result.body.map(piece => piece.glossaryIndex).filter(index => index !== undefined)).toEqual([0, 1, 0]);
   expect(saved).toEqual(before);
 });
 

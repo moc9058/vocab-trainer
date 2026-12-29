@@ -415,6 +415,9 @@ article PDF readiness.
 
 The renderer under `frontend/src/pdf/` runs in a lazy-loaded worker. It loads
 packaged SIL OFL font faces as needed and subsets the drawn glyphs into the file.
+Article word and pinyin links use the article-local glossary order. The renderer
+writes internal PDF destinations at the first printed line of each glossary entry
+after pagination.
 Web delivery uses a PDF Blob. The iOS bridge accepts bounded chunks in a temporary
 file, presents the share sheet, and clears the temporary file after dismissal.
 Saved PDFs are self-contained offline. Preparing them can require data reads.

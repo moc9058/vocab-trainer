@@ -181,7 +181,8 @@ in an open article, or check articles in the source list to arrange several into
 one PDF. Choose **Delete selected** and confirm to remove the checked articles.
 Registered words and grammar stay in the library.
 Each article includes pinyin above its Chinese words and a glossary in
-first-appearance order, including words you have yet to register. A grammar
+first-appearance order, including words you have yet to register. Tap a word
+or its pinyin in the PDF to jump to that occurrence’s glossary definition. A grammar
 section follows with the saved patterns, meanings, and analyzed fixed elements
 and variable slots. If preparation
 identifies a missing reading, incomplete analysis, or changed article, review

@@ -151,13 +151,15 @@ export async function renderPdf(
   } else {
     const { labels } = sheet;
     for (const [index, article] of sheet.articles.entries()) {
+      const links: { page: PDFPage; rect: [number, number, number, number]; glossaryIndex: number }[] = [];
+      const destinations: { page: PDFPage; top: number }[] = [];
       newPage();
       paragraph(`${index + 1} · ${article.title}`, 21, 30);
       y -= 12;
       // Punctuation and preceding whitespace travel with the preceding pair at wrap boundaries.
       const units: Ruby[][] = [];
       for (const piece of article.body) {
-        const parts = piece.reading ? [piece] : (piece.base.match(/\n|[^\S\n]+|[\p{L}\p{N}]+|./gu) ?? [])
+        const parts: Ruby[] = piece.reading ? [piece] : (piece.base.match(/\n|[^\S\n]+|[\p{L}\p{N}]+|./gu) ?? [])
           .map(base => ({ base, reading: undefined }));
         for (const part of parts) {
           const last = units.at(-1);
@@ -169,10 +171,10 @@ export async function renderPdf(
       ensure(34);
       for (const unit of units) {
         if (unit[0].base === "\n") { ensure(34); y -= 34; x = margin; continue; }
-        const pairs = unit.map(({ base, reading }) => {
+        const pairs = unit.map(({ base, reading, glossaryIndex }) => {
           const baseWidth = measure(base, 16);
           const readingWidth = reading ? measure(reading, 9.5) : 0;
-          return { base, reading, baseWidth, readingWidth, size: Math.max(baseWidth, readingWidth) + (reading ? 3 : 0) };
+          return { base, reading, glossaryIndex, baseWidth, readingWidth, size: Math.max(baseWidth, readingWidth) + (reading ? 3 : 0) };
         });
         const span = pairs.reduce((total, pair) => total + pair.size, 0);
         if (span > contentWidth) throw new PdfLayoutError(unit[0].base.slice(0, 24));
@@ -181,6 +183,14 @@ export async function renderPdf(
         for (const pair of pairs) {
           if (pair.reading) draw(pair.reading, 9.5, x + (pair.size - pair.readingWidth) / 2, y - 10);
           draw(pair.base, 16, x + (pair.size - pair.baseWidth) / 2, y - 29);
+          if (pair.glossaryIndex !== undefined) {
+            const halfWidth = Math.max(pair.baseWidth, pair.readingWidth) / 2;
+            const center = x + pair.size / 2;
+            links.push({
+              page, rect: [center - halfWidth, y - 33, center + halfWidth, y],
+              glossaryIndex: pair.glossaryIndex,
+            });
+          }
           x += pair.size;
         }
       }
@@ -202,7 +212,7 @@ export async function renderPdf(
       const firstHeight = Math.max(...firstRows) * 15 + 8;
       ensure(46 + (firstHeight < height - margin - bottom - 100 ? firstHeight : 23));
       glossaryHeader(false);
-      for (const entry of article.glossary) {
+      for (const [entryIndex, entry] of article.glossary.entries()) {
         const cells = entry.map((cell, column) => wrap(cell, 11, columns[column] - 10));
         const rows = Math.max(...cells.map(cell => cell.length));
         const rowHeight = rows * 15 + 8;
@@ -212,12 +222,23 @@ export async function renderPdf(
         }
         for (let row = 0; row < rows; row++) {
           if (y - 23 < bottom) { newPage(); glossaryHeader(true); }
+          if (row === 0) destinations[entryIndex] = { page, top: y + 4 };
           cells.forEach((cell, column) => draw(cell[row] ?? "", 11, starts[column], y - 11));
           y -= 15;
         }
         y -= 3;
         horizontal();
         y -= 5;
+      }
+      // Link only after the glossary has recorded the row's actual page and position.
+      for (const link of links) {
+        const target = destinations[link.glossaryIndex];
+        if (!target) throw new PdfLayoutError("glossary");
+        const annotation = doc.context.obj({
+          Type: "Annot", Subtype: "Link", Rect: link.rect, Border: [0, 0, 0],
+          Dest: [target.page.ref, "XYZ", 0, target.top, null],
+        });
+        link.page.node.addAnnot(doc.context.register(annotation));
       }
       if (article.grammar.length) {
         y -= 12;

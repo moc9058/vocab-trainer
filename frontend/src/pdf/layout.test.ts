@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { gunzipSync } from "node:zlib";
-import { PDFDocument } from "pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber } from "pdf-lib";
 import { expect, test } from "vitest";
 import { renderPdf } from "./layout";
 import type { PdfLabels } from "./model";
@@ -40,4 +40,53 @@ test("lays out a long reading, splits a tall glossary row and starts the next ar
   expect((await PDFDocument.load(bytes)).getPageCount()).toBeGreaterThan(6);
   expect(bytes.length).toBeLessThan(300_000);
   if (process.env.VOCAB_PDF_FIXTURES) await writeFile(`${process.env.VOCAB_PDF_FIXTURES}/articles.pdf`, bytes);
+});
+
+test("word links use the rendered glossary row within their article", async () => {
+  const xing = { base: "行", reading: "xíng", glossaryIndex: 0 };
+  const hang = { base: "行", reading: "háng", glossaryIndex: 1 };
+  const bytes = await renderPdf({
+    kind: "articles", labels: { ...labels, sentence: "Sentence {number}", fixed: "Fixed", slot: "Variable slot" },
+    articles: [
+      {
+        title: "第一个",
+        body: Array.from({ length: 15 }, () => [xing, { base: "，" }, hang, { base: "。" }]).flat(),
+        glossary: [["行", "xíng", "This works. ".repeat(850)], ["行", "háng", "A line"]],
+        grammar: [],
+      },
+      {
+        title: "第二个",
+        body: [xing, { base: "。" }],
+        glossary: [["行", "xíng", "Okay in the second article"]],
+        grammar: [],
+      },
+    ],
+  }, loadFont, noop);
+  const doc = await PDFDocument.load(bytes);
+  const pages = doc.getPages();
+  function links(page: (typeof pages)[number]) {
+    return page.node.Annots()?.asArray().map(ref => {
+      const annotation = doc.context.lookup(ref, PDFDict);
+      expect(annotation.lookup(PDFName.of("Subtype"), PDFName).asString()).toBe("/Link");
+      const rect = annotation.lookup(PDFName.of("Rect"), PDFArray).asArray()
+        .map(value => doc.context.lookup(value, PDFNumber).asNumber());
+      expect(rect[2]).toBeGreaterThan(rect[0]);
+      expect(rect[3]).toBeGreaterThan(rect[1]);
+      return { rect, dest: annotation.lookup(PDFName.of("Dest"), PDFArray) };
+    }) ?? [];
+  }
+  const first = links(pages[0]);
+  expect(first).toHaveLength(30);
+  expect(first[0].rect[2]).toBeLessThan(first[1].rect[0]);
+  expect(first.at(-1)!.rect[1]).toBeLessThan(first[0].rect[1]); // ruby wraps
+  expect(first[0].dest.toString()).toBe(first[2].dest.toString());
+  const secondSensePage = pages.findIndex(page => page.ref === first[1].dest.get(0));
+  expect(secondSensePage).toBeGreaterThan(0); // first gloss spans several pages
+  expect(first[1].dest.toString()).not.toBe(first[0].dest.toString());
+  expect(pages.slice(1, -1).flatMap(links)).toHaveLength(0);
+  const last = pages.at(-1)!;
+  const [samePage] = links(last);
+  expect(samePage.dest.get(0)).toBe(last.ref);
+  expect(samePage.dest.lookup(3, PDFNumber).asNumber()).toBeLessThan(samePage.rect[1]);
+  if (process.env.VOCAB_PDF_FIXTURES) await writeFile(`${process.env.VOCAB_PDF_FIXTURES}/word-links.pdf`, bytes);
 });
