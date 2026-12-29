@@ -20,10 +20,11 @@ export interface ArticlePdfRequest {
   remove?: (id: string) => void;
 }
 
-export default function ArticlePdfButton({ request, selected, collection = false }: {
+export default function ArticlePdfButton({ request, selected, collection = false, disabled = false }: {
   request: ArticlePdfRequest;
   selected: ArticleSelection[];
   collection?: boolean;
+  disabled?: boolean;
 }) {
   const { t } = useI18n();
   const labels = usePdfLabels();
@@ -57,7 +58,7 @@ export default function ArticlePdfButton({ request, selected, collection = false
   }
 
   return <>
-    <button type="button" className="app-button app-button-secondary" disabled={!selected.length}
+    <button type="button" className="app-button app-button-secondary" disabled={disabled || !selected.length}
       onClick={() => { setOpen(true); start(); }}>{label}</button>
     {open && <PdfDialog title={label} progress={task.progress} error={task.error} onClose={close}>
       {issues.length > 0 && <ul className="space-y-3" aria-live="polite">

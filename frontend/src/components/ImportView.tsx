@@ -71,6 +71,8 @@ export default function ImportView({ language, onQueue, onGrammarQueue, onArticl
 
   const [sessions, setSessions] = useState<ImportSessionSummary[]>([]);
   const [listLoading, setListLoading] = useState(true);
+  const [listLoadFailed, setListLoadFailed] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   // Rides along with the session list — see `api/import.ts:listImportSessions`.
   const [quizPool, setQuizPool] = useState<ImportQuizPool>(EMPTY_POOL);
 
@@ -113,7 +115,7 @@ export default function ImportView({ language, onQueue, onGrammarQueue, onArticl
     onMembershipChanged: groups.reload,
   });
 
-  useCaptureNavigationBlocker(phase === 'analyzing' || (phase === 'input' && !!text) || saveStatus === 'saving' || saveStatus === 'error' || !!session?.items.some(item => item.status === 'queued'));
+  useCaptureNavigationBlocker(deleting || phase === 'analyzing' || (phase === 'input' && !!text) || saveStatus === 'saving' || saveStatus === 'error' || !!session?.items.some(item => item.status === 'queued'));
   const monitor = useImportAnalysisJob(language, acceptAnalysisSession, job => {
     setError(job.state === "failed" ? t(job.error?.code === "IMPORT_STORAGE_LIMIT" ? "importAnalysisTooLarge"
       : job.error?.code === "IMPORT_CONFIG_ERROR" ? "importJobConfigError"
@@ -122,18 +124,19 @@ export default function ImportView({ language, onQueue, onGrammarQueue, onArticl
     setOpenSentence({ index: 0, sequence: Date.now() });
   });
 
-  const refreshSessions = useCallback(() => {
+  const refreshSessions = useCallback(async () => {
     setListLoading(true);
-    listImportSessions(language)
-      .then(({ sessions: rows, pool }) => {
-        setSessions(rows);
-        setQuizPool(pool);
-      })
-      .catch(() => {
-        setSessions([]);
-        setQuizPool(EMPTY_POOL);
-      })
-      .finally(() => setListLoading(false));
+    setListLoadFailed(false);
+    try {
+      const { sessions: rows, pool } = await listImportSessions(language);
+      setSessions(rows);
+      setQuizPool(pool);
+    } catch {
+      setListLoadFailed(true);
+      setQuizPool(EMPTY_POOL);
+    } finally {
+      setListLoading(false);
+    }
   }, [language]);
 
   // The group documents are already loaded for the destination rail, so splitting the
@@ -219,13 +222,22 @@ export default function ImportView({ language, onQueue, onGrammarQueue, onArticl
     if (!initialSession.current && id) { initialSession.current = true; void handleResume(id); }
   }, [searchParams]);
 
-  async function handleDelete(sessionId: string) {
-    setSessions((prev) => prev.filter((s) => s.id !== sessionId));
-    try {
-      await deleteImportSession(language, sessionId);
-    } catch {
-      refreshSessions();
+  async function handleDelete(sessionIds: string[]) {
+    setDeleting(true);
+    setError(null);
+    const removed = new Set<string>();
+    for (const id of sessionIds) {
+      try {
+        await deleteImportSession(language, id);
+        removed.add(id);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) removed.add(id);
+      }
     }
+    setSessions(rows => rows.filter(row => !removed.has(row.id)));
+    if (removed.size < sessionIds.length) setError(t("importDeleteFailed"));
+    await refreshSessions();
+    setDeleting(false);
   }
 
   function exitToList() {
@@ -393,16 +405,19 @@ export default function ImportView({ language, onQueue, onGrammarQueue, onArticl
   return (
     <>
       {error && (
-        <p className="mx-auto mt-4 max-w-3xl rounded-lg border border-red-700 bg-red-950/40 px-3 py-2 text-sm text-red-300">
+        <p role="alert" className="mx-auto mt-4 max-w-3xl rounded-lg border border-red-700 bg-red-950/40 px-3 py-2 text-sm text-red-300">
           {error}
         </p>
       )}
       <ImportSessionList
         sessions={sessions}
         pdfRequest={articlePdfRequest(false)}
+        selectable={language === "chinese"}
         loading={listLoading}
+        deleting={deleting}
+        onLoadRetry={listLoadFailed ? refreshSessions : undefined}
         onResume={id => { setCaptureImage(null); void handleResume(id); }}
-        onDelete={handleDelete}
+        onDelete={ids => void handleDelete(ids)}
         onNew={() => { launchRef.current = undefined; setCaptureImage(null); setText(''); setError(null); setPhase("input"); }}
         onCapture={captureEnabled && language === 'chinese' ? () => { setError(null); setPhase('capture'); void refreshCaptures(); } : undefined}
         quizCounts={{ a: poolSize(articlePools.a), b: poolSize(articlePools.b) }}

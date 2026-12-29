@@ -14,6 +14,7 @@ import {
 import EmptyState from "./EmptyState";
 import QuizTaking from "./QuizTaking";
 import BrowseView from "./BrowseView";
+import ImportView from "./ImportView";
 import GrammarQuizTaking from "./GrammarQuizTaking";
 import CombinedQuizTaking from "./CombinedQuizTaking";
 import QuizRecoveryState from "./QuizRecoveryState";
@@ -838,6 +839,14 @@ export default function Dashboard() {
           ) : (
             <QuizRecoveryState error={recoveryError} onRetry={() => setRecoveryAttempt((n) => n + 1)} onHome={goHome} />
           )
+        ) : subPath === "/import" && isoCode === "zh" ? (
+          <ImportView
+            key={language}
+            language={language ?? ""}
+            onQueue={enqueue}
+            onGrammarQueue={enqueueGrammar}
+            onArticleQuiz={handleArticleQuiz}
+          />
         ) : subPath === "/browse" || subPath === "/grammar" || subPath === "/import" ? (
           <BrowseView
             language={language ?? ""}

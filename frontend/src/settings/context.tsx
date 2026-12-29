@@ -49,7 +49,7 @@ function loadSettings(): AppSettings {
       // into one "word-grammar" section — collapse both into a single entry at the
       // position of whichever came first.
       if (Array.isArray(parsed.sectionOrder)) {
-        const sectionOrder = parsed.sectionOrder as string[];
+        let sectionOrder = parsed.sectionOrder as string[];
         if (sectionOrder.includes("vocabulary") || sectionOrder.includes("grammar")) {
           const merged: string[] = [];
           let inserted = false;
@@ -63,8 +63,9 @@ function loadSettings(): AppSettings {
               merged.push(key);
             }
           }
-          parsed.sectionOrder = merged;
+          sectionOrder = merged;
         }
+        parsed.sectionOrder = [...new Set([...sectionOrder, ...DEFAULT_SETTINGS.sectionOrder])];
       }
       return { ...DEFAULT_SETTINGS, ...parsed } as AppSettings;
     }

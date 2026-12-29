@@ -176,8 +176,10 @@ retries already in the test. **Remaining only** is available partway through.
 You can include a separate answer key in the print definition language or
 download the questions alone. Paper answers are for self-checking.
 
-In **External Sources**, use **Download article PDF** in an open article, or
-**Select articles** in the list to arrange several articles into one PDF.
+Open **External sources** from the Chinese study home. Use **Download article PDF**
+in an open article, or check articles in the source list to arrange several into
+one PDF. Choose **Delete selected** and confirm to remove the checked articles.
+Registered words and grammar stay in the library.
 Each article includes pinyin above its Chinese words and a glossary in
 first-appearance order, including words you have yet to register. A grammar
 section follows with the saved patterns, meanings, and analyzed fixed elements

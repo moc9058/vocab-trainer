@@ -90,7 +90,7 @@ test("article selection preserves reordered ids on a failed read and retries wit
     return route.fulfill({ json: [] });
   });
   await page.goto("/tests/browser/harness.html?mode=import-view");
-  await page.getByRole("button", { name: "Select articles" }).click();
+  await expect(page.getByRole("button", { name: "Select articles" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Download PDF (0)" })).toBeDisabled();
   await page.getByRole("checkbox", { name: "Second article" }).check();
   await page.getByRole("checkbox", { name: "First article" }).check();

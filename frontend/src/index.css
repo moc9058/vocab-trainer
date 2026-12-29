@@ -471,6 +471,12 @@ select.app-field {
   .study-library:first-child {
     grid-row: span 2;
   }
+  .study-sections:has(> .study-library:first-child:nth-last-child(4)) {
+    grid-template-rows: repeat(2, max-content) 1fr;
+  }
+  .study-library:first-child:nth-last-child(4) {
+    grid-row: span 3;
+  }
 }
 
 .quiz-prompt {

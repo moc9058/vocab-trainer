@@ -4,6 +4,8 @@ Study starts with the available quiz sessions and active reviews. Vocabulary,
 grammar, and mixed practice each retain a labelled Resume action regardless of
 the selected library tab. The tab controls the Browse and Add actions and the
 start action for a new word or grammar quiz. Section order follows Settings.
+The Chinese study home has an External sources section. Check saved articles
+directly in the source list to export them as a PDF or delete them together.
 The subject selector lists languages in the configured order and puts
 Mathematics and LEET in their own practice section. Language list errors have
 a Retry action, and independent subjects remain accessible.

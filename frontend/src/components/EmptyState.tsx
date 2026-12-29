@@ -2,7 +2,7 @@ import { SHOW_LEGACY_GROUP_QUIZZES } from "../utils/quizAvailability";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n/context";
 import { useSettings } from "../settings/context";
-import { urlLanguageToIsoCode } from "../settings/defaults";
+import { DEFAULT_SETTINGS, urlLanguageToIsoCode } from "../settings/defaults";
 import { getCurrentSession } from "../api/quiz";
 import { getCurrentGrammarSession } from "../api/grammar";
 import { getCurrentCombinedSession } from "../api/combined-quiz";
@@ -24,7 +24,6 @@ interface Props {
   onBrowse: () => void;
   onGrammarQuiz: () => void;
   onBrowseGrammar: () => void;
-  /** Opens the article-import screen (the Word & Grammar browse view's import tab). */
   onImport: () => void;
   onAddWord: () => void;
   onAddGrammar: () => void;
@@ -52,7 +51,7 @@ export default function EmptyState({ language, deferSessionLoad = false, onResum
   // no items yet simply gets a 400 from `/start`, exactly as a fresh language always did.
   // The mixed Group A+B quiz is Chinese-only for now.
   const showMixed = isoCode === "zh";
-  const sectionOrder = settings.sectionOrder ?? ["word-grammar", "speaking-writing", "translation"];
+  const sectionOrder = settings.sectionOrder ?? DEFAULT_SETTINGS.sectionOrder;
   const [vocabSession, setVocabSession] = useState<QuizSession | null>(null);
   const [grammarSession, setGrammarSession] = useState<GrammarQuizSession | null>(null);
   const [combinedSession, setCombinedSession] = useState<CombinedQuizSession | null>(null);
@@ -157,7 +156,7 @@ export default function EmptyState({ language, deferSessionLoad = false, onResum
             <button onClick={onBrowseGrammar} className={secondary}>{t("browseGrammar")}</button>
             <button onClick={onAddGrammar} className={secondary}>{t("addGrammar")}</button>
           </>}
-          <button onClick={onImport} className={secondary}>{t("importFromSource")}</button>
+          {isoCode !== "zh" && <button onClick={onImport} className={secondary}>{t("importFromSource")}</button>}
         </div>
       </section>
     ),
@@ -184,6 +183,14 @@ export default function EmptyState({ language, deferSessionLoad = false, onResum
         <div className="action-row">
           {hasTranslationHistory && <button className="app-button app-button-primary" onClick={onResumeTranslation}>{t("resumeTranslation")}</button>}
           <button className={hasTranslationHistory ? secondary : "app-button app-button-primary"} onClick={onStartTranslation}>{t("startTranslation")}</button>
+        </div>
+      </section>
+    ),
+    "external-sources": isoCode === "zh" && (
+      <section className="study-section">
+        <h2 className="app-section-title">{t("importTitle")}</h2>
+        <div className="action-row">
+          <button onClick={onImport} className="app-button app-button-primary">{t("importBrowseSources")}</button>
         </div>
       </section>
     ),

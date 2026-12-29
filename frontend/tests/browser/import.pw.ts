@@ -1,6 +1,79 @@
 import { test, expect, type Page } from '@playwright/test';
 import { buildImportItems } from '../../src/utils/importSession';
 
+test('Chinese sources open from their own section and support bulk deletion with retry', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    localStorage.setItem('appSettings', JSON.stringify({ sectionOrder: ['translation', 'word-grammar', 'speaking-writing'] }));
+  });
+  let sessions = [
+    { id: 'one', title: 'First source' },
+    { id: 'two', title: 'Second source' },
+    { id: 'three', title: 'Keep this source' },
+  ].map(row => ({ ...row, updatedAt: '2026-01-01', totalCount: 1, registeredCount: 1 }));
+  let failOnce = true;
+  const deletes: string[] = [];
+  await page.route(url => url.pathname.startsWith('/api/'), async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/auth/me') return route.fulfill({ json: { authEnabled: false, authenticated: true, user: null } });
+    const sourcePath = '/api/import/chinese/sessions';
+    if (path === sourcePath) {
+      return route.fulfill({ json: { sessions, pool: { wordIds: sessions.map(row => row.id), grammarIds: [] } } });
+    }
+    if (path.startsWith(`${sourcePath}/`) && route.request().method() === 'DELETE') {
+      const id = path.slice(sourcePath.length + 1);
+      deletes.push(id);
+      if (id === 'two' && failOnce) {
+        failOnce = false;
+        return route.fulfill({ status: 503 });
+      }
+      sessions = sessions.filter(row => row.id !== id);
+      return route.fulfill({ json: { deleted: true } });
+    }
+    if (path.endsWith('/groups')) return route.fulfill({ json: [] });
+    return route.fulfill({ status: 404 });
+  });
+
+  await page.goto('/chinese');
+  const sections = page.locator('.study-sections > section');
+  await expect(sections).toHaveCount(4);
+  await expect(sections.first()).toHaveText(/Translation/);
+  const sources = sections.filter({ has: page.getByRole('heading', { name: 'External sources', exact: true }) });
+  await sources.getByRole('button', { name: 'Browse sources' }).click();
+  await expect(page).toHaveURL(/\/chinese\/import$/);
+  await expect(page.getByRole('button', { name: 'Vocabulary', exact: true })).toHaveCount(0);
+
+  const remove = page.getByRole('button', { name: 'Delete selected' });
+  const first = page.getByRole('checkbox', { name: 'First source' });
+  const second = page.getByRole('checkbox', { name: 'Second source' });
+  await expect(remove).toBeDisabled();
+  await first.check();
+  await second.check();
+  await expect(page.getByRole('status')).toHaveText('2 selected');
+  page.once('dialog', dialog => dialog.dismiss());
+  await remove.click();
+  expect(deletes).toEqual([]);
+  await expect(second).toBeChecked();
+
+  page.once('dialog', async dialog => {
+    expect(dialog.message()).toContain('Delete 2 articles?');
+    await dialog.accept();
+  });
+  await remove.click();
+  await expect(page.getByRole('alert')).toContainText('could not be deleted');
+  await expect(first).toHaveCount(0);
+  await expect(second).toBeChecked();
+  await expect(page.getByRole('button', { name: /^Group A Quiz\s*2$/ })).toBeEnabled();
+
+  page.once('dialog', dialog => dialog.accept());
+  await remove.click();
+  await expect(second).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'Keep this source' })).not.toBeChecked();
+  await expect(page.getByRole('button', { name: /^Group A Quiz\s*1$/ })).toBeEnabled();
+  await expect(remove).toBeDisabled();
+  expect(deletes).toEqual(['one', 'two', 'two']);
+});
+
 test('full source modal renders paragraphs and persists the pinyin preference', async ({ page }) => {
   await page.addInitScript(() => {
     (window as any).fixture = {

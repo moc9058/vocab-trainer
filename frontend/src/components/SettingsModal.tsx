@@ -65,6 +65,7 @@ const SECTION_LABEL_KEYS: Record<string, string> = {
   "word-grammar": "sectionWordGrammar",
   "speaking-writing": "sectionSpeakingWriting",
   translation: "sectionTranslation",
+  "external-sources": "importTitle",
 };
 
 function SortableSection({ id, label }: { id: string; label: string }) {

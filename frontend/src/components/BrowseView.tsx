@@ -82,17 +82,18 @@ export default function BrowseView({
         >
           {t("sectionGrammar")}
         </button>
-        <button
+        {language !== "chinese" && <button
           onClick={() => selectTab("import")}
           aria-pressed={tab === "import"}
           className="app-button app-tab"
         >
           {t("importFromSource")}
-        </button>
+        </button>}
       </div>
       <div className="min-h-0 flex-1">
         {tab === "import" ? (
           <ImportView
+            key={language}
             language={language}
             onQueue={onQueue}
             onGrammarQueue={onGrammarQueue}
