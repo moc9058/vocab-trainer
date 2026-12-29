@@ -68,7 +68,38 @@ test("uses edited glosses and compact fixed grammar elements", () => {
     { id: "w", kind: "word", status: "pending", origin: "split", order: 2, sentenceIndex: 0, term: "行",
       sourceTerm: "行", surface: "行", range: { start: 2, end: 3 }, transliteration: "xíng", meaning: "works", explanationLanguage: "en" },
   ];
-  expect(buildArticle(saved).glossary).toEqual([["虽然", "suīrán", "although"], ["行", "xíng", "works"]]);
+  const printed = buildArticle(saved);
+  expect(printed.glossary).toEqual([["虽然", "suīrán", "although"], ["行", "xíng", "works"]]);
+  expect(printed.grammar).toMatchObject([{ sentence: 1, statement: "虽然", meaning: "although",
+    parts: [{ text: "虽然", reading: "suīrán", fixed: true }] }]);
+});
+
+test("exports verified grammar slots and the learner's edits without restoring skipped grammar", () => {
+  const saved = article();
+  const reading = saved.paragraphs[0].sentences[0].readingAnalysis!;
+  reading.candidatesManaged = true;
+  reading.constructions = [
+    { id: "detailed", statement: "行 + A", meaning: "Old meaning", roleInSentence: "Affirmation", ranges: [],
+      elements: [{ occurrenceIds: ["0"], role: "Affirmation", explanation: "Starts the response", fixed: true },
+        { occurrenceIds: ["2"], role: "Content", explanation: "The next word", fixed: false }] },
+    { id: "renamed", statement: "行……行", meaning: "Old pattern", roleInSentence: "", ranges: [], elements: [] },
+    { id: "skipped", statement: "行！", meaning: "Skip this", roleInSentence: "", ranges: [], elements: [] },
+  ];
+  saved.items = [
+    { id: "g", kind: "grammar", status: "pending", origin: "llm", edited: true, statement: "行 + A",
+      description: "Edited meaning", constructionId: "detailed", order: 0, sentenceIndex: 0 },
+    { id: "r", kind: "grammar", status: "pending", origin: "llm", edited: true, statement: "行 + B",
+      description: "Renamed meaning", constructionId: "renamed", order: 1, sentenceIndex: 0 },
+    { id: "s", kind: "grammar", status: "skipped", origin: "llm", statement: "行！",
+      description: "Skip this", constructionId: "skipped", order: 2, sentenceIndex: 0 },
+  ];
+  expect(buildArticle(saved).grammar).toMatchObject([
+    { statement: "行 + A", meaning: "Edited meaning", role: "Affirmation", parts: [
+      { fixed: true, text: "行", reading: "xíng", explanation: "Starts the response" },
+      { fixed: false, text: "行", reading: "háng", label: "A", explanation: "The next word" },
+    ] },
+    { statement: "行 + B", meaning: "Renamed meaning", parts: [] },
+  ]);
 });
 
 test("rejects unfinished analysis, gaps, invalid readings, invalid ranges and empty meanings", () => {

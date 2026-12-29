@@ -179,7 +179,9 @@ download the questions alone. Paper answers are for self-checking.
 In **External Sources**, use **Download article PDF** in an open article, or
 **Select articles** in the list to arrange several articles into one PDF.
 Each article includes pinyin above its Chinese words and a glossary in
-first-appearance order, including words you have yet to register. If preparation
+first-appearance order, including words you have yet to register. A grammar
+section follows with the saved patterns, meanings, and analyzed fixed elements
+and variable slots. If preparation
 identifies a missing reading, incomplete analysis, or changed article, review
 the indicated article or refresh the list and retry.
 

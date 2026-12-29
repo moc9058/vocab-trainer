@@ -408,7 +408,10 @@ and checks the retrieved revision against the saved stamps. Preparation checks
 analysis completion, source alignment, verified ranges, pinyin and contextual
 glosses on private copies. Use the named article's review/editor to fix unresolved
 rows, refresh stale summaries, or remove an article from a collection explicitly.
-Registration state is independent of article PDF readiness.
+Each article ends with its saved grammar constructions and any verified fixed
+elements and variable slots. The export uses the current saved analysis and edits
+without generating additional analysis. Registration state is independent of
+article PDF readiness.
 
 The renderer under `frontend/src/pdf/` runs in a lazy-loaded worker. It loads
 packaged SIL OFL font faces as needed and subsets the drawn glyphs into the file.

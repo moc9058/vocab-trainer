@@ -24,10 +24,18 @@ export interface Ruby {
   reading?: string;
 }
 
+export interface ArticleGrammar {
+  sentence: number;
+  statement: string;
+  meaning: string;
+  role: string;
+  parts: { text: string; reading: string; label: string; fixed: boolean; role: string; explanation: string }[];
+}
+
 export interface ArticleSheet {
   kind: "articles";
-  labels: PdfLabels;
-  articles: { title: string; body: Ruby[]; glossary: [string, string, string][] }[];
+  labels: PdfLabels & { sentence: string; fixed: string; slot: string };
+  articles: { title: string; body: Ruby[]; glossary: [string, string, string][]; grammar: ArticleGrammar[] }[];
 }
 
 export type PdfSheet = QuizSheet | ArticleSheet;

@@ -99,8 +99,8 @@ export async function renderPdf(
     page.drawLine({ start: { x, y }, end: { x: end, y }, thickness: 0.5, color: rule });
   }
 
-  const labels = sheet.labels;
   if (sheet.kind === "quiz") {
+    const { labels } = sheet;
     newPage();
     paragraph(sheet.title, 22, 31);
     line(labels.count, 11, 25);
@@ -149,6 +149,7 @@ export async function renderPdf(
       }
     }
   } else {
+    const { labels } = sheet;
     for (const [index, article] of sheet.articles.entries()) {
       newPage();
       paragraph(`${index + 1} · ${article.title}`, 21, 30);
@@ -217,6 +218,44 @@ export async function renderPdf(
         y -= 3;
         horizontal();
         y -= 5;
+      }
+      if (article.grammar.length) {
+        y -= 12;
+        const grammarBlocks = article.grammar.map(entry => {
+          const detail = [entry.meaning, entry.role === entry.meaning ? "" : entry.role, ...entry.parts.map(part => {
+            const label = [part.fixed ? labels.fixed : labels.slot, part.label === part.text ? "" : part.label].filter(Boolean).join(" · ");
+            return [
+              label, part.text, part.reading,
+              part.role === part.label ? "" : part.role, part.explanation === part.role ? "" : part.explanation,
+            ].filter(Boolean).join(" · ");
+          })].filter(Boolean);
+          const location = labels.sentence.replace("{number}", String(entry.sentence));
+          return [
+            ...wrap(`${entry.statement} · ${location}`, 13).map(text => ({ text, size: 13, leading: 19 })),
+            ...detail.flatMap(value => wrap(value, 11).map(text => ({ text, size: 11, leading: 16 }))),
+          ];
+        });
+        function grammarHeader(continued: boolean) {
+          if (continued) paragraph(`${index + 1} · ${shortTitle}`, 11, 17);
+          paragraph(labels.grammar, 16, 24);
+        }
+        const firstLines = grammarBlocks[0].slice(0, 2).reduce((sum, row) => sum + row.leading, 0);
+        ensure(24 + firstLines);
+        grammarHeader(false);
+        for (const [blockIndex, block] of grammarBlocks.entries()) {
+          const blockHeight = block.reduce((sum, row) => sum + row.leading, 0);
+          const availableOnNewPage = height - margin - bottom - 76;
+          const startHeight = block.slice(0, 2).reduce((sum, row) => sum + row.leading, 0);
+          if (blockIndex > 0 && y - (blockHeight <= availableOnNewPage ? blockHeight : startHeight) < bottom) {
+            newPage();
+            grammarHeader(true);
+          }
+          for (const row of block) {
+            if (y - row.leading < bottom) { newPage(); grammarHeader(true); }
+            line(row.text, row.size, row.leading);
+          }
+          y -= 10;
+        }
       }
       progress(0.15 + 0.75 * (index + 1) / sheet.articles.length);
     }

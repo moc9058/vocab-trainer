@@ -1,7 +1,7 @@
-import type { ImportSession } from "../types";
-import { readingOccurrences, reconcileReadingSession, validReading } from "../utils/importReadingAnalysis";
+import type { ImportGrammarItem, ImportSession } from "../types";
+import { constructionParts, fixedGrammarOccurrenceIds, readingConstructions, readingOccurrences, reconcileReadingSession, validReading } from "../utils/importReadingAnalysis";
 import { deduplicateImportItems, isMandarinPinyin, termOccurrences } from "../utils/importSession";
-import type { ArticleSheet, Ruby } from "./model";
+import type { ArticleGrammar, ArticleSheet, Ruby } from "./model";
 
 const han = /\p{Script=Han}/u;
 const pinyin = /^[a-züêāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜńňǹḿ\u0300\u0301\u0304\u030c\u0308'’· -]+$/iu;
@@ -25,6 +25,7 @@ export function buildArticle(record: ImportSession): ArticleSheet["articles"][nu
   const { items, paragraphs } = reconcileReadingSession({ ...copy, items: deduplicateImportItems(copy.items, copy.paragraphs) });
   const source = normalizeLines(copy.text);
   const body: Ruby[] = [];
+  const grammar: ArticleGrammar[] = [];
   const glossary = new Map<string, { cells: [string, string, string]; language: string }>();
   let offset = 0;
   function plain(base: string, sentence?: number) {
@@ -102,12 +103,36 @@ export function buildArticle(record: ImportSession): ArticleSheet["articles"][nu
         if (!glossary.has(key)) glossary.set(key, { cells: [base, reading, meaning], language });
       }
       plain(normalizeLines(sentence.text.slice(cursor)), number);
+      const constructions = readingConstructions(sentence, rows);
+      const fixed = fixedGrammarOccurrenceIds(sentence, rows, words);
+      const grammarRows = rows.filter((row): row is ImportGrammarItem => row.kind === "grammar" && row.status !== "skipped" && !row.hiddenByRevision);
+      for (const point of constructions) {
+        const row = grammarRows.find(row => (row.constructionId ?? row.id) === point.id)
+          ?? grammarRows.find(row => !row.constructionId && row.statement === point.statement);
+        const parts = constructionParts(sentence, point, words, fixed).map(part => ({
+          text: sentence.text.slice(part.words[0].range.start, part.words.at(-1)!.range.end),
+          reading: part.words.map(word => word.transliteration).filter(Boolean).join(" "),
+          label: part.label,
+          fixed: part.fixed,
+          role: part.role,
+          explanation: part.explanation,
+        }));
+        grammar.push({
+          sentence: number, statement: row?.edited ? row.statement : point.statement,
+          meaning: row?.edited ? row.description : point.meaning, role: point.roleInSentence, parts,
+        });
+      }
+      // A renamed candidate may no longer project against the original construction.
+      for (const row of grammarRows) {
+        if (constructions.some(point => point.id === (row.constructionId ?? row.id) || point.statement === row.statement)) continue;
+        grammar.push({ sentence: number, statement: row.statement, meaning: row.description, role: "", parts: [] });
+      }
     }
   }
   plain(source.slice(offset));
   if (!sentenceIds.size || body.map(piece => piece.base).join("") !== source) throw new ArticlePdfError("source");
   const mixed = new Set([...glossary.values()].map(row => row.language)).size > 1;
-  return { title: copy.title, body, glossary: [...glossary.values()].map(({ cells, language }) =>
+  return { title: copy.title, body, grammar, glossary: [...glossary.values()].map(({ cells, language }) =>
     mixed ? [cells[0], cells[1], `[${language}] ${cells[2]}`] : cells) };
 }
 

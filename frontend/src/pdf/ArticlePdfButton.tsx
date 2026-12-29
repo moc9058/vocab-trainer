@@ -46,7 +46,8 @@ export default function ArticlePdfButton({ request, selected, collection = false
       if (result.issues.length) { setIssues(result.issues); return; }
       try {
         const { downloadPdf } = await import("./download");
-        const saved = await downloadPdf({ kind: "articles", labels, articles: result.articles }, signal, value => report(0.4 + value * 0.6));
+        const saved = await downloadPdf({ kind: "articles", labels: { ...labels, sentence: t("pdfSentence"), fixed: t("importFixedPartShort"), slot: t("importVariablePart") },
+          articles: result.articles }, signal, value => report(0.4 + value * 0.6));
         if (saved && !signal.aborted) close();
       } catch (error) {
         throw new Error(error instanceof Error && error.name === "PdfPrintError"
