@@ -65,7 +65,13 @@ function loadSettings(): AppSettings {
           }
           sectionOrder = merged;
         }
-        parsed.sectionOrder = [...new Set([...sectionOrder, ...DEFAULT_SETTINGS.sectionOrder])];
+        sectionOrder = [...new Set([...sectionOrder, ...DEFAULT_SETTINGS.sectionOrder])];
+        // Earlier versions appended External sources after the existing sections.
+        if (!parsed.sectionOrderVersion && sectionOrder.at(-1) === "external-sources") {
+          sectionOrder.pop();
+          sectionOrder.splice(sectionOrder.indexOf("speaking-writing"), 0, "external-sources");
+        }
+        parsed.sectionOrder = sectionOrder;
       }
       return { ...DEFAULT_SETTINGS, ...parsed } as AppSettings;
     }
@@ -79,7 +85,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
     setSettings((prev) => {
       const next = { ...prev, ...patch };
-      localStorage.setItem("appSettings", JSON.stringify(next));
+      localStorage.setItem("appSettings", JSON.stringify({ ...next, sectionOrderVersion: 1 }));
       return next;
     });
   }, []);

@@ -4,7 +4,7 @@ import { buildImportItems } from '../../src/utils/importSession';
 test('Chinese sources open from their own section and support bulk deletion with retry', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
-    localStorage.setItem('appSettings', JSON.stringify({ sectionOrder: ['translation', 'word-grammar', 'speaking-writing'] }));
+    localStorage.setItem('appSettings', JSON.stringify({ sectionOrder: ['translation', 'word-grammar', 'speaking-writing', 'external-sources'] }));
   });
   let sessions = [
     { id: 'one', title: 'First source' },
@@ -38,6 +38,7 @@ test('Chinese sources open from their own section and support bulk deletion with
   const sections = page.locator('.study-sections > section');
   await expect(sections).toHaveCount(4);
   await expect(sections.first()).toHaveText(/Translation/);
+  await expect(sections.nth(2)).toContainText('External sources');
   const sources = sections.filter({ has: page.getByRole('heading', { name: 'External sources', exact: true }) });
   await sources.getByRole('button', { name: 'Browse sources' }).click();
   await expect(page).toHaveURL(/\/chinese\/import$/);

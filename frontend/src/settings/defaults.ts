@@ -32,5 +32,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showKoreanHanja: true,
   displayGrammarDefinitionLanguages: ["en", "ja", "ko", "zh"],
   printDefinitionLanguage: "en",
-  sectionOrder: ["word-grammar", "speaking-writing", "translation", "external-sources"],
+  sectionOrder: ["word-grammar", "external-sources", "speaking-writing", "translation"],
 };
