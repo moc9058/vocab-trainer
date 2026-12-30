@@ -15,6 +15,9 @@ clients can select the shared tools.
 
 ## Save a Chinese article
 
+Check the [Chinese External Sources rollout](chinese-external-sources-rollout.md)
+for the current release status and acceptance checks.
+
 Ask ChatGPT to “Save this article in Chinese External Sources.” Refresh the tool
 catalog and reconnect an existing connection to grant `articles.write`. The
 assistant analyzes the supplied text and calls `create_external_article`. The

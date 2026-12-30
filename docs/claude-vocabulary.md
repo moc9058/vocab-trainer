@@ -9,6 +9,9 @@ readiness gate described in the [English cutover guide](english-vocabulary.md#op
 
 ## Save a Chinese article
 
+Check the [Chinese External Sources rollout](chinese-external-sources-rollout.md)
+for the current release status and acceptance checks.
+
 Ask Claude to “Save this article in Chinese External Sources.” Refresh the tool
 catalog and reconnect an existing connection to grant `articles.write`. The
 assistant analyzes the supplied text and calls `create_external_article`. The
@@ -65,7 +68,7 @@ the plugin's vocabulary skill. [Claude Code MCP authentication](https://code.cla
 Writes run as durable operations. Claude should use the returned operation ID
 to check completion. Use that same ID and payload if a response is lost.
 For updates and deletes, Claude reads the entry's current version first.
-Both surfaces discover 23 tools, including `search_vocabulary`,
+Both surfaces discover 24 tools, including `create_external_article`, `search_vocabulary`,
 `get_vocabulary`, `create_vocabulary`, `update_vocabulary` and
 `delete_vocabulary`. Each shared call selects English with `language: "en"`
 or Chinese with `language: "zh"`. English creates can send `entry.senses`
