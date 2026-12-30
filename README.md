@@ -1732,11 +1732,13 @@ through `create_external_article` after fresh OAuth consent for `articles.write`
 App imports use the resumable analysis worker.
 
 Open the article and choose 한국어, 日本語 or English. Tap an underlined word for
-its contextual pinyin and definition. Every sentence appears below the article
-with pinyin and a natural translation. **Fill missing vocabulary** repairs gaps
-across the article. **Complete missing readings and translations** fills absent
-fields, including in older articles. Use **Edit word** to correct or resegment an
-unregistered occurrence. **Add to library** shows the Group A/B choices before
+its pinyin and a dedicated definition panel. If the selected language is missing,
+the panel shows the saved definitions with language labels. Every sentence appears
+below the article with pinyin and a natural translation. **Fill missing vocabulary**
+repairs gaps across the article. **Complete missing article fields** fills missing
+readings, definitions and sentence translations, including in older articles.
+Use **Edit word** to correct or resegment an unregistered occurrence.
+**Add to library** shows the Group A/B choices before
 writing the selected word. Article saving, reading and repair leave the library
 and article quiz pool unchanged.
 

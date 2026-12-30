@@ -1,7 +1,7 @@
 import { ApiError } from "../../api/client";
 import type { ChineseArticleRegistrationResult } from "../../api/vocab";
 import ChineseWordEditor from './ChineseWordEditor';
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getImportRevision, getImportSession, startChineseArticleRepair } from "../../api/import";
 import type { ChineseWordRegistration } from "../../hooks/useImportSession";
 import { useI18n } from "../../i18n/context";
@@ -50,6 +50,9 @@ export default function ChineseArticleReader({ session, language, onLanguage, gr
   const sentences = useMemo(() => chineseReaderSentences(session), [session]);
   const chosen = sentences.find(entry => entry.sentence.index === selected?.index);
   const word = chosen?.analysis.words.find(entry => entry.id === selected?.id) ?? selected?.gap;
+  const preferredDefinition = word?.definitions[language]?.trim();
+  const definitionLanguages = preferredDefinition ? [language] :
+    (Object.keys(choices) as ChineseGlossLanguage[]).filter(key => word?.definitions[key]?.trim());
   const row = word && chosen ? chineseRegistrationRow(session, chosen.sentence, word) : undefined;
   const nextWord = word && chosen && !selected?.gap ? chosen.analysis.words[chosen.analysis.words.indexOf(word) + 1] : undefined;
   const nextRow = nextWord && chosen ? chineseRegistrationRow(session, chosen.sentence, nextWord) : undefined;
@@ -83,7 +86,7 @@ export default function ChineseArticleReader({ session, language, onLanguage, gr
     if (openSentence) sentenceList.current?.querySelector<HTMLElement>(`[data-sentence-index="${openSentence.index}"]`)?.scrollIntoView({ block: "nearest" });
   }, [openSentence?.sequence]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!selected) return;
     function place() {
       const rect = trigger.current?.getBoundingClientRect();
@@ -117,7 +120,11 @@ export default function ChineseArticleReader({ session, language, onLanguage, gr
       document.removeEventListener("pointerdown", outside);
     };
   }, [selected]);
-  useEffect(() => { if (selected) panel.current?.focus({ preventScroll: true }); }, [selected]);
+  useEffect(() => {
+    if (!selected || !panel.current) return;
+    panel.current.scrollTop = 0;
+    panel.current.focus({ preventScroll: true });
+  }, [selected]);
 
   useEffect(() => {
     if (!revisionId) return;
@@ -253,16 +260,27 @@ export default function ChineseArticleReader({ session, language, onLanguage, gr
       </li>)}
     </ol>
     {word && chosen && <section ref={panel} role="dialog" aria-label={word.surface} tabIndex={-1}
-      style={anchor} className="fixed z-50 max-h-[min(75dvh,28rem)] w-[min(22rem,calc(100vw-24px))] overflow-auto rounded-xl border border-gray-600 bg-gray-900 p-4 shadow-xl outline-none">
-      <div className="flex items-start justify-between gap-3">
+      style={anchor} className="fixed z-50 max-h-[min(calc(100dvh-24px),32rem)] w-[min(28rem,calc(100vw-24px))] overflow-auto overscroll-contain rounded-2xl border border-gray-600 bg-gray-900 px-4 pb-4 shadow-2xl outline-none sm:px-5 sm:pb-5">
+      <header className="sticky top-0 z-10 -mx-4 flex items-start justify-between gap-3 bg-gray-900 px-4 pt-4 pb-3 sm:-mx-5 sm:px-5">
         <div className="min-w-0 break-words">
-          <span lang="zh" className="font-semibold text-gray-100">{word.surface}</span>
-          <span className="text-indigo-200"> · {word.pinyin ?? t("chineseMissingReading")}</span>
-          <span lang={language} className="text-gray-200"> · {word.definitions[language] ?? t("chineseMissingMeaning")}</span>
-          {!word.definitions[language] && Object.entries(word.definitions).filter(([, value]) => !!value).map(([key, value]) =>
-            <p key={key} lang={key} className="text-sm text-gray-400">{choices[key as ChineseGlossLanguage]} · {value}</p>)}
+          <h2 lang="zh" className="text-2xl leading-tight font-semibold text-gray-100">{word.surface}</h2>
+          <p lang={word.pinyin ? "zh-Latn" : undefined} className="mt-1 text-sm text-[var(--study-accent)]">
+            {word.pinyin ?? t("chineseMissingReading")}
+          </p>
         </div>
-        <button type="button" aria-label={t("chineseCloseWord")} onClick={() => close()} className="min-h-9 min-w-9 rounded-lg border border-gray-700">✕</button>
+        <button type="button" aria-label={t("chineseCloseWord")} onClick={() => close()}
+          className="shrink-0 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700">✕</button>
+      </header>
+      <div role="group" aria-label={t("chineseContextualDefinition")} className="rounded-xl border border-gray-600 bg-gray-800 p-4">
+        <h3 className="text-sm font-semibold text-gray-300">{t("chineseContextualDefinition")}</h3>
+        {definitionLanguages.length ? <dl className="mt-2 space-y-3">
+          {definitionLanguages.map(key => <div key={key} lang={key}>
+            <dt className="text-xs font-medium text-[var(--study-accent)]">{choices[key]}</dt>
+            <dd className="mt-1 text-lg leading-relaxed break-words text-gray-100">{word.definitions[key]}</dd>
+          </div>)}
+        </dl> : <p className="mt-2 text-sm text-gray-300">{t("chineseMissingMeaning")}</p>}
+        {!preferredDefinition && definitionLanguages.length > 0 &&
+          <p className="mt-3 border-t border-gray-600 pt-2 text-sm text-gray-400">{t("chineseMissingPreferredDefinition")}</p>}
       </div>
       {editOpen ? <ChineseWordEditor sentence={chosen.sentence} word={word} next={editable(nextRow) ? nextWord : undefined}
         gap={!!selected?.gap} translations={chosen.analysis.translations} prepare={prepare} accept={accept} onClose={() => selected?.gap ? close() : setEditOpen(false)} /> :

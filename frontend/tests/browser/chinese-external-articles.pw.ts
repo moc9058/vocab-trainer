@@ -28,8 +28,8 @@ function fixture(): ImportSession {
     items: [...items(words, 0), ...items(more, 1)],
   };
 }
-async function setup(page: Page) {
-  let session = fixture();
+async function setup(page: Page, initialSession = fixture()) {
+  let session = initialSession;
   const requests: { path: string; method: string; body: any }[] = [];
   let repair = false;
   await page.route(url => url.pathname.startsWith("/api/"), async route => {
@@ -69,29 +69,65 @@ test("verbatim text, distinct readings, persistent gloss switch and focus restor
   const source = page.getByTestId("chinese-article-source");
   expect(await source.textContent()).toBe(text);
   const terms = source.getByRole("button", { name: "还", exact: true });
+  const popup = page.getByRole("dialog");
+  const definition = popup.getByRole("group", { name: "Definition in context" });
   await terms.first().focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("dialog")).toContainText("hái · yet");
+  await expect(popup.locator("[lang='zh-Latn']")).toHaveText("hái");
+  await expect(definition.locator("[lang='en'] dd")).toHaveText("yet");
   await page.keyboard.press("Escape");
   await expect(terms.first()).toBeFocused();
   await terms.last().focus();
   await page.keyboard.press("Space");
-  await expect(page.getByRole("dialog")).toContainText("huán · to return");
+  await expect(popup.locator("[lang='zh-Latn']")).toHaveText("huán");
+  await expect(definition.locator("[lang='en'] dd")).toHaveText("to return");
   const before = requests.length;
   await page.getByRole("button", { name: "한국어" }).click();
-  await expect(page.getByRole("dialog")).toContainText("huán · 반납하다");
+  await expect(definition.locator("[lang='ko'] dd")).toHaveText("반납하다");
   await expect(page.getByRole("list", { name: "Sentences and translations" })).toContainText("나는 아직 책을 반납하지 않았다.");
   await page.getByRole("button", { name: "日本語" }).click();
-  await expect(page.getByRole("dialog")).toContainText("huán · 返す");
+  await expect(definition.locator("[lang='ja'] dd")).toHaveText("返す");
   await expect(page.getByRole("list", { name: "Sentences and translations" })).toContainText("私はまだ本を返していない。");
   expect(requests.length).toBe(before);
-  const popup = await page.getByRole("dialog").boundingBox();
-  expect(popup!.x).toBeGreaterThanOrEqual(0);
-  expect(popup!.x + popup!.width).toBeLessThanOrEqual(360);
+  const bounds = (await popup.boundingBox())!;
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(360);
+  expect(bounds.y).toBeGreaterThanOrEqual(0);
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(720);
   await page.getByRole("heading", { name: "回家" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("button", { name: "日本語" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("legacy Japanese definitions are prominent when English has no saved gloss", async ({ page }) => {
+  const session = fixture();
+  delete session.chineseArticle;
+  const sentence = session.paragraphs[0].sentences[0];
+  delete sentence.chinese;
+  sentence.readingAnalysis = {
+    version: 1, sourceText: sentence.text, explanationLanguage: "ja", overview: "", ambiguityNotes: [], constructions: [],
+    occurrences: words.map(({ id, range, surface, lemma, pinyin, definitions }) => ({
+      id, range, surface, lemma, transliteration: pinyin, contextualMeaning: surface === "书" ? "" : definitions.ja!,
+      explanationLanguage: "ja", partOfSpeech: "", role: "", reasoning: "", contrast: "", senseKey: "", constructionIds: [],
+    })),
+  };
+  const requests = await setup(page, session);
+  const before = requests.length;
+  const source = page.getByTestId("chinese-article-source");
+  await source.getByRole("button", { name: "还", exact: true }).last().click();
+  const popup = page.getByRole("dialog");
+  const definition = popup.getByRole("group", { name: "Definition in context" });
+  await expect(definition.locator("[lang='ja'] dd")).toHaveText("返す");
+  await expect(definition.getByText("No definition saved in the selected language.")).toBeVisible();
+  await expect(definition.getByText("No definition saved for this word.")).toHaveCount(0);
+  await page.getByRole("button", { name: "日本語", exact: true }).click();
+  await expect(definition.locator("[lang='ja'] dd")).toHaveText("返す");
+  await expect(definition.getByText("No definition saved in the selected language.")).toHaveCount(0);
+  await popup.getByRole("button", { name: "Close word details" }).click();
+  await source.getByRole("button", { name: "书", exact: true }).click();
+  await expect(definition.getByText("No definition saved for this word.")).toBeVisible();
+  expect(requests.length).toBe(before);
 });
 
 test("whole-article gap repair persists and Add is the only path to a word write", async ({ page }) => {
@@ -104,7 +140,7 @@ test("whole-article gap repair persists and Add is the only path to a word write
   await expect(page.getByRole("status")).toContainText("No missing vocabulary.");
   await page.reload();
   await source.getByRole("button", { name: "了", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText("le · completed action");
+  await expect(page.getByRole("dialog").getByRole("group", { name: "Definition in context" })).toContainText("completed action");
   expect(requests.some(request => request.path.endsWith("/smart-add"))).toBe(false);
   await page.getByRole("button", { name: "Add to library" }).click();
   await page.getByRole("button", { name: "Add to the Group A destination" }).click();

@@ -459,7 +459,9 @@ The export adds no Firestore fields or generation endpoints.
     `ImportSession` documents. Canonical data lives in each sentence's `chinese`
     block with an absolute UTF-16 source start, pinyin, translations and
     occurrence records. Each word row references an occurrence for registration
-    only. Existing unversioned sessions project validated ranges at read time.
+    only. Existing unversioned sessions project validated ranges and their stored
+    gloss languages at read time. When the selected gloss language is missing,
+    the word popup displays the available contextual definitions with their language labels.
     The generic review workflow below applies to other study languages, with
     earlier Chinese article PDFs and frozen jobs retaining their original paths.
   - **Chinese analysis and transport.** `chinese_article_v1` is frozen into each
