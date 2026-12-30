@@ -16,20 +16,21 @@ workflow passed for that implementation. A real-model repair in the local
 workflow filled the missing particle 了. A second request did not call the model.
 Production article saves from ChatGPT and Claude remain pending.
 
-## Vocabulary reuse update
+## Vocabulary reuse release on December 30, 2026
 
-The repository packages for this update are ChatGPT **1.5.0** and Claude Code
-**1.4.0**. The hosted catalog adds `get_article_vocabulary` under
-`vocab.read`. Full inline article analysis remains available under
-`articles.write`. Verify that freshly authorized connections discover these
-scopes and tools before scheduling live article saves.
+| Surface | Verification |
+| --- | --- |
+| Cloud Run | Backend `vocab-trainer-backend-00625-tf2` and frontend `vocab-trainer-frontend-00600-726` serve the update. The pre-existing article-write setting was `CHINESE_ARTICLE_WRITES_DISABLED=false` and the deployment preserved it. Hosted resource metadata advertises `vocab.read` and `articles.write`. |
+| ChatGPT | The existing [private plugin](https://chatgpt.com/plugins/plugins_6ae824b0a8448191b566627d8906ee1b) serves **1.5.0** with the revised article skill. ChatGPT web requested sign-in, so authenticated discovery, consent and a live article save remain pending. |
+| Claude Code | The repository package is **1.4.0**. The manifest validated and Claude's server-health check reported the package MCP server connected. An isolated session using the repository MCP configuration requested OAuth before exposing the tool catalog. Live lookup and save through the repository connection remain pending. |
+| Claude hosted connector | Authenticated `get_article_vocabulary` returned candidates for all four exact lemmas in “我还没还书。”. The same connection returned `FORBIDDEN` on the article submission. Fresh consent for the required article-write permission and a successful save remain pending. |
+| iPhone | Production assets synced. MOON_iPhone was unavailable. Xcode could not sign a generic iOS build because it found neither a configured account nor a development provisioning profile for the app bundle. Signature and profile validation, overwrite installation, launch and reader acceptance remain pending. |
 
 The emulator verifies selective gloss completion in web jobs and part analysis,
-staged references with scope and version checks, and concurrent model-free
-reader registration. Browser checks cover Korean, Japanese and English gloss
-selection. Claude Code's manifest validates and the CLI discovers a connected
-MCP server. Keep host package version, authenticated discovery, live saves and
-article registrations separate in the acceptance record.
+staged references with scope, expiry and version checks, and concurrent
+model-free reader registration. Chromium and WebKit verify the reader in Korean,
+Japanese and English. Production host saves and signed reader acceptance remain
+open in the [vocabulary reuse plan](../plan/chinese-article-vocabulary-reuse.md).
 
 ## Package sources and verification
 

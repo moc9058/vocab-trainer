@@ -56,7 +56,7 @@ const { db, addWord } = await import("../../../src/firestore.js");
 const { LibraryOAuth } = await import("../../../src/integrations/oauth.js");
 const { LibraryIntegrationService } = await import("../../../src/integrations/service.js");
 const { reconcileIntegrationOperations } = await import("../../../src/integrations/tasks.js");
-const { redactExpiredArticleUploads } = await import("../../../src/integrations/articles.js");
+const { articleVocabularyCandidates, redactExpiredArticleUploads } = await import("../../../src/integrations/articles.js");
 const { default: importRoutes } = await import("../../../src/routes/import.js");
 const { default: vocabRoutes } = await import("../../../src/routes/vocab.js");
 const { default: revisionRoutes } = await import("../../../src/routes/import-revisions.js");
@@ -220,6 +220,20 @@ ${source}`;
   assert.equal(generated.length, 2);
   assert.ok(generated.every(request => request.input.length === 1));
   assert.deepEqual(await library(), before);
+
+  await db.doc("words/fixture-wo").update({ definitions: [
+    { text: sentence.words[0].definitions }, { text: { ko: "자아", ja: "自我", en: "ego" } },
+  ] });
+  await make("reuse-complete", [text]);
+  const completeStart = requests.length;
+  const complete = await app.inject({ method: "POST", url: `${base}/reuse-complete/analyze-next`, payload: { chunkIndex: 0 } });
+  assert.equal(complete.statusCode, 200, complete.body);
+  const requestedWords = requests.slice(completeStart).filter(call => call.name === "chinese_article_missing_vocabulary")
+    .flatMap(call => call.input.map((entry: any) => entry.word.lemma));
+  assert.deepEqual(requestedWords, ["回家"]);
+  await db.doc("words/fixture-wo").update({ definitions: [
+    { text: { ko: "나", en: "I" } }, { text: { ko: "자아", ja: "自我", en: "ego" } },
+  ] });
 });
 
 test("chat reference requires read consent, survives multipart staging and rejects changed versions", async () => {
@@ -231,6 +245,19 @@ test("chat reference requires read consent, survives multipart staging and rejec
   assert.equal(items.length, 2);
   assert.deepEqual(items[1].candidates, []);
   const senseRef = items[0].candidates.find(sense => sense.definitions.en === "I")!.senseRef;
+  const realNow = Date.now();
+  const clock = mock.method(Date, "now", () => realNow - 31 * 60_000);
+  let expired: Awaited<ReturnType<typeof articleVocabularyCandidates>>;
+  try { expired = await articleVocabularyCandidates(["我"], connectionId, "fixture-reference-key"); }
+  finally { clock.mock.restore(); }
+  const staleReference = { ...request, operationId: randomUUID(), sentences: [{ ...sentence, words: [{
+    ...sentence.words[0], senseRef: expired.items[0].candidates[0].senseRef, definitions: { ja: "私" },
+  }], moreWords: true }] };
+  await service.execute("create_external_article", staleReference, reader);
+  await run();
+  const expiredResult = await service.execute("get_operation", { operationId: staleReference.operationId }, reader);
+  assert.equal((expiredResult.error as { code: string }).code, "ARTICLE_SENSE_STALE");
+
   const before = await library();
   const stagedInput = { ...request, operationId: randomUUID(), sentences: [{ ...sentence, words: [{
     ...sentence.words[0], senseRef, definitions: { ja: "私" },
@@ -240,6 +267,11 @@ test("chat reference requires read consent, survives multipart staging and rejec
   await run();
   const stage = (await service.execute("get_operation", { operationId: stagedInput.operationId }, reader)).result as { uploadId: string; nextPartIndex: number };
   await db.doc("words/fixture-wo").update({ notes: "Changed while staging" });
+  const oldVersion = { ...stagedInput, operationId: randomUUID() };
+  await service.execute("create_external_article", oldVersion, reader);
+  await run();
+  const oldVersionResult = await service.execute("get_operation", { operationId: oldVersion.operationId }, reader);
+  assert.equal((oldVersionResult.error as { code: string }).code, "ARTICLE_SENSE_STALE");
   const final = { operationId: randomUUID(), language: "zh", uploadId: stage.uploadId, partIndex: stage.nextPartIndex, final: true,
     sentences: [{ continueSentence: true, words: [{ ...sentence.words[1], senseRef }] }] };
   await service.execute("create_external_article", final, reader);
