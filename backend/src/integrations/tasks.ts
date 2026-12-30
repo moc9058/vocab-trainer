@@ -47,7 +47,7 @@ export async function runIntegrationOperation(db: Firestore, oauth: LibraryOAuth
       await store.commitCore(identity,op.operationId,op.generation,async tx => {
         const conn = (await tx.get(db.collection('integration_connections').doc(op.connectionId))).data();
         if (!conn?.enabled || conn.principalId !== op.principalId || conn.expiresAt <= Date.now() || !oauth.allowed(conn.email) || scopes.some(s => !conn.scopes.includes(s))) throw new DomainError('FORBIDDEN');
-        return article ? commitExternalArticle(db,tx,op) : commitMutation(db,tx,op,prepared!);
+        return article ? commitExternalArticle(db,tx,op,oauth.articleReferenceSecret) : commitMutation(db,tx,op,prepared!);
       });
     }
     if (op.action.includes('_english_')) invalidateWordFiltersCache('english');

@@ -756,6 +756,9 @@ export interface ChineseArticleWord {
   lemma: string;
   range: ImportTextRange;
   pinyin?: string;
+  lemmaPinyin?: string;
+  /** Contextual sense identity used only by analysis checkpoints. */
+  senseKey?: string;
   definitions: ChineseGlosses;
 }
 

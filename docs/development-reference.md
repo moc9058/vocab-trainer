@@ -480,6 +480,30 @@ The export adds no Firestore fields or generation endpoints.
     addition resolves the exact term through the existing word queue and
     commits the link after a successful add. Keep Chinese paragraph data
     server-owned and require `chineseReaderVersion: 1` for generic saves.
+  - **Chinese vocabulary reuse.** New Chinese jobs freeze the detection
+    schema. Detection identifies exact ranges, readings and contextual senses.
+    Batch lookup hydrates the exact lemma's candidates from the word index.
+    Matching considers the sentence and sense, including same-reading homonyms.
+    Completion requests only missing languages per sense. Completed sense keys
+    travel with the saved occurrences, and durable step checkpoints make batch
+    retries resumable. Sentence translations use a separate completion step.
+    Verified translations from an identical shared example can fill missing
+    languages. Frozen pre-existing jobs still use their original schema.
+  - **Chinese article registration.** The queue calls
+    `POST /api/vocab/chinese/article-word` with the saved session revision,
+    sentence index, occurrence ID and destination. The transaction reads the
+    current article, word index, destination groups and shared example.
+    A fresh entry owns the verbatim sentence on its single meaning. It uses
+    saved glosses, translations and source-aligned segments. A compatible
+    existing entry keeps its content, and another sense requires membership
+    confirmation. Incomplete selections return their missing fields for explicit
+    repair or completion via the reader. No generation helpers run on this route.
+  - **Chat reuse.** `get_article_vocabulary` requires `vocab.read` and accepts
+    up to 50 exact lemmas. References bind the connection, lemma, reading,
+    sense, word version and expiry. At part commit, the worker checks current
+    consent and the exact version, fills only missing languages from inline
+    input, and saves the merged snapshot. An expired or mismatched reference
+    fails the current part while leaving earlier staged parts available.
   - **Chinese rollout.** Set `CHINESE_ARTICLE_WRITES_DISABLED=true` on the
     backend to stage compatible code or pause new chat ingestion and repair.
     App imports use the legacy analysis schema while staged. Saved articles

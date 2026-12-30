@@ -95,6 +95,7 @@ export function smartAddWord(
   language: string,
   data: {
     term: string;
+    articleSelection?: ChineseArticleWordSelection;
     sourceContext?: import("../types").ImportSourceContext;
     transliteration?: string;
     definitions?: WordMeaning[];
@@ -106,6 +107,24 @@ export function smartAddWord(
   }
 ): Promise<Word & { generatedWords?: Word[] }> {
   return postJson(`/api/vocab/${encodeURIComponent(language)}/smart-add`, data);
+}
+
+export interface ChineseArticleWordSelection {
+  sessionId: string;
+  contentRevision: number;
+  sentenceIndex: number;
+  occurrenceId: string;
+  destination: "A" | "B";
+  reuseVersion?: string;
+}
+
+export type ChineseArticleRegistrationResult =
+  | { status: "created" | "reused"; id: string; groupIds: string[] }
+  | { status: "reuse-required"; version: string; reading?: string; definitions: WordMeaning[] }
+  | { status: "incomplete"; missing: string[] };
+
+export function registerChineseArticleWord(selection: ChineseArticleWordSelection, groupIds?: string[], groupBIds?: string[]) {
+  return postJson<ChineseArticleRegistrationResult>("/api/vocab/chinese/article-word", { ...selection, groupIds, groupBIds });
 }
 
 export function syncSegmentLinks(language: string, exampleIds: string[]): Promise<void> {

@@ -1,3 +1,4 @@
+import { ChineseArticleSelectionError, chineseArticleRegistrationInput } from "../chinese-article-registration.js";
 import { protectEnglishLegacyRoutes } from "../services/english-legacy-guard.js";
 import { prepareWordRegistration, PreparationError } from "../services/word-registration.js";
 import { resolveWordRegistrationGroups, WordRegistrationGroupError } from "../word-registration-groups.js";
@@ -12,6 +13,7 @@ import {
   getWordSearchIndex,
   getWordFilters,
   addWord,
+  registerChineseArticleWord,
   updateWord,
   deleteWord,
   wordIdExists,
@@ -187,6 +189,23 @@ const vocabRoutes: FastifyPluginAsync = async (fastify) => {
       return word;
     }
   );
+
+  fastify.post<{ Body: unknown }>("/chinese/article-word", async (request, reply) => {
+    const parsed = chineseArticleRegistrationInput.safeParse(request.body);
+    if (!parsed.success) return reply.badRequest("Invalid article word selection or destination.");
+    try {
+      const result = await registerChineseArticleWord(parsed.data);
+      if (result.status === "created") {
+        void linkWordToExistingExamples("chinese", result.id, result.term).catch(error =>
+          fastify.log.error({ err: error, wordId: result.id }, "Could not link the article word to older examples"));
+      }
+      return reply.code(result.status === "created" ? 201 : 200).send(result);
+    } catch (err) {
+      if (err instanceof ChineseArticleSelectionError) return reply.code(409).send({ code: "ARTICLE_WORD_STALE", message: err.message });
+      if (err instanceof WordRegistrationGroupError) return reply.badRequest(err.message);
+      throw err;
+    }
+  });
 
   // Smart add word with LLM filling missing fields
   fastify.post<{

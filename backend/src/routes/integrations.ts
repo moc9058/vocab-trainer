@@ -17,7 +17,7 @@ export const integrationRoutes: FastifyPluginAsync = async app => {
   const cfg = getAuthConfig();
   const enabled = process.env.INTEGRATIONS_ENABLED === 'true' && !!cfg;
   const origin = cfg ? new URL(cfg.redirectUris[0]).origin : 'https://unconfigured.invalid';
-  const oauth = new LibraryOAuth(db,origin,isEmailAllowed);
+  const oauth = new LibraryOAuth(db,origin,isEmailAllowed,cfg?.sessionSecret);
   const service = new LibraryIntegrationService(db,oauth,cfg?.sessionSecret ?? '',() => reconcileIntegrationOperations(db,oauth,app.log));
   app.addContentTypeParser('application/x-www-form-urlencoded',{ parseAs:'string',bodyLimit:16384 },(_req,body,done) => {
     const values = new URLSearchParams(body as string); const result: Record<string,string> = {};
@@ -64,7 +64,7 @@ export const integrationRoutes: FastifyPluginAsync = async app => {
       const consent = await oauth.authorization(req.query,user.email);
       setFormPolicy(consent.redirectOrigin);
       const destination = escape(consent.destination);
-      return page(`<p>${escape(user.email)}</p><p>Allow ${destination} to access Vocab Trainer with the permissions below?<br>아래 권한으로 ${destination}의 Vocab Trainer 접근을 허용하시겠습니까?<br>以下の権限で ${destination} に Vocab Trainer へのアクセスを許可しますか？</p><ul>${consent.scopes.map(scope => `<li>${escape(scope)}</li>`).join('')}</ul><form method="post" action="/api/integrations/oauth/approve"><input type="hidden" name="id" value="${consent.id}"><input type="hidden" name="csrf" value="${consent.csrf}"><button>Allow / 許可 / 허용</button></form><p>To cancel, close this page. / 취소하려면 창을 닫으세요。 / キャンセルはこの画面を閉じてください。</p>`);
+      return page(`<p>${escape(user.email)}</p><p>Allow ${destination} to access Vocab Trainer with the permissions below?<br>아래 권한으로 ${destination}의 Vocab Trainer 접근을 허용하시겠습니까?<br>以下の権限で ${destination} に Vocab Trainer へのアクセスを許可しますか？</p><ul>${consent.scopes.map(scope => `<li>${escape(scope)}${scope === 'vocab.read' ? ' — Read vocabulary and look up matching senses for Chinese articles' : scope === 'articles.write' ? ' — Save Chinese articles in External Sources' : ''}</li>`).join('')}</ul><form method="post" action="/api/integrations/oauth/approve"><input type="hidden" name="id" value="${consent.id}"><input type="hidden" name="csrf" value="${consent.csrf}"><button>Allow / 許可 / 허용</button></form><p>To cancel, close this page. / 취소하려면 창을 닫으세요。 / キャンセルはこの画面を閉じてください。</p>`);
     });
     api.post<{ Body: {id:string;csrf:string} }>('/oauth/approve',async (req,reply) => {
       const user = cookieUser(req);

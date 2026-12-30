@@ -71,6 +71,7 @@ const actionSchemas = {
   list_english_word_groups: z.strictObject({ ...page, category: z.enum(['A', 'B']).optional() }),
   search_english_words: z.strictObject({ ...page, query: z.string().max(500).default('') }),
   get_english_word: z.strictObject({ itemId }),
+  get_article_vocabulary: z.strictObject({ lemmas: z.array(text(250)).min(1).max(50) }),
   create_external_article: z.strictObject({
     operationId, language: z.literal('zh'), partIndex: z.number().int().min(0).max(8000), final: z.boolean(),
     uploadId: itemId.optional().describe('Required after part zero. Use nextPartIndex from the staged receipt.'),

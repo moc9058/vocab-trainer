@@ -15,6 +15,16 @@ clients can select the shared tools.
 
 ## Save a Chinese article
 
+Before generating vocabulary definitions, the article workflow can call
+`get_article_vocabulary` with `vocab.read`. It looks up exact Chinese lemmas and
+returns candidate readings, glosses and temporary references. The host submits
+a confirmed contextual match as `senseRef` plus missing glosses only. If read
+consent is unavailable, reconnect to enable reuse or submit full inline analysis
+with `articles.write`. A stale reference can be refreshed on the failed part
+without restarting the upload. The reader registers saved occurrences only
+after you choose **Add to library** and select a destination.
+
+
 Check the [Chinese External Sources rollout](chinese-external-sources-rollout.md)
 for the current release status and acceptance checks.
 

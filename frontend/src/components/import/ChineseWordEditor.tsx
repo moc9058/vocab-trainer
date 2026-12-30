@@ -1,26 +1,29 @@
 import { useState } from "react";
 import { editChineseArticleWords } from "../../api/import";
 import { useI18n } from "../../i18n/context";
-import type { ChineseArticleWord, ChineseGlossLanguage, ImportSentence, ImportSession } from "../../types";
+import type { ChineseArticleWord, ChineseGlosses, ImportSentence, ImportSession } from "../../types";
 
 interface Props {
   sentence: ImportSentence;
   word: ChineseArticleWord;
   next?: ChineseArticleWord;
-  language: ChineseGlossLanguage;
+  gap?: boolean;
+  translations: ChineseGlosses;
   prepare: () => Promise<ImportSession | null>;
   accept: (session: ImportSession) => void;
   onClose: () => void;
 }
 
-export default function ChineseWordEditor({ sentence, word, next, language: displayLanguage, prepare, accept, onClose }: Props) {
+export default function ChineseWordEditor({ sentence, word, next, gap, translations, prepare, accept, onClose }: Props) {
   const { t } = useI18n();
-  const [language] = useState(displayLanguage);
+  const keys = ["ko", "ja", "en"] as const;
+  const [sentenceTranslations, setSentenceTranslations] = useState(translations);
   const [mode, setMode] = useState<"edit" | "split" | "merge">("edit");
   const [splitPoint, setSplitPoint] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [draft, setDraft] = useState([{ lemma: word.lemma, pinyin: word.pinyin ?? "", definition: word.definitions[language] ?? "" }]);
+  const original = { lemma: word.lemma, pinyin: word.pinyin ?? "", lemmaPinyin: word.lemmaPinyin ?? "", definitions: word.definitions };
+  const [draft, setDraft] = useState([original]);
   const chars = Array.from(word.surface);
   const start = word.range.start;
   const mid = start + chars.slice(0, splitPoint).join("").length;
@@ -31,9 +34,9 @@ export default function ChineseWordEditor({ sentence, word, next, language: disp
     setMode(value);
     setSplitPoint(split);
     const offset = start + chars.slice(0, split).join("").length;
-    setDraft(value === "edit" ? [{ lemma: word.lemma, pinyin: word.pinyin ?? "", definition: word.definitions[language] ?? "" }] :
+    setDraft(value === "edit" ? [original] :
       (value === "split" ? [sentence.text.slice(start, offset), sentence.text.slice(offset, word.range.end)] :
-        [sentence.text.slice(start, next?.range.end ?? word.range.end)]).map(lemma => ({ lemma, pinyin: "", definition: "" })));
+        [sentence.text.slice(start, next?.range.end ?? word.range.end)]).map(lemma => ({ lemma, pinyin: "", lemmaPinyin: "", definitions: {} })));
   }
 
   async function save() {
@@ -43,15 +46,20 @@ export default function ChineseWordEditor({ sentence, word, next, language: disp
       const saved = await prepare();
       if (!saved) return;
       const updated = await editChineseArticleWords(saved.id, { sentenceIndex: sentence.index,
-        wordIds: mode === "merge" && next ? [word.id, next.id] : [word.id], expectedRevision: saved.contentRevision ?? 0,
-        idempotencyKey: crypto.randomUUID(), words: spans.map((span, i) => {
+        ...(gap ? { gap: word.range } : {}), wordIds: gap ? [] : mode === "merge" && next ? [word.id, next.id] : [word.id], expectedRevision: saved.contentRevision ?? 0,
+        idempotencyKey: crypto.randomUUID(), translations: sentenceTranslations, words: spans.map((span, i) => {
           const surface = sentence.text.slice(span.start, span.end);
           let ordinal = 0;
           for (let at = sentence.text.indexOf(surface); at >= 0 && at < span.start; at = sentence.text.indexOf(surface, at + 1)) ordinal++;
-          const definitions = mode === "edit" ? { ...word.definitions } : {};
-          if (draft[i].definition.trim()) definitions[language] = draft[i].definition;
-          else delete definitions[language];
-          return { surface, ordinal, lemma: draft[i].lemma.trim(), pinyin: draft[i].pinyin.trim(), definitions };
+          const part = draft[i];
+          const lemma = part.lemma.trim();
+          const pinyin = part.pinyin.trim();
+          const definitions = Object.fromEntries(keys.flatMap(key => {
+            const value = part.definitions[key]?.trim();
+            return value ? [[key, value]] : [];
+          }));
+          const lemmaPinyin = part.lemmaPinyin.trim();
+          return { surface, ordinal, lemma, pinyin, definitions, ...(lemmaPinyin ? { lemmaPinyin } : {}) };
         }) });
       accept(updated); onClose();
     } catch (err) {
@@ -74,14 +82,28 @@ export default function ChineseWordEditor({ sentence, word, next, language: disp
       </select>}
       {spans.map((span, i) => <div className="space-y-1" key={span.start}>
         <p lang="zh">{sentence.text.slice(span.start, span.end)}</p>
-        {(["lemma", "pinyin", "definition"] as const).map((key, option) => <label key={key} className="block">
-          {t((["chineseLemma", "pdfPinyin", "pdfMeaning"] as const)[option])}
+        {(["lemma", "pinyin", "lemmaPinyin"] as const).map((key, option) => <label key={key} className="block">
+          {t((["chineseLemma", "pdfPinyin", "chineseLemmaPinyin"] as const)[option])}
           <input value={draft[i][key]} required={key === "lemma"} className="app-input w-full" onChange={event => {
             const value = event.target.value;
-            setDraft(parts => parts.map((part, j) => i === j ? { ...part, [key]: value } : part));
+            setDraft(parts => parts.map((part, j) => i === j ? { ...part, [key]: value,
+              ...(key !== "lemmaPinyin" && value !== part[key] ? { lemmaPinyin: "" } : {}),
+            } : part));
+          }} />
+        </label>)}
+        {keys.map(key => <label key={key} className="block">
+          {t("pdfMeaning")} · {key.toUpperCase()}
+          <input value={draft[i].definitions[key] ?? ""} className="app-input w-full" onChange={event => {
+            const value = event.target.value;
+            setDraft(parts => parts.map((part, j) => j === i ? { ...part, definitions: { ...part.definitions, [key]: value } } : part));
           }} />
         </label>)}
       </div>)}
+      {keys.filter(key => !translations[key]?.trim()).map(key => <label key={key} className="block">
+        {t("chineseMissingTranslation")} · {key.toUpperCase()}
+        <textarea value={sentenceTranslations[key] ?? ""} className="app-input w-full"
+          onChange={event => setSentenceTranslations({ ...sentenceTranslations, [key]: event.target.value })} />
+      </label>)}
       <button className="app-button" type="submit">{t("save")}</button>{" "}
       <button className="app-button" type="button" onClick={onClose}>{t("cancel")}</button>
     </fieldset>

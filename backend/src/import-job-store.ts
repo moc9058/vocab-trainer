@@ -1,10 +1,11 @@
+import { analyzeChineseArticle, CHINESE_DETECTION_PROMPT, CHINESE_DETECTION_SCHEMA, type ChineseArticleModel } from "./chinese-article-vocabulary.js";
 import { chineseArticleWritesEnabled, parseChineseAnalysis } from './chinese-article.js';
 import { createProgressReporter } from './import-progress.js';
 import { randomUUID } from 'node:crypto';
 import { FieldValue } from '@google-cloud/firestore';
 import { db, getAllGrammarItems, getImportConfig, lookupWordsByTerms } from './firestore.js';
 import { callLLM, resolveModel, stripMarkdownFences } from './llm.js';
-import { compactImportSchema, COMPACT_IMPORT_INSTRUCTIONS, CHINESE_ARTICLE_SCHEMA, CHINESE_ARTICLE_PROMPT } from './import-analysis-config.js';
+import { compactImportSchema, COMPACT_IMPORT_INSTRUCTIONS, CHINESE_ARTICLE_SCHEMA } from './import-analysis-config.js';
 import { lowercaseGrammarAbbreviations, normalizeAnalysis } from './import-analysis.js';
 import { sourceMatchesSentences } from './import-reading-analysis.js';
 import { appendImportPart, ImportCheckpointError } from './import-parts.js';
@@ -25,7 +26,7 @@ function checkSession(s: ImportSession | null, language: string) {
 function sessionData(doc: FirebaseFirestore.DocumentSnapshot): ImportSession | null { return doc.exists ? { id: doc.id, ...doc.data() } as ImportSession : null; }
 
 export async function createImportSnapshot(language: string) {
-  if (language === "chinese" && chineseArticleWritesEnabled()) return { model: await resolveModel("full", "import/analyze-part"), system: CHINESE_ARTICLE_PROMPT, schema: CHINESE_ARTICLE_SCHEMA };
+  if (language === "chinese" && chineseArticleWritesEnabled()) return { model: await resolveModel("full", "import/analyze-part"), system: CHINESE_DETECTION_PROMPT, schema: CHINESE_DETECTION_SCHEMA };
   const [config, grammar, model] = await Promise.all([getImportConfig(), getAllGrammarItems(language), resolveModel('full', 'import/analyze-part')]);
   const base = config.analyzePrompts?.[language];
   if (!base) throw new ImportCheckpointError(400, 'No import prompt configured for language');
@@ -221,6 +222,39 @@ export async function failAnalysisJob(worker: ImportJob, error: unknown): Promis
   });
 }
 
+/** Fence every completed model step so a retry can resume inside a part. */
+export function checkpointedChineseModel(worker: ImportJob, route: "import/analyze-part" | "import/revision",
+  assertLease: (current: ImportJob | null) => boolean, onChunk?: (chunk: string) => void): ChineseArticleModel {
+  return async (step, system, schema, input, validate) => {
+    const jobRef = jobCollection.doc(worker.id);
+    const key = sourceHash(JSON.stringify([worker.sourceHash, worker.nextBatch, step, schema, input]));
+    const ref = jobRef.collection("chinese_steps").doc(key);
+    const saved = await ref.get();
+    if (saved.exists) {
+      const { output, usageReceipt } = saved.data()! as { output: string; usageReceipt?: SavedResult["usageReceipt"] };
+      if (usageReceipt) await saveUsage({ ...worker, lease: { ...worker.lease!, attemptId: usageReceipt.attemptId } }, usageReceipt.usage, usageReceipt.model);
+      return JSON.parse(output);
+    }
+    let usageReceipt: SavedResult["usageReceipt"];
+    const firstStep = ["detection", "gap-detection", "repair-readings"].includes(step);
+    const attemptId = firstStep ? worker.lease!.attemptId : `${worker.lease!.attemptId}-${key.slice(0, 16)}`;
+    const raw = await callLLM({ system, schema, route, tier: "full", user: JSON.stringify(input), onChunk,
+      worker: { model: worker.snapshot.model, onUsage: async (usage, model) => {
+        if (usage) usageReceipt = { attemptId, usage, model };
+        try { await saveUsage({ ...worker, lease: { ...worker.lease!, attemptId } }, usage, model); } catch { /* Replay from the checkpoint. */ }
+      } } });
+    const output = stripMarkdownFences(raw);
+    const data = JSON.parse(output);
+    validate?.(data);
+    if (Buffer.byteLength(output) > 850_000) throw new Error("IMPORT_STORAGE_LIMIT");
+    await db.runTransaction(async tx => {
+      if (!assertLease(readJob(await tx.get(jobRef)))) throw new Error("Obsolete analysis lease");
+      tx.set(ref, { output, ...(usageReceipt ? { usageReceipt } : {}) });
+    });
+    return data;
+  };
+}
+
 export async function runAnalysisTask(payload: ImportTaskPayload): Promise<void> {
   if ((await getAnalysisJob(payload.jobId))?.kind === "revision") {
     await (await import("./import-revision-store.js")).runRevisionTask(payload); return;
@@ -237,9 +271,16 @@ export async function runAnalysisTask(payload: ImportTaskPayload): Promise<void>
     if (!result) {
       let receipt: SavedResult['usageReceipt'];
       let analysis: ImportAnalysisResult = { paragraphs: [], words: [], grammar: [] };
-      const chinese = job.snapshot.schema.name === CHINESE_ARTICLE_SCHEMA.name;
+      const selective = job.snapshot.schema.name === CHINESE_DETECTION_SCHEMA.name;
+      const chinese = selective || job.snapshot.schema.name === CHINESE_ARTICLE_SCHEMA.name;
       if (chinese) analysis.chineseArticleVersion = 1;
-      if (source.trim()) {
+      if (selective) {
+        const prior = sessionData(await sessions.doc(job.sessionId).get());
+        analysis = await analyzeChineseArticle(source, importSentenceTexts(source, job.language),
+          checkpointedChineseModel(job, "import/analyze-part", current => sameLease(current, job), chunk => reporter.receive(chunk.length)),
+          prior ?? undefined, { before: job.chunks[job.nextBatch - 1]?.slice(-300) ?? "", after: job.chunks[job.nextBatch + 1]?.slice(0, 300) ?? "" });
+        await reporter.stage("validating");
+      } else if (source.trim()) {
         const raw = await callLLM({ system: job.snapshot.system,
           user: JSON.stringify({ target: source, sentenceTexts: importSentenceTexts(source, job.language), before: job.chunks[job.nextBatch - 1]?.slice(-300) ?? '', after: job.chunks[job.nextBatch + 1]?.slice(0, 300) ?? '' }),
           schema: job.snapshot.schema, route: 'import/analyze-part', tier: 'full',
@@ -322,7 +363,7 @@ export async function reconcileAnalysisJobs(runLocally = false): Promise<number>
     if (j.state === 'cancelled') await db.recursiveDelete(doc.ref);
     else if (j.state === 'completed') {
       let remaining = false;
-      for (const name of ['results', 'attempts']) {
+      for (const name of ['results', 'attempts', 'chinese_steps']) {
         const old = await doc.ref.collection(name).limit(100).get();
         if (old.size === 100) remaining = true;
         if (old.size) { const batch = db.batch(); old.docs.forEach(d => batch.delete(d.ref)); await batch.commit(); }

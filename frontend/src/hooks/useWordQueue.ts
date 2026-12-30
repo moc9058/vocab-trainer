@@ -3,6 +3,8 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   modifyGroupMembers,
   smartAddWord,
+  registerChineseArticleWord,
+  type ChineseArticleRegistrationResult,
   updateWord,
   getGroups,
   createGroup,
@@ -39,6 +41,7 @@ export interface WordCreateOptions {
            *  `check-terms` round trip before it can say anything about the word's
            *  group membership. */
           wordId?: string;
+          article?: ChineseArticleRegistrationResult;
         }
       | {
           ok: false;
@@ -50,6 +53,7 @@ export interface WordCreateOptions {
            *  caller can then retry down the cheap group-membership-only path
            *  instead of re-creating. */
           wordId?: string;
+          article?: ChineseArticleRegistrationResult;
         }
   ) => void;
 }
@@ -96,8 +100,12 @@ function withGroupLock<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /** Resolves to the created word's ID for a `create`, and to undefined for an `update`. */
-async function processItem(item: QueueItem): Promise<string | undefined> {
+async function processItem(item: QueueItem): Promise<{ wordId?: string; article?: ChineseArticleRegistrationResult }> {
   if (item.type === "create") {
+    if (item.payload.articleSelection) {
+      const article = await registerChineseArticleWord(item.payload.articleSelection, item.payload.groupIds, item.payload.groupBIds);
+      return { wordId: "id" in article ? article.id : undefined, article };
+    }
     let wordId: string;
     const lookup = async () => (await checkTerms(item.language, [item.term.trim()])).existing[item.term.trim()];
     // An import retry first resolves an earlier write whose response may have been lost.
@@ -140,7 +148,7 @@ async function processItem(item: QueueItem): Promise<string | undefined> {
     } catch (err) {
       throw new PostCreateError(wordId, err);
     }
-    return wordId;
+    return { wordId };
   }
   await updateWord(item.language, item.wordId, item.updates);
   // Adds strictly before removes — the remove path's Group B strip must see the
@@ -151,7 +159,7 @@ async function processItem(item: QueueItem): Promise<string | undefined> {
   await Promise.all(
     item.groupsToRemove.map((gid) => modifyGroupMembers(item.language, gid, [item.wordId], "remove"))
   );
-  return undefined;
+  return {};
 }
 
 // A failed create would silently lose the user's input (segment-chip adds have
@@ -206,8 +214,12 @@ export function useWordQueue() {
 
     for (const item of toStart) {
       processItem(item)
-        .then((wordId) => {
-          if (item.type === "create") item.onSettled?.({ ok: true, wordId });
+        .then(({ wordId, article }) => {
+          if (article && !wordId) {
+            if (item.type === "create") item.onSettled?.({ ok: false, error: article.status, article, duplicate: false, rescuedAsDraft: false });
+            return;
+          }
+          if (item.type === "create") item.onSettled?.({ ok: true, wordId, article });
           setRecentResults((prev) =>
             [{ id: item.id, term: item.term, success: true }, ...prev].slice(0, 5),
           );
@@ -250,7 +262,7 @@ export function useWordQueue() {
           const duplicate = err instanceof ApiError && err.status === 409;
           const settle = (rescuedAsDraft: boolean) =>
             item.onSettled?.({ ok: false, error: String(err), duplicate, rescuedAsDraft });
-          if (!item.draftId && !item.reuseExisting && !duplicate) {
+          if (!item.payload.articleSelection && !item.draftId && !item.reuseExisting && !duplicate) {
             // Settle only once the rescue resolves, so `rescuedAsDraft` is accurate.
             saveFailedCreateAsDraft(item)
               .then(() => {

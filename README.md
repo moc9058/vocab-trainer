@@ -1740,6 +1740,17 @@ unregistered occurrence. **Add to library** shows the Group A/B choices before
 writing the selected word. Article saving, reading and repair leave the library
 and article quiz pool unchanged.
 
+Web analysis detects occurrences before looking up exact Chinese lemmas and
+fills missing glosses for each compatible sense. ChatGPT and Claude can use
+the read-only `get_article_vocabulary` tool with `vocab.read` before saving
+an article. Article-only access supports full inline definitions.
+
+**Add to library** uses the selected occurrence and its full source sentence.
+A complete occurrence creates one meaning and an owned example in the chosen
+destination without a backend model call. Existing entries can be reused for
+membership, with confirmation when the selected sense differs. If fields are
+missing, the reader lists them and offers sentence repair or manual completion.
+
 See the [ChatGPT guide](docs/chatgpt-integration.md#save-a-chinese-article),
 [Claude guide](docs/claude-vocabulary.md#save-a-chinese-article),
 and [Chinese article repairs](docs/source-revisions.md#中国語の記事を補完する).

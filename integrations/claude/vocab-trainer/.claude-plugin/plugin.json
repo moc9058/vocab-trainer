@@ -1,6 +1,6 @@
 {
   "name": "vocab-trainer",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Find, read, add, edit and delete English words and phrases or Chinese words in Vocab Trainer using the same tools. Choose the study language on each call and use the group tools to check membership and save analyzed Chinese articles to External Sources.",
   "author": { "name": "Vocab Trainer" }
 }

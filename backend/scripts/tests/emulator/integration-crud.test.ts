@@ -215,9 +215,10 @@ test('OAuth PKCE and full word/grammar CRUD preserve membership, translations an
       const list = await fetch(`${address}/api/integrations/mcp`,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream',Authorization:`Bearer ${token.access_token}`,'MCP-Protocol-Version':'2025-03-26'},body:JSON.stringify({jsonrpc:'2.0',id:2,method:'tools/list'})});
       assert.equal(list.status,200);
       const published = (await list.json() as any).result.tools;
-      assert.equal(published.length,29);
+      assert.equal(published.length,30);
       assert.ok(published.some((tool: { name: string }) => tool.name === 'create_english_word'));
       assert.ok(published.some((tool: { name: string }) => tool.name === 'create_external_article'));
+      assert.ok(published.some((tool: { name: string }) => tool.name === 'get_article_vocabulary'));
       const invoke = async (name: string, args: Record<string,unknown>, accessToken = token.access_token) => {
         const response = await fetch(`${address}/api/integrations/mcp`,{ method:'POST',
           headers:{ 'Content-Type':'application/json', Accept:'application/json, text/event-stream',

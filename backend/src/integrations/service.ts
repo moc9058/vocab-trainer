@@ -1,4 +1,4 @@
-import { assertArticleConnection } from './articles.js';
+import { articleVocabularyCandidates, assertArticleConnection } from './articles.js';
 import { chineseArticleWritesEnabled } from '../chinese-article.js';
 import { getEnglishWord, listEnglishGroups, listEnglishWords } from '../services/english-vocabulary.js';
 import type { Firestore } from '@google-cloud/firestore';
@@ -46,6 +46,7 @@ export class LibraryIntegrationService implements IntegrationDispatcher {
     if (name === 'get_connection_profile') result = { library: 'Vocab Trainer shared library', language: 'chinese', connectionId: principal.connectionId, libraries: [
       { language: 'chinese', kinds: principal.vocabularyOnly ? ['word'] : ['word', 'grammar'] }, { language: 'english', kinds: ['word'] },
     ] };
+    else if (name === 'get_article_vocabulary') result = await articleVocabularyCandidates(input.lemmas, principal.connectionId, this.oauth.articleReferenceSecret);
     else if (name === 'get_english_word') result = { ...await getEnglishWord(this.db, input.itemId) };
     else if (name === 'list_english_word_groups') {
       const context = [principal.id, principal.connectionId, name, input.category ?? null, input.limit];

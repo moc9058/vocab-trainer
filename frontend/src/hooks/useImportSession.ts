@@ -1,4 +1,5 @@
-import { chineseRegistrationRow } from "../utils/chineseArticleView";
+import type { ChineseArticleRegistrationResult } from "../api/vocab";
+import { chineseReaderSentences, chineseRegistrationRow } from "../utils/chineseArticleView";
 import type { ChineseArticleWord, ChineseGlossLanguage, ImportSentence } from "../types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -41,7 +42,8 @@ const AUTOSAVE_DEBOUNCE_MS = 1200;
 export interface ChineseWordRegistration {
   sentence: ImportSentence;
   word: ChineseArticleWord;
-  language: ChineseGlossLanguage;
+  reuseVersion?: string;
+  onResult: (result: ChineseArticleRegistrationResult) => void;
   wordGroupId?: string;
   groupBNames: string[];
 }
@@ -655,15 +657,11 @@ export function useImportSession({
        * materializing one.
        */
       const aGroupId = article ? article.wordGroupId : item.kind === "word" ? current.wordGroupId : current.grammarGroupId;
-      let alreadyInLibrary = Boolean(
+      const alreadyInLibrary = Boolean(
         article ? undefined : item.kind === "word" ? item.existingWordId : item.existingGrammarId
       );
       // Claim before group-name resolution awaits: A and B must not both create.
       if (!alreadyInLibrary) claimCreateChain();
-      if (article && target === "B") {
-        try { alreadyInLibrary = Boolean((await checkTerms(language, [article.word.lemma])).existing[article.word.lemma]); }
-        catch (error) { fail(error); return; }
-      }
       let groupBIds: string[] = [];
       if (target === "B") {
         try {
@@ -700,10 +698,37 @@ export function useImportSession({
           }
           return;
         }
+        if (article) {
+          try {
+            await drainSave();
+            const saved = sessionRef.current;
+            const sameWord = saved && chineseReaderSentences(saved).find(({ sentence }) => sentence.index === article.sentence.index && sentence.text === article.sentence.text)
+              ?.analysis.words.find(word => word.id === article.word.id);
+            if (saved?.id !== current.id || !sameWord || JSON.stringify(sameWord) !== JSON.stringify(article.word)) {
+              fail(new Error("ARTICLE_WORD_STALE"));
+              return;
+            }
+            onQueue(article.word.lemma, language, {
+              term: article.word.lemma,
+              articleSelection: { sessionId: current.id, contentRevision: saved.contentRevision ?? 0,
+                sentenceIndex: article.sentence.index, occurrenceId: article.word.id, destination: target, reuseVersion: article.reuseVersion },
+              groupIds: aGroupId ? [aGroupId] : [],
+              groupBIds,
+            }, {
+              onSettled: result => {
+                if (result.article) article.onResult(result.article);
+                if (result.ok && result.article && "groupIds" in result.article) {
+                  settle({ ok: true, entityId: result.wordId, groupIds: result.article.groupIds });
+                } else if (!result.ok) settle(result);
+              },
+            });
+          } catch (error) { fail(error); }
+          return;
+        }
         const sentence = sentenceText(item.sentenceIndex);
-        const meaning = article ? article.word.definitions[article.language] : item.meaning;
-        const reading = article ? article.word.pinyin : item.transliteration;
-        const glossLanguage = article?.language ?? item.explanationLanguage ?? (item.origin === "llm" ? "ja" : descriptionLanguage);
+        const meaning = item.meaning;
+        const reading = item.transliteration;
+        const glossLanguage = item.explanationLanguage ?? (item.origin === "llm" ? "ja" : descriptionLanguage);
         // A throw here would leave the chain claimed and every later press for this term
         // waiting on a promise nobody will resolve, so `fail` (which releases it) has to
         // cover the enqueue itself, not just the queue's own outcome.
@@ -727,7 +752,7 @@ export function useImportSession({
                   }
                 : {}),
               ...(sentence && meaning?.trim() ? { sourceContext: {
-                sentence, surface: article?.word.surface ?? (item.sourceTerm === item.term.trim() ? item.surface ?? item.term.trim() : item.term.trim()), contextualMeaning: meaning.trim(),
+                sentence, surface: item.sourceTerm === item.term.trim() ? item.surface ?? item.term.trim() : item.term.trim(), contextualMeaning: meaning.trim(),
                 explanationLanguage: glossLanguage,
               } } : {}),
               ...(sentence ? { examples: [{ sentence, translation: "" }] } : {}),

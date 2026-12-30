@@ -1,13 +1,14 @@
+import { analyzeChineseArticle } from "../chinese-article-vocabulary.js";
 import { canonical } from '../import-revisions.js';
-import { chineseArticleWritesEnabled, parseChineseAnalysis } from '../chinese-article.js';
+import { chineseArticleWritesEnabled } from '../chinese-article.js';
 import { detailedImportSchema, EXPLANATION_INSTRUCTIONS } from '../import-explanation-config.js';
 import { validateMeaningUnits } from '../import-meaning-units.js';
 import { parseSourceOrigin, ingestionDigest } from '../import-ingestions.js';
 import { jobsConfigured, localJobs } from "../import-task-dispatch.js";
-import { planImportBatches, jobActive, importSentenceTexts } from "../import-jobs.js";
+import { planImportBatches, jobActive, importSentenceTexts, sourceHash } from "../import-jobs.js";
 import { splitImportSource, appendImportPart, subdivideImportPart, ImportCheckpointError } from "../import-parts.js";
 import { sourceMatchesSentences } from "../import-reading-analysis.js";
-import { compactImportSchema, COMPACT_IMPORT_INSTRUCTIONS, IMPORT_ELEMENT_INSTRUCTIONS, CHINESE_ARTICLE_PROMPT, CHINESE_ARTICLE_SCHEMA } from "../import-analysis-config.js";
+import { compactImportSchema, COMPACT_IMPORT_INSTRUCTIONS, IMPORT_ELEMENT_INSTRUCTIONS } from "../import-analysis-config.js";
 import type { FastifyPluginAsync } from "fastify";
 import { callLLM, stripMarkdownFences } from "../llm.js";
 import { openSSE } from "../sse.js";
@@ -17,6 +18,7 @@ import {
   repairChangedAnything,
 } from "../import-analysis.js";
 import {
+  db,
   languageExists,
   getImportConfig,
   getAllGrammarItems,
@@ -212,17 +214,37 @@ const importRoutes: FastifyPluginAsync = async (fastify) => {
       const source = progress.chunks[expected];
       const checkpoint = (analysis: ImportAnalysisResult, existing: Record<string, string> = {}, existingGrammar: Record<string, string> = {}) => mutateImportSession(sessionId, current => {
         if (!current || current.analysisJobRef || current.language !== language || (current.text !== session.text || (current.analysisProgress?.nextChunk === expected && current.analysisProgress.chunks[expected] !== source))) throw new ImportCheckpointError(409, "The article changed. Reload before continuing.");
+        if (analysis.chineseArticleVersion && current.analysisProgress?.nextChunk === expected &&
+            (current.contentRevision ?? 0) !== (session.contentRevision ?? 0)) throw new ImportCheckpointError(409, "The article changed. Reload before continuing.");
         return appendImportPart(current, expected, analysis, existing, existingGrammar);
       });
       try {
         if (language === "chinese" && chineseArticleWritesEnabled()) {
-          const sentenceTexts = importSentenceTexts(source, language);
-          const raw = source.trim() ? await callLLM({ system: CHINESE_ARTICLE_PROMPT, schema: CHINESE_ARTICLE_SCHEMA, tier: "full",
-            user: JSON.stringify({ target: source, sentenceTexts }), route: "import/analyze-part" }) : null;
-          const analysis = raw ? parseChineseAnalysis(source, JSON.parse(stripMarkdownFences(raw)), sentenceTexts)
-            : { chineseArticleVersion: 1 as const, paragraphs: [], words: [], grammar: [] };
+          const article = db.collection("import_sessions").doc(sessionId);
+          const revision = session.contentRevision ?? 0;
+          const steps = article.collection("part_analysis").doc(`${expected}-${revision}`);
+          const analysis = await analyzeChineseArticle(source, importSentenceTexts(source, language), async (step, system, schema, input, validate) => {
+            const ref = steps.collection("steps").doc(sourceHash(JSON.stringify([step, schema, input])));
+            const saved = (await ref.get()).data();
+            if (saved) return JSON.parse(saved.output);
+            const output = stripMarkdownFences(await callLLM({ system, schema, tier: "full", user: JSON.stringify(input), route: "import/analyze-part" }));
+            const value = JSON.parse(output);
+            validate?.(value);
+            if (Buffer.byteLength(output) > 850_000) throw new ImportCheckpointError(413, "Analysis is too large. Split the source into smaller articles.");
+            await db.runTransaction(async tx => {
+              const current = (await tx.get(article)).data() as ImportSession | undefined;
+              if (!current || current.analysisJobRef || current.activeRevisionId || (current.contentRevision ?? 0) !== revision ||
+                  current.analysisProgress?.nextChunk !== expected || current.analysisProgress.chunks[expected] !== source) {
+                throw new ImportCheckpointError(409, "The article changed. Reload before continuing.");
+              }
+              tx.set(ref, { output });
+            });
+            return value;
+          }, session, { before: progress.chunks[expected - 1]?.slice(-300), after: progress.chunks[expected + 1]?.slice(0, 300) });
           if (Buffer.byteLength(JSON.stringify(analysis), "utf8") > 850_000) throw new ImportCheckpointError(413, "Analysis is too large. Import the remaining text in a separate article.");
-          return await checkpoint(analysis);
+          const updated = await checkpoint(analysis);
+          await db.recursiveDelete(steps).catch(error => request.log.warn({ err: error }, "Could not remove completed article part checkpoints"));
+          return updated;
         }
         if (!source.trim()) return await checkpoint({ paragraphs: [], words: [], grammar: [] });
         const config = await loadConfig();

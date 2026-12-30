@@ -31,7 +31,7 @@ export const digest = (value: string) => createHash('sha256').update(value).dige
 export const secret = () => randomBytes(32).toString('base64url');
 const equal = (left: string, right: string) => { const a = Buffer.from(left), b = Buffer.from(right); return a.length === b.length && timingSafeEqual(a,b); };
 export class LibraryOAuth {
-  constructor(readonly db: Firestore, readonly origin: string, readonly allowed: (email: string) => boolean) {}
+  constructor(readonly db: Firestore, readonly origin: string, readonly allowed: (email: string) => boolean, readonly articleReferenceSecret = "") {}
   get resource() { return `${this.origin}/api/integrations/mcp`; }
   metadata() { return { issuer: this.origin, authorization_endpoint: `${this.origin}/api/integrations/oauth/authorize`,
     token_endpoint: `${this.origin}/api/integrations/oauth/token`, registration_endpoint: `${this.origin}/api/integrations/oauth/register`,

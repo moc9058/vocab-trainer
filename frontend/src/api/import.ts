@@ -204,13 +204,13 @@ export function convertImportGrammar(language: string, id: string, conversion: i
 }
 
 export function startChineseArticleRepair(id: string, kind: "fill-missing-vocabulary" | "complete-missing-fields",
-  expectedRevision: number, idempotencyKey: string) {
+  expectedRevision: number, idempotencyKey: string, sentenceIndex?: number) {
   return postJson<{ revisionId?: string; added?: number; remaining?: number }>(`${revisionPath("chinese", id)}/${kind}`,
-    { expectedRevision, idempotencyKey }, jobSignal());
+    { expectedRevision, idempotencyKey, sentenceIndex }, jobSignal());
 }
 
-export function editChineseArticleWords(id: string, payload: { sentenceIndex: number; wordIds: string[];
-  words: { surface: string; ordinal: number; lemma: string; pinyin: string; definitions: import("../types").ChineseGlosses }[];
-  expectedRevision: number; idempotencyKey: string }) {
+export function editChineseArticleWords(id: string, payload: { sentenceIndex: number; wordIds: string[]; gap?: { start: number; end: number };
+  words: { surface: string; ordinal: number; lemma: string; pinyin: string; lemmaPinyin?: string; definitions: import("../types").ChineseGlosses }[];
+  translations?: import("../types").ChineseGlosses; expectedRevision: number; idempotencyKey: string }) {
   return postJson<ImportSession>(`${revisionPath("chinese", id)}/edit-vocabulary`, payload, jobSignal());
 }

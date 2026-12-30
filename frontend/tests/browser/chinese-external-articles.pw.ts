@@ -55,7 +55,7 @@ async function setup(page: Page) {
       return route.fulfill({ json: { kind: "fill-missing-vocabulary", state: "applied", repairCounts: { added: 1, completed: 1, remaining: 0 } } });
     }
     if (path.endsWith("/check-terms")) return route.fulfill({ json: { existing: {} } });
-    if (path.endsWith("/smart-add")) return route.fulfill({ json: { id: "added-word" } });
+    if (path.endsWith("/article-word")) return route.fulfill({ status: 201, json: { id: "added-word", status: "created", groupIds: [] } });
     return route.fulfill({ json: [] });
   });
   await page.goto("/tests/browser/harness.html?mode=import-review");
@@ -109,6 +109,8 @@ test("whole-article gap repair persists and Add is the only path to a word write
   await page.getByRole("button", { name: "Add to library" }).click();
   await page.getByRole("button", { name: "Add to the Group A destination" }).click();
   await expect(page.getByRole("dialog").getByRole("status")).toContainText("added");
-  const submit = requests.find(request => request.path.endsWith("/smart-add"));
-  expect(submit?.body.sourceContext).toMatchObject({ sentence: second, surface: "了", contextualMeaning: "completed action", explanationLanguage: "en" });
+  const submit = requests.find(request => request.path.endsWith("/article-word"));
+  expect(submit?.body).toEqual({ sessionId: "article", sentenceIndex: 1, occurrenceId: particle.id, destination: "A",
+    contentRevision: expect.any(Number), groupIds: [], groupBIds: [] });
+  expect(requests.some(request => request.path.endsWith("/smart-add"))).toBe(false);
 });

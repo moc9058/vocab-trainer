@@ -15,9 +15,20 @@ mock.module('../../../src/llm.js', { namedExports: {
     if (outputLimit) throw new Error('IMPORT_OUTPUT_LIMIT');
     if (failure) throw new Error('LLM processing exceeded its 540s time limit.');
     await o.worker.onUsage({ prompt_tokens: 100, completion_tokens: 40, total_tokens: 140, prompt_tokens_details: { cached_tokens: 30 } }, 'mock-model');
-    const { target, sentenceTexts } = JSON.parse(o.user);
+    const input = JSON.parse(o.user);
+    const { target, sentenceTexts } = input;
+    const translations = { en: 'Fixture', ja: '例文', ko: '예문' };
+    if (o.schema?.name === 'chinese_article_detection_v2') {
+      return JSON.stringify({ sentences: sentenceTexts.map((text: string) => ({ text, pinyin: 'Wǒ.',
+        words: [{ surface: text[0], lemma: text[0], ordinal: 0, pinyin: 'wǒ', sense: '测试', lemmaPinyin: null }] })) });
+    }
+    if (o.schema?.name === 'chinese_article_missing_vocabulary') {
+      return JSON.stringify({ words: input.map(({ id }: { id: string }) => ({ id, ...translations })) });
+    }
+    if (o.schema?.name === 'chinese_article_missing_translations') {
+      return JSON.stringify({ sentences: input.map(({ index }: { index: number }) => ({ index, ...translations })) });
+    }
     if (o.schema?.name === 'chinese_article_v1') {
-      const translations = { en: 'Fixture', ja: '例文', ko: '예문' };
       return JSON.stringify({ sentences: sentenceTexts.map((text: string) => ({ text, pinyin: 'Wǒ.', translations, words: [{ surface: text[0], lemma: text[0], ordinal: 0, pinyin: 'wǒ', definitions: translations }] })) });
     }
     return JSON.stringify({ paragraphs: [{ sentences: [...new Intl.Segmenter('zh', { granularity: 'sentence' }).segment(target)].map(s => ({ text: s.segment.trim(), explanationLanguage: 'ja', words: [], grammar: [] })) }] });
@@ -40,7 +51,7 @@ async function make(text = '你好。第二句。', target = 600) {
 const payload = (j: any) => ({ jobId: j.id, generation: j.generation, batch: j.nextBatch, sequence: j.sequence });
 async function until(check: () => boolean) { for (let n = 0; n < 100; n++) { if (check()) return; await new Promise(r => setTimeout(r, 10)); } throw new Error('Timed out'); }
 
-test('acceptance is quick, concurrent starts share a job, duplicate workers call LLM once, replay adds nothing', async () => {
+test('acceptance is quick, concurrent starts share a job, duplicate workers run one analysis pipeline, replay adds nothing', async () => {
   const before = calls; const j = await make();
   const same = await Promise.all([jobs.startAnalysisJob('chinese', j.id, 'another', 0), jobs.startAnalysisJob('chinese', j.id, 'initial', 0)]);
   assert.ok(same.every(x => x.id === j.id)); assert.equal(calls, before);
@@ -54,10 +65,10 @@ test('acceptance is quick, concurrent starts share a job, duplicate workers call
   release(); await run; block = undefined;
   const s = (await db.doc(`import_sessions/${j.id}`).get()).data()!;
   assert.equal(s.analysisState, 'completed'); assert.deepEqual(s.groupBNames, ['Keep B']); assert.equal(s.wordGroupId, 'keep-a');
-  const count = s.items.length; await jobs.runAnalysisTask(payload(j)); assert.equal(calls, before + 1);
+  const count = s.items.length; await jobs.runAnalysisTask(payload(j)); assert.equal(calls, before + 3);
   assert.equal((await db.doc(`import_sessions/${j.id}`).get()).data()!.items.length, count);
   const attempts = await db.collection(`import_analysis_jobs/${j.id}/attempts`).get();
-  assert.equal(attempts.size, 1); assert.equal(attempts.docs[0].data().usageUnknown, false);
+  assert.equal(attempts.docs.filter(doc => doc.data().usageUnknown === false).length, 3);
 });
 
 test('pre-release queued jobs finish using their frozen legacy schema', async () => {

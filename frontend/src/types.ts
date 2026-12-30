@@ -660,6 +660,7 @@ export interface ChineseArticleWord {
   lemma: string;
   range: ImportTextRange;
   pinyin?: string;
+  lemmaPinyin?: string;
   definitions: ChineseGlosses;
 }
 

@@ -1,7 +1,8 @@
+import { ChineseArticleSelectionError, citationReading, prepareChineseArticleWord, selectChineseArticleOccurrence, type ChineseArticleRegistrationInput } from "./chinese-article-registration.js";
 import { readEnglishContent } from "./services/english-vocabulary-content.js";
 import type { EnglishContent } from "./services/english-vocabulary-contract.js";
 import { resolveWordRegistrationGroups, type WordRegistrationGroups } from "./word-registration-groups.js";
-import { normalizeWordDefinitions, normalizeWordRecord, normalizeWordSession, retainDefinitionExamples } from "./word-format.js";
+import { assignDefinitionExamples, normalizeWordDefinitions, normalizeWordRecord, normalizeWordSession, retainDefinitionExamples } from "./word-format.js";
 import { ingestionKey } from './import-ingestions.js';
 import { ImportCheckpointError } from './import-parts.js';
 import { normalizeQuizSitting } from "./quiz-sitting.js";
@@ -992,39 +993,24 @@ export async function getAllExampleSentencesForLanguage(language: string): Promi
  */
 export async function linkWordToExistingExamples(language: string, wordId: string, term: string): Promise<string[]> {
   const allEx = await getAllExampleSentencesForLanguage(language);
-  const segmentMatched: string[] = [];
-  const updatePromises: Promise<void>[] = [];
-  for (const es of allEx) {
-    if (!es.segments) continue;
-    let changed = false;
-    for (const seg of es.segments) {
-      if (seg.text === term && !seg.id) {
-        seg.id = wordId;
-        changed = true;
-      }
-    }
-    if (changed) {
-      updatePromises.push(updateExampleSentence(es.id, { segments: es.segments }));
-      segmentMatched.push(es.id);
-    }
+  const matches = allEx.filter(example => example.segments?.some(segment => segment.text === term && !segment.id));
+  const linked: string[] = [];
+  for (let i = 0; i < matches.length; i += 20) {
+    const result = await Promise.all(matches.slice(i, i + 20).map(example => db.runTransaction(async tx => {
+      const ref = exampleSentences.doc(example.id);
+      const wordRef = words.doc(wordId);
+      const [wordDoc, exampleDoc] = await Promise.all([tx.get(wordRef), tx.get(ref)]);
+      const word = wordDoc.data();
+      const data = exampleDoc.data() as ExampleSentence | undefined;
+      if (word?.language !== language || word.term !== term || data?.language !== language ||
+          !data.segments?.some(segment => segment.text === term && !segment.id)) return undefined;
+      tx.update(ref, { segments: data.segments.map(segment => segment.text === term && !segment.id ? { ...segment, id: wordId } : segment) });
+      tx.update(wordRef, { appearsInIds: FieldValue.arrayUnion(example.id) });
+      return example.id;
+    })));
+    linked.push(...result.filter((id): id is string => !!id));
   }
-  await Promise.all(updatePromises);
-
-  // Union the segment-matched IDs into appearsInIds atomically. The word's
-  // own exampleIds are already included by `addWord` / `updateWord` at write
-  // time, so there's no need to re-read them here. `arrayUnion` is atomic
-  // and idempotent, so concurrent writes are not clobbered.
-  if (segmentMatched.length > 0) {
-    await Promise.all(
-      segmentMatched.map((esId) =>
-        words.doc(wordId).update({ appearsInIds: FieldValue.arrayUnion(esId) }).catch((e: unknown) => {
-          const code = (e as { code?: number | string }).code;
-          if (code !== 5 && code !== "not-found") throw e;
-        })
-      )
-    );
-  }
-  return segmentMatched;
+  return linked;
 }
 
 /**
@@ -1427,7 +1413,8 @@ export async function lookupWordByTerm(language: string, term: string): Promise<
   return entry;
 }
 
-export async function lookupWordsByTerms(language: string, terms: string[]): Promise<WordIndexEntry[]> {
+export async function lookupWordsByTerms(language: string, terms: string[],
+  onMatch?: (entry: WordIndexEntry, doc: FirebaseFirestore.DocumentSnapshot) => void): Promise<WordIndexEntry[]> {
   const candidates: WordIndexEntry[] = [];
   const CHUNK_SIZE = 100;
 
@@ -1467,7 +1454,9 @@ export async function lookupWordsByTerms(language: string, terms: string[]): Pro
 
   return candidates.filter((c) => {
     const wd = liveById.get(c.id);
-    return wd != null && wordEntryIsLive(c, wd);
+    if (!wd || !wordEntryIsLive(c, wd)) return false;
+    onMatch?.(c, wd);
+    return true;
   });
 }
 
@@ -3499,6 +3488,119 @@ export async function getImportSession(sessionId: string): Promise<ImportSession
   const doc = await importSessions.doc(sessionId).get();
   if (!doc.exists) return null;
   return { id: doc.id, ...doc.data() } as ImportSession;
+}
+
+/** Recheck the article, exact word index and destinations in the same write transaction. */
+export async function registerChineseArticleWord(input: ChineseArticleRegistrationInput) {
+  const language = "chinese";
+  let newWordId: Promise<string> | undefined;
+  let newExampleId: Promise<string> | undefined;
+  const result = await db.runTransaction(async tx => {
+    const document = await tx.get(importSessions.doc(input.sessionId));
+    const session = document.exists ? { ...document.data(), id: document.id } as ImportSession : null;
+    const { sentence, analysis, word } = selectChineseArticleOccurrence(session, input);
+    const term = word.lemma.trim();
+    const index = wordIndex.doc(wordIndexDocId(language, term));
+    const [indexDoc, groupsSnapshot] = await Promise.all([
+      tx.get(index), tx.get(wordGroups.where("language", "==", language)),
+    ]);
+    const groups = groupsSnapshot.docs.map(docToWordGroup);
+    const entry = indexDoc.data() as WordIndexEntry | undefined;
+    const existingDoc = entry?.term === term ? await tx.get(words.doc(entry.id)) : undefined;
+    const existing = existingDoc && wordEntryIsLive(entry!, existingDoc) && existingDoc.data()?.language === language
+      ? existingDoc.data()! : undefined;
+    const { a, b } = resolveWordRegistrationGroups(language, groups, input);
+    const now = new Date().toISOString();
+    if (existing && existingDoc) {
+      const id = existingDoc.id;
+      const definitions = normalizeWordDefinitions(existing);
+      const reading = citationReading(word);
+      const compatible = !!reading && definitions.some(definition =>
+        (definition.pinyins?.length ? definition.pinyins : [existing.transliteration ?? existing.pinyin]).includes(reading) &&
+        Object.entries(word.definitions).some(([lang, gloss]) => gloss?.trim() && definition.text[lang]?.trim() === gloss.trim()) &&
+        Object.entries(word.definitions).every(([lang, gloss]) => !gloss?.trim() || !definition.text[lang]?.trim() ||
+          definition.text[lang].trim() === gloss.trim()));
+      const version = `${id}:${existingDoc.updateTime?.seconds}:${existingDoc.updateTime?.nanoseconds}`;
+      if ((!compatible || input.reuseVersion) && input.reuseVersion !== version) {
+        return { status: "reuse-required" as const, version, reading: existing.transliteration ?? existing.pinyin,
+          definitions: definitions.map(({ text, pinyins }) => ({ text, pinyins })) };
+      }
+      const homes = groups.filter(group => group.category !== "B" && group.wordIds.includes(id));
+      const home = (input.destination === "B" || !input.groupIds?.length) && homes.length ? homes[0] : a;
+      for (const group of [home, ...b]) {
+        if (!group.wordIds.includes(id)) tx.update(wordGroups.doc(group.id), { wordIds: FieldValue.arrayUnion(id) });
+      }
+      for (const old of homes) {
+        if (old.id !== home.id) tx.update(wordGroups.doc(old.id), { wordIds: FieldValue.arrayRemove(id) });
+      }
+      const stamps = {
+        ...(!homes.length ? { addedToGroupAAt: now } : {}),
+        ...(b.length && !groups.some(group => group.category === "B" && group.wordIds.includes(id)) ? { addedToGroupBAt: now } : {}),
+      };
+      if (Object.keys(stamps).length) tx.update(existingDoc.ref, stamps);
+      return { status: "reused" as const, id, term, groupIds: [home.id, ...b.map(group => group.id)] };
+    }
+
+    if (input.reuseVersion) throw new ChineseArticleSelectionError("The existing entry was removed. Reload the article and choose the word again.");
+    const prepared = prepareChineseArticleWord(sentence.text, analysis, word);
+    if (!prepared.ok) return { status: "incomplete" as const, missing: prepared.missing };
+    const { example, definitions, transliteration, topics } = prepared;
+    const exampleIndex = exampleSentenceIndex.doc(exampleSentenceIndexId(language, example.sentence));
+    const priorId = (await tx.get(exampleIndex)).data()?.exampleId;
+    const priorDoc = typeof priorId === "string" ? await tx.get(exampleSentences.doc(priorId)) : undefined;
+    const prior = priorDoc?.data() as ExampleSentence | undefined;
+    const shared = prior?.sentence === example.sentence && prior.language === language ? prior : undefined;
+    const segments = shared?.segments?.length ? shared.segments : example.segments;
+    const terms = [...new Set(segments.map(segment => segment.text).filter(isLookupableTerm))];
+    const links = new Map<string, FirebaseFirestore.DocumentSnapshot>();
+    for (let i = 0; i < terms.length; i += 100) {
+      const refs = terms.slice(i, i + 100).map(text => wordIndex.doc(wordIndexDocId(language, text)));
+      const candidates = (await tx.getAll(...refs)).flatMap(doc => {
+        const hit = doc.data() as WordIndexEntry | undefined;
+        return hit ? [hit] : [];
+      });
+      const ids = [...new Set(candidates.map(candidate => candidate.id))];
+      if (!ids.length) continue;
+      const documents = await tx.getAll(...ids.map(id => words.doc(id)));
+      const byId = new Map(documents.map(doc => [doc.id, doc]));
+      for (const candidate of candidates) {
+        const doc = byId.get(candidate.id)!;
+        if (wordEntryIsLive(candidate, doc) && doc.data()?.language === language) links.set(candidate.term, doc);
+      }
+    }
+    const [id, exampleId] = await Promise.all([
+      newWordId ??= getNextWordId(language),
+      shared ? priorDoc!.id : newExampleId ??= getNextExampleId(language),
+    ]);
+    const linkedSegments = segments.map(segment => {
+      const linkedId = segment.id ?? (segment.text === term ? id : links.get(segment.text)?.id);
+      return linkedId ? { ...segment, id: linkedId } : segment;
+    });
+    const translation = typeof shared?.translation === "string" && shared.translation.trim() ? shared.translation : {
+      ...example.translation, ...Object.fromEntries(Object.entries(typeof shared?.translation === "object" ? shared.translation : {})
+        .filter(([, value]) => value?.trim())),
+    };
+    tx.set(exampleSentences.doc(exampleId), { language, sentence: example.sentence, translation, segments: linkedSegments }, { merge: true });
+    if (!shared) tx.set(exampleIndex, { exampleId });
+    const linkedIds = new Set(linkedSegments.map(segment => segment.id));
+    for (const doc of new Set(links.values())) {
+      if (linkedIds.has(doc.id)) tx.update(doc.ref, { appearsInIds: FieldValue.arrayUnion(exampleId) });
+    }
+    tx.create(words.doc(id), {
+      language, term, ...(transliteration ? { transliteration } : {}), topics: [...topics],
+      definitions: assignDefinitionExamples(definitions, [0], [exampleId]),
+      exampleIds: [exampleId], appearsInIds: [exampleId], addedToGroupAAt: now,
+      ...(b.length ? { addedToGroupBAt: now } : {}),
+    });
+    tx.set(index, { language, term, id, level: "", transliteration: transliteration ?? "" });
+    for (const group of [a, ...b]) tx.update(wordGroups.doc(group.id), { wordIds: FieldValue.arrayUnion(id) });
+    return { status: "created" as const, id, term, groupIds: [a.id, ...b.map(group => group.id)] };
+  });
+  if (result.status === "created") {
+    await updateLanguageMeta(language);
+    invalidateWordFiltersCache(language);
+  }
+  return result;
 }
 
 export async function updateImportSession(

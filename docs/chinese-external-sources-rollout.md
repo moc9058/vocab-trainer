@@ -16,6 +16,21 @@ workflow passed for that implementation. A real-model repair in the local
 workflow filled the missing particle 了. A second request did not call the model.
 Production article saves from ChatGPT and Claude remain pending.
 
+## Vocabulary reuse update
+
+The repository packages for this update are ChatGPT **1.5.0** and Claude Code
+**1.4.0**. The hosted catalog adds `get_article_vocabulary` under
+`vocab.read`. Full inline article analysis remains available under
+`articles.write`. Verify that freshly authorized connections discover these
+scopes and tools before scheduling live article saves.
+
+The emulator verifies selective gloss completion in web jobs and part analysis,
+staged references with scope and version checks, and concurrent model-free
+reader registration. Browser checks cover Korean, Japanese and English gloss
+selection. Claude Code's manifest validates and the CLI discovers a connected
+MCP server. Keep host package version, authenticated discovery, live saves and
+article registrations separate in the acceptance record.
+
 ## Package sources and verification
 
 - Edit the ChatGPT manifest, MCP configuration, and skills in
@@ -42,7 +57,8 @@ Start the local Firestore emulator before running `test:import:emulator`.
 
 1. Verify the compatible reader and API, then refresh each host's tool catalog.
    Reconnect with consent for `articles.write` and confirm that each host
-   discovers `create_external_article`. Successful package validation,
+   discovers `create_external_article` and `get_article_vocabulary`. Grant
+   `vocab.read` when verifying reuse. Successful package validation,
    discovery, and consent are separate from a successful article save.
 2. When opening the production acceptance window, deploy with
    `CHINESE_ARTICLE_WRITES_DISABLED=false ./deploy.sh`. The deploy script
@@ -51,7 +67,9 @@ Start the local Firestore emulator before running `test:import:emulator`.
    such as “我还没还书。” and wait for final success. Match the returned
    article ID to the item in External Sources and confirm the exact source,
    contextual readings, sentence translations, and `libraryWrites: 0`.
-   Check that article saving and gap repair leave the vocabulary library
+   Look up a known sense, submit its reference, and verify that registration
+   from the reader creates the selected meaning and owned source example with
+   zero backend model calls. Check that article saving and gap repair leave the vocabulary library
    untouched. Verify the reader on MOON_iPhone using the
    [signed iPhone update procedure](ios-personal-app.md#署名エラーの復旧と検査付き更新).
 4. If release checks fail, deploy with

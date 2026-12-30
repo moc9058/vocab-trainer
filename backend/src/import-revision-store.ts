@@ -1,5 +1,5 @@
 import { chineseArticleWritesEnabled } from './chinese-article.js';
-import { applyChineseRepair, chineseRepairSnapshot, chineseRepairTargets, editChineseVocabulary, type chineseEditInput, type ChineseRepairKind } from './chinese-article-repair.js';
+import { applyChineseRepair, chineseRepairSnapshot, chineseRepairTargets, editChineseVocabulary, runSelectiveChineseRepair, type chineseEditInput, type ChineseRepairKind } from './chinese-article-repair.js';
 import { detailedImportSchema, EXPLANATION_INSTRUCTIONS, requiresMeaningUnits } from './import-explanation-config.js';
 import { randomUUID } from 'node:crypto';
 import { FieldValue } from '@google-cloud/firestore';
@@ -8,7 +8,7 @@ import { callLLM, resolveModel, stripMarkdownFences, toneMarkNumberedPinyin } fr
 import { IMPORT_ELEMENT_INSTRUCTIONS } from './import-analysis-config.js';
 import { normalizeAnalysis } from './import-analysis.js';
 import { rebaseReadingAnalysis } from './import-reading-analysis.js';
-import { dispatchAnalysisJob, saveUsage, type ImportTaskPayload } from './import-job-store.js';
+import { checkpointedChineseModel, dispatchAnalysisJob, saveUsage, type ImportTaskPayload } from './import-job-store.js';
 import { JOB_LEASE_MS, MAX_JOB_ATTEMPTS, importJobError, jobActive, sourceHash, type ImportJob } from './import-jobs.js';
 import { jobsConfigured } from './import-task-dispatch.js';
 import { ImportCheckpointError } from './import-parts.js';
@@ -110,13 +110,15 @@ export async function editChineseWord(sid: string, input: import('zod').z.infer<
   });
 }
 
-export async function startChineseRepair(sid: string, kind: ChineseRepairKind, expectedRevision: number, idempotencyKey: string) {
+export async function startChineseRepair(sid: string, kind: ChineseRepairKind, expectedRevision: number, idempotencyKey: string, sentenceIndex?: number) {
   const id = sourceHash(idempotencyKey).slice(0, 32);
   const ref = rref(sid, id);
   const sref = sessions.doc(sid);
+  const scope = sentenceIndex === undefined ? "" : String(sentenceIndex);
+  const plannedTargets = (s: ImportSession) => chineseRepairTargets(s, kind).filter(({ sentence }) => sentenceIndex === undefined || sentence.index === sentenceIndex);
   function receipt(doc: FirebaseFirestore.DocumentSnapshot) {
     const revision = doc.data() as ImportRevision;
-    if (revision.kind !== kind || revision.request.expectedRevision !== expectedRevision) {
+    if (revision.kind !== kind || revision.request.expectedRevision !== expectedRevision || revision.request.instruction !== scope) {
       throw new ImportCheckpointError(409, 'This operation key was already used with different inputs.');
     }
     return { revisionId: id, ...(revision.repairCounts ? { ...revision.repairCounts } : {}) };
@@ -139,7 +141,7 @@ export async function startChineseRepair(sid: string, kind: ChineseRepairKind, e
     const s = session(sd, 'chinese');
     if (rd.exists) return receipt(rd);
     check(s);
-    return chineseRepairTargets(s, kind).length ? null : { remaining: 0, completed: 0, added: 0 };
+    return plannedTargets(s).length ? null : { remaining: 0, completed: 0, added: 0 };
   });
   if (decision) return decision;
   if (!chineseArticleWritesEnabled()) throw new ImportCheckpointError(503, 'Chinese article repair is temporarily unavailable.');
@@ -150,12 +152,12 @@ export async function startChineseRepair(sid: string, kind: ChineseRepairKind, e
     const s = session(sd, 'chinese');
     if (rd.exists) return { response: receipt(rd) };
     check(s);
-    const targets = chineseRepairTargets(s, kind).map(({ sentence }) => ({
+    const targets = plannedTargets(s).map(({ sentence }) => ({
       sentenceIndex: sentence.index, sourceText: sentence.text, sourceTextHash: sourceHash(sentence.text),
     }));
     if (!targets.length) return { response: { remaining: 0, completed: 0, added: 0 } };
     const request: ImportRevisionRequest = { kind, expectedRevision, idempotencyKey, sentenceIndices: targets.map(target => target.sentenceIndex),
-      update: 'explanation', instruction: '', explanationLanguage: 'en' };
+      update: 'explanation', instruction: scope, explanationLanguage: 'en' };
     const r: ImportRevision = { id, sessionId: sid, kind, request, targets, context: [], changes: [], sentences: [],
       state: 'queued', createdAt: now(), updatedAt: now() };
     const j: ImportJob = { version: 2, kind: 'revision', revisionId: id, id: `revision-${sid}-${id}`, sessionId: sid,
@@ -303,7 +305,8 @@ export async function runRevisionTask(payload: ImportTaskPayload): Promise<void>
     if (!result) {
       let receipt: { attemptId: string; usage: CompletionUsage; model: string } | undefined;
       const target = revision.targets[worker.nextBatch];
-      const repairInput = repairKind ? await (async () => {
+      const selective = repairKind && ["chinese_article_gaps_v2", "chinese_article_fields_v2"].includes(worker.snapshot.schema.name as string);
+      const repairContext = repairKind ? await (async () => {
         const s = session(await sessions.doc(worker.sessionId).get(), worker.language);
         assertEditable(s, revision.request.expectedRevision, revision.id);
         if (s.activeRevisionId !== revision.id || sourceHash(s.text) !== worker.sourceHash) throw new ImportCheckpointError(409, 'The article changed.');
@@ -311,11 +314,16 @@ export async function runRevisionTask(payload: ImportTaskPayload): Promise<void>
         if (!planned) throw new ImportCheckpointError(409, 'The repair target changed.');
         const sentences = s.paragraphs.flatMap(p => p.sentences);
         const at = sentences.findIndex(sentence => sentence.index === target.sentenceIndex);
-        return { sentence: target.sourceText, ...planned.target, before: sentences[at - 1]?.text.slice(-120) ?? '',
-          after: sentences[at + 1]?.text.slice(0, 120) ?? '' };
+        return { s, planned, input: { sentence: target.sourceText, ...planned.target, before: sentences[at - 1]?.text.slice(-120) ?? '',
+          after: sentences[at + 1]?.text.slice(0, 120) ?? '' } };
       })() : undefined;
+      if (selective && repairContext) {
+        const { s, planned } = repairContext;
+        const model = checkpointedChineseModel(worker, "import/revision", current => !!current && sameLease(current, worker));
+        result = { chineseRepair: await runSelectiveChineseRepair(planned, worker.snapshot, model, s) };
+      } else {
       const raw = await callLLM({ system: worker.snapshot.system, schema: worker.snapshot.schema, tier: revision.kind === 'word-assist' ? 'mini' : 'full', route: revision.kind === 'word-assist' ? 'import/word-assist' : 'import/revision',
-        user: JSON.stringify(repairInput ?? { target: worker.chunks[worker.nextBatch], context: [...revision.context, ...revision.targets.filter((_, i) => i !== worker.nextBatch).map(t => ({ sentenceIndex: t.sentenceIndex, text: t.sourceText }))], instruction: revision.request.instruction, explanationLanguage: revision.request.explanationLanguage, ...(revision.request.conversion ? { word: revision.request.conversion, surface: worker.chunks[0].slice(revision.request.conversion.start, revision.request.conversion.end) } : {}) }),
+        user: JSON.stringify(repairContext?.input ?? { target: worker.chunks[worker.nextBatch], context: [...revision.context, ...revision.targets.filter((_, i) => i !== worker.nextBatch).map(t => ({ sentenceIndex: t.sentenceIndex, text: t.sourceText }))], instruction: revision.request.instruction, explanationLanguage: revision.request.explanationLanguage, ...(revision.request.conversion ? { word: revision.request.conversion, surface: worker.chunks[0].slice(revision.request.conversion.start, revision.request.conversion.end) } : {}) }),
         worker: { model: worker.snapshot.model, onUsage: async (usage, model) => { if (usage) receipt = { attemptId: worker.lease!.attemptId, usage, model }; try { await saveUsage(worker, usage, model); } catch {} } } });
       if (repairKind) {
         let chineseRepair: unknown = null;
@@ -334,6 +342,7 @@ export async function runRevisionTask(payload: ImportTaskPayload): Promise<void>
         if (requiresMeaningUnits(worker.snapshot.schema) && !analysis.paragraphs[0].sentences[0].readingAnalysis?.comprehension?.meaningUnits) throw new Error('Missing meaning units');
         if (Buffer.byteLength(JSON.stringify(analysis.paragraphs[0].sentences[0].readingAnalysis), 'utf8') > 150_000) throw new Error('Explanation is too large');
         result = { analysis };
+      }
       }
       if (receipt) result.receipt = receipt;
       revisionSize(result, 850_000);

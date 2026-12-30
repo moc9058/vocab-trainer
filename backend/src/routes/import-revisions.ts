@@ -24,16 +24,16 @@ const routes: FastifyPluginAsync = async app => {
     return editChineseWord(r.params.sessionId, parsed.data);
   });
   for (const action of ['fill-missing-vocabulary', 'complete-missing-fields'] as const) {
-    app.post<{ Params: { sessionId: string }; Body: { expectedRevision: number; idempotencyKey: string } }>(
+    app.post<{ Params: { sessionId: string }; Body: { expectedRevision: number; idempotencyKey: string; sentenceIndex?: number } }>(
       `/chinese/sessions/:sessionId/${action}`,
       { preValidation: async r => {
-        if (r.body && Object.keys(r.body).some(key => key !== 'expectedRevision' && key !== 'idempotencyKey')) {
+        if (r.body && Object.keys(r.body).some(key => key !== 'expectedRevision' && key !== 'idempotencyKey' && key !== 'sentenceIndex')) {
           throw new ImportCheckpointError(400, 'Unexpected repair input.');
         }
       }, schema: { body: { type: 'object', additionalProperties: false, required: ['expectedRevision', 'idempotencyKey'],
-        properties: { expectedRevision: { type: 'integer', minimum: 0 }, idempotencyKey: { ...text(200), minLength: 1 } } } } },
+        properties: { expectedRevision: { type: 'integer', minimum: 0 }, idempotencyKey: { ...text(200), minLength: 1 }, sentenceIndex: { type: 'integer', minimum: 0 } } } } },
       async (r, reply) => {
-        const result = await startChineseRepair(r.params.sessionId, action, r.body.expectedRevision, r.body.idempotencyKey);
+        const result = await startChineseRepair(r.params.sessionId, action, r.body.expectedRevision, r.body.idempotencyKey, r.body.sentenceIndex);
         return reply.code('revisionId' in result ? 202 : 200).send(result);
       });
   }

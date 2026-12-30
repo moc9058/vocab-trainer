@@ -14,14 +14,24 @@ export const chineseWordInput = z.strictObject({
   ordinal: z.number().int().min(0).max(7999),
   lemma: nonempty(250),
   pinyin: z.string().max(8000),
+  lemmaPinyin: nonempty(250).optional(),
   definitions: chineseGlossInput,
 });
 const sentenceFields = { text: nonempty(8000), pinyin: z.string().max(16000), translations, words: z.array(chineseWordInput).max(8000) };
 export const chineseAnalysisInput = z.strictObject({ sentences: z.array(z.strictObject(sentenceFields)).max(8000) });
+const referencedWord = chineseWordInput.extend({
+  senseRef: z.string().min(1).max(100).describe("Reference from get_article_vocabulary for the same lemma and contextual sense."),
+  definitions: chineseGlossInput.partial().optional().describe("Only glosses absent from the selected candidate."),
+});
+const submittedWords = z.array(z.union([chineseWordInput, referencedWord])).max(8000);
 export const chineseSentencePart = z.union([
-  z.strictObject({ ...sentenceFields, moreWords: z.boolean().optional() }),
-  z.strictObject({ continueSentence: z.literal(true), words: z.array(chineseWordInput).min(1).max(8000), moreWords: z.boolean().optional() }),
+  z.strictObject({ ...sentenceFields, words: submittedWords, moreWords: z.boolean().optional() }),
+  z.strictObject({ continueSentence: z.literal(true), words: submittedWords.min(1), moreWords: z.boolean().optional() }),
 ]);
+export type ChineseSentencePart = z.infer<typeof chineseSentencePart>;
+type ResolvedSentencePart = ChineseSentencePart extends infer Part
+  ? Part extends { words: unknown } ? Omit<Part, "words"> & { words: z.infer<typeof chineseWordInput>[] } : never
+  : never;
 
 export class ChineseArticleError extends Error {
   readonly code: string;
@@ -50,7 +60,7 @@ export function mapChineseWords(text: string, index: number, entries: readonly (
   const words = [...previous];
   const matches = new Map<string, number[]>();
   for (const [i, entry] of entries.entries()) {
-    const { surface, ordinal, lemma, pinyin, definitions } = entry;
+    const { surface, ordinal, lemma, pinyin, lemmaPinyin, definitions } = entry;
     let hits = matches.get(surface);
     if (!hits) {
       hits = [];
@@ -61,17 +71,17 @@ export function mapChineseWords(text: string, index: number, entries: readonly (
     }
     const start = hits[ordinal];
     if (start === undefined || start < (words.at(-1)?.range.end ?? 0) || !letter.test(surface) ||
-        /^[\s]|[\s]$/u.test(surface) || !validChinesePinyin(surface, pinyin)) {
+        /^[\s]|[\s]$/u.test(surface) || !validChinesePinyin(surface, pinyin) || (lemmaPinyin && !validChinesePinyin(lemma, lemmaPinyin))) {
       throw new ChineseArticleError(`${label}, word ${previous.length + i + 1}: check surface ordinal, order, overlap and pinyin.`);
     }
     const end = start + surface.length;
-    words.push({ id: `s${index}-w${start}-${end}`, surface, lemma, range: { start, end }, ...(pinyin.trim() ? { pinyin } : {}), definitions });
+    words.push({ id: `s${index}-w${start}-${end}`, surface, lemma, range: { start, end }, ...(pinyin.trim() ? { pinyin } : {}), ...(lemmaPinyin ? { lemmaPinyin } : {}), definitions });
   }
   return words;
 }
 
 export function appendChineseSentences(source: string, prior: readonly ImportSentence[],
-  parts: readonly z.infer<typeof chineseSentencePart>[], wasOpen: boolean, final: boolean, partIndex = 0) {
+  parts: readonly ResolvedSentencePart[], wasOpen: boolean, final: boolean, partIndex = 0) {
   if (!source.isWellFormed()) throw new ChineseArticleError("Source text contains an invalid Unicode sequence.");
   const sentences = [...prior];
   let open = wasOpen;
