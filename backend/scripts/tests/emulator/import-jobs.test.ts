@@ -15,7 +15,11 @@ mock.module('../../../src/llm.js', { namedExports: {
     if (outputLimit) throw new Error('IMPORT_OUTPUT_LIMIT');
     if (failure) throw new Error('LLM processing exceeded its 540s time limit.');
     await o.worker.onUsage({ prompt_tokens: 100, completion_tokens: 40, total_tokens: 140, prompt_tokens_details: { cached_tokens: 30 } }, 'mock-model');
-    const target = JSON.parse(o.user).target;
+    const { target, sentenceTexts } = JSON.parse(o.user);
+    if (o.schema?.name === 'chinese_article_v1') {
+      const translations = { en: 'Fixture', ja: '例文', ko: '예문' };
+      return JSON.stringify({ sentences: sentenceTexts.map((text: string) => ({ text, pinyin: 'Wǒ.', translations, words: [{ surface: text[0], lemma: text[0], ordinal: 0, pinyin: 'wǒ', definitions: translations }] })) });
+    }
     return JSON.stringify({ paragraphs: [{ sentences: [...new Intl.Segmenter('zh', { granularity: 'sentence' }).segment(target)].map(s => ({ text: s.segment.trim(), explanationLanguage: 'ja', words: [], grammar: [] })) }] });
   },
 } });
@@ -56,6 +60,16 @@ test('acceptance is quick, concurrent starts share a job, duplicate workers call
   assert.equal(attempts.size, 1); assert.equal(attempts.docs[0].data().usageUnknown, false);
 });
 
+test('pre-release queued jobs finish using their frozen legacy schema', async () => {
+  const job = await make('旧文章。');
+  await jobs.jobCollection.doc(job.id).update({ 'snapshot.schema': { name: 'legacy_fixture' } });
+  await jobs.runAnalysisTask(payload(job));
+  const s = (await db.doc(`import_sessions/${job.id}`).get()).data()!;
+  assert.equal(s.analysisState, 'completed');
+  assert.equal(s.chineseArticle, undefined);
+  assert.equal(s.paragraphs[0].sentences[0].text, '旧文章。');
+});
+
 test('pause waits for current work, edits survive resumed append, stale saves and legacy calls are rejected', async () => {
   const j = await make('第一句。第二句。第三句。', 6);
   let release!: () => void; block = new Promise(r => { release = r; });
@@ -65,7 +79,7 @@ test('pause waits for current work, edits survive resumed append, stale saves an
   const ref = db.doc(`import_sessions/${j.id}`); const s = (await ref.get()).data()!;
   const stale = await app.inject({ method: 'PUT', url: `/api/import/chinese/sessions/${j.id}`, payload: { items: [], analysisCheckpoint: 0 } }); assert.equal(stale.statusCode, 409);
   s.items[0].meaning = 'User edited'; s.items[0].status = 'registered'; s.items[0].registrations = { B: { status: 'registered', groupIds: ['keep-b'] } };
-  const edited = await app.inject({ method: 'PUT', url: `/api/import/chinese/sessions/${j.id}`, payload: { items: s.items, contentRevision: s.contentRevision, analysisCheckpoint: 1, analysisRevision: s.analysisRevision } }); assert.equal(edited.statusCode, 200, edited.body);
+  const edited = await app.inject({ method: 'PUT', url: `/api/import/chinese/sessions/${j.id}`, payload: { chineseReaderVersion: 1, items: s.items, contentRevision: s.contentRevision, analysisCheckpoint: 1, analysisRevision: s.analysisRevision } }); assert.equal(edited.statusCode, 200, edited.body);
   const legacy = await app.inject({ method: 'POST', url: `/api/import/chinese/sessions/${j.id}/analyze-next`, payload: { chunkIndex: 1 } }); assert.equal(legacy.statusCode, 409);
   current = await jobs.changeAnalysisJob('chinese', j.id, 'resume', 'resume-key');
   await jobs.runAnalysisTask(payload(current)); current = (await jobs.getAnalysisJob(j.id))!;

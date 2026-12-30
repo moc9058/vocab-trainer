@@ -32,3 +32,5 @@ after a timeout. Poll `get_operation` and report success after it returns
 effective group memberships and any generated content from a successful
 create. Follow `retry_operation` for retryable failures. If permissions are
 missing, ask the user to reconnect with English access.
+
+For a request to save a Chinese article in External Sources, use the [Chinese article skill](../chinese-external-articles/SKILL.md). Clarify ambiguous intent before a library write.

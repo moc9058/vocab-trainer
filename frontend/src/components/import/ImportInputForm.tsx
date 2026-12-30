@@ -5,10 +5,10 @@ const MAX_TEXT = 8000;
 const LONG_TEXT_WARNING = 1500;
 
 /** Shared presentation; acquisition, draft persistence and retries stay with the caller. */
-export default function ImportInputForm({ text, onTextChange, onCancel, onSubmit, options, error, disabled = false, readOnly = false, cancelDisabled = false, submitLabel }: {
+export default function ImportInputForm({ text, onTextChange, onCancel, onSubmit, options, error, disabled = false, readOnly = false, cancelDisabled = false, submitLabel, chinese = false }: {
   text: string; onTextChange: (text: string) => void; onCancel: () => void;
   onSubmit: () => void; options?: ReactNode; error?: ReactNode;
-  disabled?: boolean; readOnly?: boolean; cancelDisabled?: boolean; submitLabel?: string;
+  disabled?: boolean; readOnly?: boolean; cancelDisabled?: boolean; submitLabel?: string; chinese?: boolean;
 }) {
   const { t } = useI18n();
   return (
@@ -17,7 +17,7 @@ export default function ImportInputForm({ text, onTextChange, onCancel, onSubmit
         <header className="mb-5 flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <h2 className="text-base font-bold text-gray-100 sm:text-lg">{t("importNewSession")}</h2>
-            <p className="mt-1 text-xs text-gray-400 sm:text-sm">{t("importDescription")}</p>
+            <p className="mt-1 text-xs text-gray-400 sm:text-sm">{t(chinese ? "chineseArticleInputHint" : "importDescription")}</p>
           </div>
           <button
             disabled={cancelDisabled}
@@ -34,7 +34,7 @@ export default function ImportInputForm({ text, onTextChange, onCancel, onSubmit
           </div>
         )}
 
-        <div className="grid gap-4 lg:grid-cols-[1fr_19rem] lg:gap-5">
+        <div className={`grid gap-4 ${chinese ? "" : "lg:grid-cols-[1fr_19rem] lg:gap-5"}`}>
           <div>
             {/* `text-base` keeps iOS from zooming the viewport on focus — the
                 usual cause of a page that suddenly scrolls sideways. */}

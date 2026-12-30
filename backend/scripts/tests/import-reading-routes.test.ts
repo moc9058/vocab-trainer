@@ -21,6 +21,12 @@ mock.module('../../src/llm.js', { namedExports: {
     if (fail) throw new Error('LLM processing exceeded its 180s time limit.');
     capturedSchema = options.schema;
     let output = structuredClone(response);
+    if (options.schema?.name === 'chinese_article_v1') {
+      const { sentenceTexts } = JSON.parse(options.user!);
+      const translations = { en: 'Fixture', ja: '例文', ko: '예문' };
+      return JSON.stringify({ sentences: sentenceTexts.map((text: string) => ({ text, translations, pinyin: 'Wǒ.',
+        words: [{ surface: text[0], lemma: text[0], ordinal: 0, pinyin: 'wǒ', definitions: translations }] })) });
+    }
     if (automaticTarget) {
       const { target } = JSON.parse(options.user!);
       output = { paragraphs: [{ sentences: (target.match(/[^。]+。/g) ?? [target]).map((text: string) => ({ ...structuredClone(raw.paragraphs[0].sentences[0]), text })) }] };
@@ -64,21 +70,13 @@ await app.register(sensible);
 await app.register(routes, { prefix: '/api/import' });
 const base = '/api/import/chinese/sessions';
 
-test('analysis stream, session roundtrip and sentence-only explanation preserve candidates and memberships', async () => {
+test('legacy session roundtrip and sentence-only explanation preserve candidates and memberships', async () => {
   const text = raw.paragraphs.flatMap((p: any) => p.sentences).map((s: any) => s.text).join('\n');
-  const stream = await app.inject({ method: 'POST', url: '/api/import/chinese/analyze-stream', payload: { text, streamFormat: 'chunks' } });
-  assert.equal(stream.statusCode, 200, stream.body);
-  assert.ok(stream.body.includes('event: analysis-result'), stream.body);
-  const result = JSON.parse(stream.body.split('event: analysis-result\ndata: ')[1].split('\n')[0]);
-  assert.ok(result.analysis.paragraphs[0].sentences[0].readingAnalysis.constructions[0].elements.some((element: any) => !element.fixed));
-  assert.equal(capturedSchema.schema.properties.paragraphs.items.properties.sentences.items.properties.overview, undefined);
-  // Save/read compatibility still includes detailed analyses generated explicitly.
   const { normalizeAnalysis } = await import('../../src/import-analysis.js');
-  result.analysis.paragraphs = normalizeAnalysis(JSON.stringify(raw), 'chinese').analysis.paragraphs;
-  const payload = { text, paragraphs: result.analysis.paragraphs, items: [{ id: 'row', kind: 'word', term: '该', status: 'registered', existingWordId: 'word', registrations: { A: { status: 'registered' } } }],
-    wordGroupId: 'a', grammarGroupId: 'g', groupBNames: ['Article'], focusedSentenceIndex: 0, status: 'in-progress' };
-  const created = await app.inject({ method: 'POST', url: base, payload });
-  assert.equal(created.statusCode, 201, created.body);
+  const payload = { text, paragraphs: normalizeAnalysis(JSON.stringify(raw), 'chinese').analysis.paragraphs,
+    items: [{ id: 'row', kind: 'word', term: '该', status: 'registered', existingWordId: 'word', registrations: { A: { status: 'registered' } } }],
+    wordGroupId: 'a', grammarGroupId: 'g', groupBNames: ['Article'], focusedSentenceIndex: 0, status: 'in-progress' } as ImportSession;
+  stored = { ...payload, id: 'article', language: 'chinese', createdAt: '', updatedAt: '', contentRevision: 0 };
   const read = await app.inject(`${base}/article`);
   assert.deepEqual(read.json().paragraphs, payload.paragraphs);
   const before = structuredClone(stored);
@@ -98,7 +96,7 @@ test('analysis stream, session roundtrip and sentence-only explanation preserve 
   const nextSentence = await app.inject({ method: 'POST', url: `${base}/article/sentences/1/explanation`, payload: {} });
   assert.equal(nextSentence.statusCode, 200, nextSentence.body);
   assert.ok(nextSentence.json().readingAnalysis.occurrences.every((word: any) => word.id.startsWith('s1-')));
-  assert.equal(llmCalls, 3);
+  assert.equal(llmCalls, 2);
 });
 
 test('sentence generation rejects wrong language, missing/invalid sentence, changed text and failed LLM', async () => {
@@ -132,8 +130,8 @@ test('oversized session data is rejected before a Firestore write', async () => 
 test('cached clients receive a reload instruction before attempting a long legacy stream', async () => {
   const before = llmCalls;
   const result = await app.inject({ method: 'POST', url: '/api/import/chinese/analyze-stream', payload: { text: '文'.repeat(601) } });
-  assert.equal(result.statusCode, 400);
-  assert.match(result.body, /Reload/);
+  assert.equal(result.statusCode, 409);
+  assert.match(result.body, /Refresh/);
   assert.equal(llmCalls, before);
 });
 
@@ -147,6 +145,9 @@ test('bounded analysis checkpoints survive timeout, stale edits, concurrent call
   const first = await app.inject({ method: 'POST', url: endpoint, payload: { chunkIndex: 0 } });
   assert.equal(first.statusCode, 200, first.body);
   assert.equal(first.json().analysisProgress.nextChunk, 1);
+  assert.equal(capturedSchema.name, 'chinese_article_v1');
+  assert.ok(first.json().paragraphs[0].sentences[0].chinese.translations.en);
+  assert.ok(first.json().items.every((item: any) => item.kind === 'word' && !item.existingWordId));
   const before = structuredClone(stored!);
   const replayCalls = llmCalls;
   const replay = await app.inject({ method: 'POST', url: endpoint, payload: { chunkIndex: 0 } });
@@ -162,7 +163,7 @@ test('bounded analysis checkpoints survive timeout, stale edits, concurrent call
   assert.deepEqual(stored, before);
   const edited = structuredClone(before.items);
   edited[0].status = 'registered'; edited[0].registrations = { A: { status: 'registered', groupIds: ['a'] } };
-  const saved = await app.inject({ method: 'PUT', url: `${base}/article`, payload: { analysisCheckpoint: 1, contentRevision: before.contentRevision, items: edited } });
+  const saved = await app.inject({ method: 'PUT', url: `${base}/article`, payload: { chineseReaderVersion: 1, analysisCheckpoint: 1, contentRevision: before.contentRevision, items: edited } });
   assert.equal(saved.statusCode, 200, saved.body);
   fail = false;
   const resumed = await Promise.all([0, 1].map(() => app.inject({ method: 'POST', url: endpoint, payload: { chunkIndex: 1 } })));

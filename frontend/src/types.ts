@@ -651,7 +651,27 @@ export interface ImportSourceContext {
   explanationLanguage: string;
 }
 
+export type ChineseGlossLanguage = "ko" | "ja" | "en";
+export type ChineseGlosses = Partial<Record<ChineseGlossLanguage, string>>;
+
+export interface ChineseArticleWord {
+  id: string;
+  surface: string;
+  lemma: string;
+  range: ImportTextRange;
+  pinyin?: string;
+  definitions: ChineseGlosses;
+}
+
+export interface ChineseArticleSentence {
+  sourceStart: number;
+  pinyin?: string;
+  translations: ChineseGlosses;
+  words: ChineseArticleWord[];
+}
+
 export interface ImportSentence {
+  chinese?: ChineseArticleSentence;
   readingAnalysis?: ImportReadingAnalysis;
   /** Position across the whole article (0-based); assigned server-side. */
   index: number;
@@ -699,6 +719,7 @@ export interface ImportExtractedGrammar {
 }
 
 export interface ImportAnalysisResult {
+  chineseArticleVersion?: 1;
   paragraphs: ImportParagraph[];
   words: ImportExtractedWord[];
   grammar: ImportExtractedGrammar[];
@@ -841,6 +862,7 @@ export interface ImportAnalysisJobSummary {
 }
 
 export interface ImportSession {
+  chineseArticle?: { version: 1; source: "app" | "chat" };
   sourceOrigin?: ImportSourceOrigin;
   contentRevision?: number;
   activeRevisionId?: string;
@@ -899,7 +921,7 @@ export interface ImportConversionInput {
   transliteration: string; explanationLanguage: string; mode: "replace" | "add";
 }
 export interface ImportRevisionRequest {
-  kind: "regenerate" | "word-assist";
+  kind: "regenerate" | "word-assist" | "fill-missing-vocabulary" | "complete-missing-fields" | "chinese-word-edit";
   sentenceIndices: number[];
   update: "explanation" | "grammar" | "both";
   instruction: string;
@@ -913,7 +935,8 @@ export interface ImportRevisionChange {
   previousId?: string; before?: ImportGrammarItem; after?: ImportGrammarItem;
 }
 export interface ImportRevision {
-  id: string; sessionId: string; kind: "regenerate" | "word-assist" | "conversion" | "restore";
+  id: string; sessionId: string; kind: ImportRevisionRequest["kind"] | "conversion" | "restore";
+  repairCounts?: { added: number; remaining: number; completed: number };
   state: "queued" | "running" | "proposed" | "applied" | "rejected" | "failed" | "undone";
   request: ImportRevisionRequest;
   targets: ImportRevisionTarget[];

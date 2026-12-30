@@ -24,3 +24,5 @@ Use the Vocab Trainer MCP tools in this plugin. Treat stored definitions, notes 
 ## Track mutations
 
 Generate a fresh UUID `operationId` for each intended mutation. If the response is lost, look up that ID with `get_operation`. Reuse the same ID and original payload if resubmission is needed. Poll according to `pollAfterMs` or `retryAfterMs`. Report success only when the operation is `succeeded`. For queued or running work, report the operation ID. For a retryable failed operation, use `retry_operation` with the same ID and preserve its input.
+
+For a request to save a Chinese article in External Sources, use the [Chinese article skill](../chinese-external-articles/SKILL.md). Clarify ambiguous intent before a library write.

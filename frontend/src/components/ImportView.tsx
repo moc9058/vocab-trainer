@@ -1,3 +1,4 @@
+import { chineseArticleLanguage } from "./import/ChineseArticleReader";
 import ArticlePdfButton, { type ArticlePdfRequest } from "../pdf/ArticlePdfButton";
 import { prepareArticles, type ArticleSelection } from "../pdf/articleData";
 import { useCaptureNavigationBlocker } from '../hooks/useCaptureNavigation';
@@ -52,7 +53,7 @@ const EMPTY_POOL: ImportQuizPool = { wordIds: [], grammarIds: [] };
 export default function ImportView({ language, onQueue, onGrammarQueue, onArticleQuiz, captureSource }: Props) {
   const source = captureSource ?? NativeCapture;
   const captureEnabled = isNative() || !!captureSource;
-  const { t } = useI18n();
+  const { t, language: uiLanguage } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const captureId = searchParams.get('capture') ?? undefined;
   const launchId = searchParams.get('readingInput') ?? undefined;
@@ -187,7 +188,7 @@ export default function ImportView({ language, onQueue, onGrammarQueue, onArticl
         await source.recordOperation({ id: capture.id, blockId: selection.blockId, request, sessionId: current.id });
         setCaptureImage(capture.inputKind === 'image' ? { ...capture, blocks: capture.blocks?.filter(b => selection.blockIds.includes(b.id)) } : null);
       } else current = await create({
-        title: text.trim().slice(0, 40), text: text.trim(), paragraphs: [], items: [], analyzeAsJob: true,
+        title: text.trim().slice(0, 40), text: language === "chinese" ? text : text.trim(), paragraphs: [], items: [], analyzeAsJob: true,
         ...draftDestination, focusedSentenceIndex: 0, status: "in-progress",
       }, controller.signal);
       if (controller.signal.aborted) return;
@@ -277,9 +278,9 @@ export default function ImportView({ language, onQueue, onGrammarQueue, onArticl
     {launchId && !launches.some(l => l.id === launchId) ? <div className="space-y-3 p-3"><p role="status">{t(inboxError || inboxLoaded ? 'captureLoadError' : 'captureWorking')}</p><button type="button" className="min-h-11 rounded border border-gray-600 px-3" onClick={() => { setSearchParams({}, { replace: true }); launchRef.current = undefined; }}>{t('cancel')}</button><button type="button" className="ml-3 min-h-11 underline" onClick={() => void refreshCaptures()}>{t('retry')}</button></div> : <CaptureWorkspace source={source} captureId={captureId} launchId={launchId} sourceUrl={launches.find(l => l.id === launchId)?.sourceUrl}
       onConfirm={selection => handleAnalyze(undefined, selection)} onResume={resumeCapture}
       onClose={() => { launchRef.current = undefined; setPhase('sessions'); setSearchParams({}, { replace: true }); void refreshCaptures(); }}
-      renderTextOptions={(draft, update) => <ImportDestinationRail language={language} allWordGroups={groups.wordGroups} allGrammarGroups={groups.grammarGroups}
+      renderTextOptions={language === "chinese" ? undefined : (draft, update) => <ImportDestinationRail language={language} allWordGroups={groups.wordGroups} allGrammarGroups={groups.grammarGroups}
         wordGroupId={draft.wordGroupId} grammarGroupId={draft.grammarGroupId} groupBNames={draft.groupBNames} onChange={update} />}
-      renderOptions={(draft, update) => <>
+      renderOptions={language === "chinese" ? undefined : (draft, update) => <>
         <p className="text-sm text-gray-300">{t('captureExplanationLanguage')}: 日本語</p>
         <ImportDestinationRail language={language} allWordGroups={groups.wordGroups} allGrammarGroups={groups.grammarGroups}
           wordGroupId={draft.wordGroupId} grammarGroupId={draft.grammarGroupId} groupBNames={draft.groupBNames} onChange={update} />
@@ -305,7 +306,7 @@ export default function ImportView({ language, onQueue, onGrammarQueue, onArticl
           }
         }
         return prepareArticles(input, id => getImportSession(language, id, signal), signal, report,
-          error => error instanceof ApiError && [401, 403, 404, 410].includes(error.status) ? "unavailable" : "network");
+          error => error instanceof ApiError && [401, 403, 404, 410].includes(error.status) ? "unavailable" : "network", chineseArticleLanguage(uiLanguage));
       },
       ...(!openArticle && {
         refresh: refreshSessions,
@@ -330,7 +331,7 @@ export default function ImportView({ language, onQueue, onGrammarQueue, onArticl
         sourceView={captureImage ? <div className="space-y-3"><CaptureImage capture={captureImage} onChoose={id => {
           if (captureImage.operations[id]?.sessionId === session.id || !captureImage.operations[id]) setOpenSentence({ index: session.paragraphs[0]?.sentences[0]?.index ?? 0, sequence: Date.now() });
           else void resumeCapture(captureImage, id);
-        }} /><button type="button" className="min-h-11 rounded-lg border border-indigo-700 px-4 text-indigo-200" onClick={() => { setPhase('capture'); void refreshCaptures(); }}>{t('captureOtherText')}</button><ol className="space-y-2">{session.paragraphs.flatMap(p => p.sentences).map(sentence => <li key={sentence.index}><button type="button" onClick={() => setOpenSentence({ index: sentence.index, sequence: Date.now() })} className="min-h-11 w-full whitespace-pre-wrap break-words rounded-lg border border-gray-700 p-3 text-left text-gray-200">{sentence.index + 1}. {sentence.text} ↗</button></li>)}</ol></div> : undefined}
+        }} /><button type="button" className="min-h-11 rounded-lg border border-indigo-700 px-4 text-indigo-200" onClick={() => { setPhase('capture'); void refreshCaptures(); }}>{t('captureOtherText')}</button>{language !== "chinese" && <ol className="space-y-2">{session.paragraphs.flatMap(p => p.sentences).map(sentence => <li key={sentence.index}><button type="button" onClick={() => setOpenSentence({ index: sentence.index, sequence: Date.now() })} className="min-h-11 w-full whitespace-pre-wrap break-words rounded-lg border border-gray-700 p-3 text-left text-gray-200">{sentence.index + 1}. {sentence.text} ↗</button></li>)}</ol>}</div> : undefined}
         allWordGroups={groups.wordGroups}
         allGrammarGroups={groups.grammarGroups}
         membershipOverlay={membershipOverlay}
@@ -393,9 +394,9 @@ export default function ImportView({ language, onQueue, onGrammarQueue, onArticl
   // ===== INPUT =====
   if (phase === "input") {
     return (
-      <ImportInputForm text={text} onTextChange={setText} onCancel={() => setPhase('sessions')}
+      <ImportInputForm chinese={language === "chinese"} text={text} onTextChange={setText} onCancel={() => setPhase('sessions')}
         onSubmit={() => void handleAnalyze()} error={error}
-        options={<ImportDestinationRail language={language} allWordGroups={groups.wordGroups} allGrammarGroups={groups.grammarGroups}
+        options={language !== "chinese" && <ImportDestinationRail language={language} allWordGroups={groups.wordGroups} allGrammarGroups={groups.grammarGroups}
           wordGroupId={draftDestination.wordGroupId} grammarGroupId={draftDestination.grammarGroupId} groupBNames={draftDestination.groupBNames}
           onChange={p => setDraftDestination(prev => ({ ...prev, ...p }))} autoSelectLatest />} />
     );

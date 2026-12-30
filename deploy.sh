@@ -186,6 +186,13 @@ node backend/scripts/check-leet-jobs.mjs "${PROJECT_ID}" "${REGION}"
 echo "==> Deploying backend to Cloud Run..."
 IMPORT_MIGRATE_AFTER="$(( $(date +%s) * 1000 + 210000 ))"
 BACKEND_ENV_VARS="FIRESTORE_DATABASE_ID=vocab-database,IMPORT_JOB_MIGRATE_AFTER=${IMPORT_MIGRATE_AFTER}"
+# Stage the reader and API before opening new Chinese article writes.
+if [ -n "${CHINESE_ARTICLE_WRITES_DISABLED:-}" ]; then
+  case "${CHINESE_ARTICLE_WRITES_DISABLED}" in
+    true|false) BACKEND_ENV_VARS="${BACKEND_ENV_VARS},CHINESE_ARTICLE_WRITES_DISABLED=${CHINESE_ARTICLE_WRITES_DISABLED}" ;;
+    *) echo "Invalid CHINESE_ARTICLE_WRITES_DISABLED" >&2; exit 1 ;;
+  esac
+fi
 # Public iOS OAuth client ID only; omitting it preserves the existing Cloud Run setting.
 if [ -n "${MOBILE_GOOGLE_CLIENT_ID:-}" ]; then
   if [[ ! "$MOBILE_GOOGLE_CLIENT_ID" =~ ^[A-Za-z0-9-]+\.apps\.googleusercontent\.com$ ]]; then

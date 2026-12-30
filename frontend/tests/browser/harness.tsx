@@ -19,7 +19,7 @@ import { useImportSession } from '../../src/hooks/useImportSession';
 import { useWordQueue } from '../../src/hooks/useWordQueue';
 import { useGrammarQueue } from '../../src/hooks/useGrammarQueue';
 import ImportView from '../../src/components/ImportView';
-import ImportReview from '../../src/components/import/ImportReview';
+import ImportReview, { StandardImportReview } from '../../src/components/import/ImportReview';
 import ImportFullTextModal from '../../src/components/import/ImportFullTextModal';
 import type { ImportSession } from '../../src/types';
 import '../../src/index.css';
@@ -90,12 +90,13 @@ function CaptureImportHarness() {
   }, []);
   return <ImportView language="chinese" onQueue={words.enqueue} onGrammarQueue={grammar.enqueue} captureSource={source} />;
 }
-function ImportReviewHarness() {
+function ImportReviewHarness({ legacy = false }: { legacy?: boolean }) {
   const words = useWordQueue();
   const grammar = useGrammarQueue();
   const review = useImportSession({ language: 'chinese', onQueue: words.enqueue, onGrammarQueue: grammar.enqueue, descriptionLanguage: 'ja' });
   useEffect(() => { void review.load('article'); }, []);
-  return review.session ? <ImportReview session={review.session} allWordGroups={[]} allGrammarGroups={[]}
+  const Review = legacy ? StandardImportReview : ImportReview;
+  return review.session ? <Review session={review.session} allWordGroups={[]} allGrammarGroups={[]}
     membershipOverlay={review.membershipOverlay} saveStatus={review.saveStatus} saveError={review.saveError}
     onCompareSaved={review.compareSaved} onResolveSaved={review.resolveSaved}
     onPrepareRevision={review.prepareAnalysis} onAcceptRevision={review.acceptAnalysisSession}
@@ -126,6 +127,7 @@ createRoot(document.getElementById('root')!).render(<BrowserRouter><I18nProvider
   {mode === 'worksheet' ? <PrintWorksheet language="chinese" filters={worksheetFilters} count={2} onBack={() => {}} />
     : mode === 'language-select' ? <LanguageSelectModal onSelect={language => { document.title = language; }} onClose={() => {}} /> : mode === 'capture-import' ? <CaptureImportHarness /> : mode === 'capture' ? <CaptureHarness /> : mode === 'meaning' ? <MeaningHarness /> : mode === 'import-view' ? <ImportViewHarness />
     : mode === 'import-review' ? <ImportReviewHarness />
+    : mode === 'legacy-import-review' ? <ImportReviewHarness legacy />
     : mode === 'import' ? <ImportHarness />
     : mode === 'import-full-text' ? <ImportFullTextHarness />
     : mode === 'word' ? <QuizTaking session={fixture} onComplete={() => {}} onBrowse={() => {}} onStartNew={() => {}} />

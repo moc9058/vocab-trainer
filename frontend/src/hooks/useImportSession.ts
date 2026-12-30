@@ -1,3 +1,5 @@
+import { chineseRegistrationRow } from "../utils/chineseArticleView";
+import type { ChineseArticleWord, ChineseGlossLanguage, ImportSentence } from "../types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   createImportSession,
@@ -23,6 +25,7 @@ import type {
   ImportItem,
   ImportRegistrationState,
   ImportSession,
+  ImportWordItem,
 } from "../types";
 import type { useWordQueue } from "./useWordQueue";
 import type { useGrammarQueue } from "./useGrammarQueue";
@@ -34,6 +37,14 @@ export type SaveStatus = "idle" | "saving" | "saved" | "error";
 
 /** Free-text edits settle at this cadence; everything consequential flushes at once. */
 const AUTOSAVE_DEBOUNCE_MS = 1200;
+
+export interface ChineseWordRegistration {
+  sentence: ImportSentence;
+  word: ChineseArticleWord;
+  language: ChineseGlossLanguage;
+  wordGroupId?: string;
+  groupBNames: string[];
+}
 
 type NewSessionInput = Omit<ImportSession, "id" | "language" | "createdAt" | "updatedAt"> & { analyzeInParts?: boolean; analyzeAsJob?: boolean; ingestionId?: string };
 
@@ -105,6 +116,7 @@ export function useImportSession({
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dirtyRef = useRef(false);
   const saveWaiters = useRef<(() => void)[]>([]);
+  const registrationWaiters = useRef(new Set<() => void>());
   const saveFailure = useRef<string | null>(null);
   /**
    * `kind term` → the CREATE currently running for it.
@@ -121,6 +133,7 @@ export function useImportSession({
   const setSession = useCallback((next: ImportSession | null) => {
     sessionRef.current = next;
     setSessionState(next);
+    if (!next?.items.some(item => item.status === "queued")) registrationWaiters.current.forEach(resolve => resolve());
   }, []);
 
   // ---------- saving ----------
@@ -140,6 +153,7 @@ export function useImportSession({
     try {
       const saved = await updateImportSession(language, current.id, {
         title: current.title,
+        ...(current.language === "chinese" ? { chineseReaderVersion: 1 as const } : {}),
         contentRevision: current.contentRevision ?? 0,
         ...(current.analysisJobRef ? { analysisRevision: current.analysisRevision } : {}),
         ...(current.analysisProgress ? { analysisCheckpoint: current.analysisProgress.nextChunk } : {}),
@@ -208,7 +222,19 @@ export function useImportSession({
 
   /** Pause UI edits and drain autosave before handing the session to server-side analysis. */
   const prepareAnalysis = useCallback(async () => {
-    if (sessionRef.current?.items.some(item => item.status === "queued")) throw new Error("Wait for pending registrations before continuing analysis.");
+    const current = sessionRef.current;
+    if (current?.items.some(item => item.status === "queued")) {
+      if (current.language !== "chinese") throw new Error("Wait for pending registrations before continuing analysis.");
+      await new Promise<void>((resolve, reject) => {
+        const done = () => { clearTimeout(timer); registrationWaiters.current.delete(done); resolve(); };
+        const timer = setTimeout(() => {
+          registrationWaiters.current.delete(done);
+          reject(new Error("The word registration is still in progress. Try again once it finishes."));
+        }, 60_000);
+        registrationWaiters.current.add(done);
+      });
+      if (sessionRef.current?.id !== current.id) return null;
+    }
     if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
     if (savingRef.current || dirtyRef.current) await new Promise<void>(resolve => {
       saveWaiters.current.push(resolve);
@@ -312,12 +338,17 @@ export function useImportSession({
             ? new Set(grammarProbe.value.items.map((g) => g.id))
             : null,
       });
-      const cleaned = deduplicateImportItems(items, loaded.paragraphs);
-      const next = reconcileReadingSession({ ...loaded, items: cleaned });
+      const cleaned = loaded.language === "chinese" ? loaded.items.map((item, i) =>
+        item.status === "queued" && item.kind === "word" ? (["A", "B"] as const).reduce<ImportItem>((value, destination) =>
+          value.registrations?.[destination]?.status === "queued"
+            ? withRegistration(value, destination, { ...value.registrations[destination], status: "failed" })
+            : value, item) : item) : deduplicateImportItems(items, loaded.paragraphs);
+      const next = loaded.language === "chinese" ? { ...loaded, items: cleaned } : reconcileReadingSession({ ...loaded, items: cleaned });
       setMembershipOverlay(new Map());
       setSession(next);
       setSaveStatus("saved");
-      if (changed || JSON.stringify(next.items) !== JSON.stringify(items)) flush();
+      if (loaded.language === "chinese" ? JSON.stringify(cleaned) !== JSON.stringify(loaded.items)
+        : changed || JSON.stringify(next.items) !== JSON.stringify(items)) flush();
       return next;
     },
     [language, setSession, flush]
@@ -344,7 +375,8 @@ export function useImportSession({
     (updater: (s: ImportSession) => ImportSession, immediate = false) => {
       const current = sessionRef.current;
       if (!current || current.activeRevisionId) return;
-      setSession(reconcileReadingSession(updater(current)));
+      const updated = updater(current);
+      setSession(current.language === "chinese" ? updated : reconcileReadingSession(updated));
       if (immediate) flush();
       else scheduleSave();
     },
@@ -398,8 +430,8 @@ export function useImportSession({
   }>({ key: "" });
 
   const groupBIdsFor = useCallback(
-    (kind: "word" | "grammar"): Promise<string[]> => {
-      const names = sessionRef.current?.groupBNames ?? [];
+    (kind: "word" | "grammar", chosenNames?: string[]): Promise<string[]> => {
+      const names = chosenNames ?? sessionRef.current?.groupBNames ?? [];
       if (names.length === 0) return Promise.resolve([]);
       // The key carries the language: this ref survives a language switch
       // (ImportView is not remounted per language), and a same-named B set in
@@ -449,7 +481,7 @@ export function useImportSession({
    * flush, costing a second PUT for one logical change.
    */
   const applySettle = useCallback(
-    (id: string, destination: "A" | "B", result: SettleResult) => {
+    (id: string, destination: "A" | "B", result: SettleResult, articleOccurrence = false) => {
       setItems((items) => {
         const target = items.find((i) => i.id === id);
         if (!target) return items;
@@ -468,7 +500,7 @@ export function useImportSession({
           // The id is knowledge about the TERM and is learned even on failure
           // (created-but-group-attach-failed): status stays `failed`, but the
           // retry press can now take the group-add path.
-          const learnedId = result.entityId ? { [idField]: result.entityId } : {};
+          const learnedId = result.entityId && (!articleOccurrence || result.ok) ? { [idField]: result.entityId } : {};
           if (i.id === id) {
             // Only the row that actually attempted the write can claim the rescue.
             return withRegistration({ ...i, ...learnedId } as ImportItem, destination, {
@@ -477,7 +509,7 @@ export function useImportSession({
               ...(result.ok ? {} : { rescuedAsDraft: result.rescuedAsDraft }),
             });
           }
-          if (!isLive(i) || i.kind !== target.kind || itemKey(i) !== key) return i;
+          if (articleOccurrence || !isLive(i) || i.kind !== target.kind || itemKey(i) !== key) return i;
           const withId = { ...i, ...learnedId } as ImportItem;
           // Only a sibling parked by the piggyback guard for THIS destination is waiting
           // on this outcome. One parked for the other destination has its own write.
@@ -506,15 +538,27 @@ export function useImportSession({
    * destination by two separate presses, so this is called once per destination.
    */
   const registerItem = useCallback(
-    async (id: string, target: "A" | "B" = "A") => {
-      const current = sessionRef.current;
+    async (id: string, target: "A" | "B" = "A", article?: ChineseWordRegistration) => {
+      let current = sessionRef.current;
+      if (article && current && !current.activeRevisionId) {
+        const { sentence, word } = article;
+        const existing = chineseRegistrationRow(current, sentence, word);
+        id = existing?.id ?? word.id;
+        if (!existing) {
+          const row: ImportWordItem = { kind: "word", id, occurrenceId: word.id, term: word.lemma,
+            sentenceIndex: sentence.index, order: word.range.start, range: word.range, sourceTerm: word.lemma, surface: word.surface,
+            origin: "llm", status: "pending" };
+          current = { ...current, items: [...current.items, row] };
+          setSession(current);
+        }
+      }
       const started = current?.items.find((i) => i.id === id);
       // Refused only for THIS destination: Group A and Group B are separate writes, so a
       // press for one must not be swallowed while the other is running — that is what
       // made the second button dead until the first finished. NOT `isLocked` either,
       // which covers `registered`: a row already in Group A must still accept a Group B
       // press. `isLocked` stays the rule for EDITING the row's text.
-      if (!current || current.activeRevisionId || !started || !isLive(started)) return;
+      if (!current || current.activeRevisionId || !started || (!article && !isLive(started))) return;
       if (started.registrations?.[target]?.status === "queued") return;
       const key = itemKey(started);
       if (!key) return;
@@ -526,7 +570,7 @@ export function useImportSession({
       // go through, since the leader is not writing those groups.
       // Read from the entry snapshot, so this call never sees the `queued` it is about
       // to set on itself.
-      const piggyback = current.items.some(
+      const piggyback = !article && current.items.some(
         (i) =>
           i.id !== id &&
           isLive(i) &&
@@ -544,7 +588,7 @@ export function useImportSession({
       });
       if (piggyback) return;
       try { await drainSave(); } catch (error) {
-        applySettle(id, target, { ok: false, duplicate: false, rescuedAsDraft: false, error: error instanceof Error ? error.message : String(error) });
+        applySettle(id, target, { ok: false, duplicate: false, rescuedAsDraft: false, error: error instanceof Error ? error.message : String(error) }, !!article);
         return;
       }
 
@@ -585,7 +629,7 @@ export function useImportSession({
       };
 
       const settle = (result: SettleResult) => {
-        applySettle(id, target, result);
+        applySettle(id, target, result, !!article);
         releaseCreate?.();
       };
       const fail = (err: unknown) =>
@@ -610,22 +654,26 @@ export function useImportSession({
        * the missing half of a Group B study set, and an A press has no business
        * materializing one.
        */
-      const aGroupId = item.kind === "word" ? current.wordGroupId : current.grammarGroupId;
-      const alreadyInLibrary = Boolean(
-        item.kind === "word" ? item.existingWordId : item.existingGrammarId
+      const aGroupId = article ? article.wordGroupId : item.kind === "word" ? current.wordGroupId : current.grammarGroupId;
+      let alreadyInLibrary = Boolean(
+        article ? undefined : item.kind === "word" ? item.existingWordId : item.existingGrammarId
       );
       // Claim before group-name resolution awaits: A and B must not both create.
       if (!alreadyInLibrary) claimCreateChain();
+      if (article && target === "B") {
+        try { alreadyInLibrary = Boolean((await checkTerms(language, [article.word.lemma])).existing[article.word.lemma]); }
+        catch (error) { fail(error); return; }
+      }
       let groupBIds: string[] = [];
       if (target === "B") {
         try {
-          groupBIds = await groupBIdsFor(item.kind);
+          groupBIds = await groupBIdsFor(item.kind, article?.groupBNames);
         } catch (err) {
           fail(err);
           return;
         }
       }
-      const groupIds = item.registrations?.[target]?.groupIds ?? [
+      const groupIds = (!article ? item.registrations?.[target]?.groupIds : undefined) ?? [
         ...new Set([
           ...(aGroupId && (target === "A" || !alreadyInLibrary) ? [aGroupId] : []),
           ...groupBIds,
@@ -641,7 +689,7 @@ export function useImportSession({
           await Promise.all(groupIds.map((gid) => modifyGroupMembers(language, gid, [wordId], "add")));
         };
 
-        if (item.existingWordId) {
+        if (item.existingWordId && !article) {
           // Already in the DB: never re-created, only given group membership.
           const wordId = item.existingWordId;
           try {
@@ -653,6 +701,9 @@ export function useImportSession({
           return;
         }
         const sentence = sentenceText(item.sentenceIndex);
+        const meaning = article ? article.word.definitions[article.language] : item.meaning;
+        const reading = article ? article.word.pinyin : item.transliteration;
+        const glossLanguage = article?.language ?? item.explanationLanguage ?? (item.origin === "llm" ? "ja" : descriptionLanguage);
         // A throw here would leave the chain claimed and every later press for this term
         // waiting on a promise nobody will resolve, so `fail` (which releases it) has to
         // cover the enqueue itself, not just the queue's own outcome.
@@ -662,22 +713,22 @@ export function useImportSession({
             language,
             {
               term: item.term.trim(),
-              ...(item.transliteration?.trim()
-                ? { transliteration: item.transliteration.trim() }
+              ...(reading?.trim()
+                ? { transliteration: reading.trim() }
                 : {}),
               // The row's gloss is an ANCHOR, not the final definition: smart-add still
               // asks the LLM for all four languages. It is what makes the meaning the
               // user typed after a split or a merge actually reach the new word.
-              ...(item.meaning?.trim()
+              ...(meaning?.trim()
                 ? {
                     definitions: [
-                      { text: { [item.explanationLanguage ?? (item.origin === "llm" ? "ja" : descriptionLanguage)]: item.meaning.trim() } },
+                      { text: { [glossLanguage]: meaning.trim() } },
                     ],
                   }
                 : {}),
-              ...(sentence && item.meaning?.trim() ? { sourceContext: {
-                sentence, surface: item.sourceTerm === item.term.trim() ? item.surface ?? item.term.trim() : item.term.trim(), contextualMeaning: item.meaning.trim(),
-                explanationLanguage: item.explanationLanguage ?? (item.origin === "llm" ? "ja" : descriptionLanguage),
+              ...(sentence && meaning?.trim() ? { sourceContext: {
+                sentence, surface: article?.word.surface ?? (item.sourceTerm === item.term.trim() ? item.surface ?? item.term.trim() : item.term.trim()), contextualMeaning: meaning.trim(),
+                explanationLanguage: glossLanguage,
               } } : {}),
               ...(sentence ? { examples: [{ sentence, translation: "" }] } : {}),
               ...(groupIds.length > 0 ? { groupIds } : {}),
@@ -750,6 +801,7 @@ export function useImportSession({
       applySettle,
       drainSave,
       descriptionLanguage,
+      setSession,
       groupBIdsFor,
       language,
       onGrammarQueue,

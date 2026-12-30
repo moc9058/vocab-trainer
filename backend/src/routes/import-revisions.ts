@@ -1,5 +1,7 @@
+import { chineseEditInput } from '../chinese-article-repair.js';
+import { ChineseArticleError } from '../chinese-article.js';
 import type { FastifyPluginAsync } from 'fastify';
-import { actOnRevision, convertWord, getRevision, listRevisions, startRevision } from '../import-revision-store.js';
+import { actOnRevision, convertWord, editChineseWord, getRevision, listRevisions, startRevision, startChineseRepair } from '../import-revision-store.js';
 import { ImportCheckpointError } from '../import-parts.js';
 import type { ImportConversionInput, ImportRevisionRequest } from '../types.js';
 
@@ -10,11 +12,31 @@ const routes: FastifyPluginAsync = async app => {
   type Params = { language: string; sessionId: string; revisionId: string };
   const base = '/:language/sessions/:sessionId';
   app.setErrorHandler((err, _req, reply) => {
+    if (err instanceof ChineseArticleError) return reply.code(400).send({ message: err.detail });
     if (err instanceof ImportCheckpointError) return reply.code(err.statusCode).send({ message: err.message });
     return reply.send(err);
   });
   app.get<{ Params: Params }>(`${base}/revisions`, async (r, reply) => { reply.header('Cache-Control', 'no-store'); return { revisions: await listRevisions(r.params.language, r.params.sessionId) }; });
   app.get<{ Params: Params }>(`${base}/revisions/:revisionId`, async (r, reply) => { reply.header('Cache-Control', 'no-store'); return getRevision(r.params.language, r.params.sessionId, r.params.revisionId); });
+  app.post<{ Params: { sessionId: string } }>('/chinese/sessions/:sessionId/edit-vocabulary', async (r, reply) => {
+    const parsed = chineseEditInput.safeParse(r.body);
+    if (!parsed.success) return reply.code(400).send({ message: 'Invalid Chinese vocabulary edit.' });
+    return editChineseWord(r.params.sessionId, parsed.data);
+  });
+  for (const action of ['fill-missing-vocabulary', 'complete-missing-fields'] as const) {
+    app.post<{ Params: { sessionId: string }; Body: { expectedRevision: number; idempotencyKey: string } }>(
+      `/chinese/sessions/:sessionId/${action}`,
+      { preValidation: async r => {
+        if (r.body && Object.keys(r.body).some(key => key !== 'expectedRevision' && key !== 'idempotencyKey')) {
+          throw new ImportCheckpointError(400, 'Unexpected repair input.');
+        }
+      }, schema: { body: { type: 'object', additionalProperties: false, required: ['expectedRevision', 'idempotencyKey'],
+        properties: { expectedRevision: { type: 'integer', minimum: 0 }, idempotencyKey: { ...text(200), minLength: 1 } } } } },
+      async (r, reply) => {
+        const result = await startChineseRepair(r.params.sessionId, action, r.body.expectedRevision, r.body.idempotencyKey);
+        return reply.code('revisionId' in result ? 202 : 200).send(result);
+      });
+  }
   app.post<{ Params: Params; Body: ImportRevisionRequest }>(`${base}/revisions`, { schema: { body: { type: 'object', additionalProperties: false,
     required: ['kind', 'sentenceIndices', 'update', 'instruction', 'explanationLanguage', 'expectedRevision', 'idempotencyKey'], properties: {
       kind: { type: 'string', enum: ['regenerate', 'word-assist'] }, sentenceIndices: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'integer', minimum: 0 } },

@@ -1,3 +1,6 @@
+import ChineseArticleReader, { chineseArticleLanguage } from "./ChineseArticleReader";
+import type { ChineseWordRegistration } from "../../hooks/useImportSession";
+import type { ChineseGlossLanguage } from "../../types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../../i18n/context";
 import ImportSaveComparison from "./ImportSaveComparison";
@@ -47,11 +50,46 @@ interface Props {
   onSetItems: (updater: (items: ImportItem[]) => ImportItem[], immediate?: boolean) => void;
   onPatchItem: (id: string, updates: Partial<ImportItem>, immediate?: boolean) => void;
   /** One press writes ONE destination: the Group A lesson group or the Group B set. */
-  onRegister: (id: string, target: "A" | "B") => void;
+  onRegister: (id: string, target: "A" | "B", article?: ChineseWordRegistration) => void;
   onExit: () => void;
 }
 
-export default function ImportReview({
+export default function ImportReview(props: Props) {
+  return props.session.language === "chinese" ? <ChineseReview key={props.session.id} {...props} /> : <StandardImportReview {...props} />;
+}
+
+function ChineseReview({ session, allWordGroups, allGrammarGroups, sourceView, openSentence, onExit, saveStatus, saveError, onRetrySave,
+  renderPdfAction, onCompareSaved, onResolveSaved, onPrepareRevision, onAcceptRevision, onRegister,
+  analysisError, onContinueAnalysis }: Props) {
+  const { t, language: uiLanguage } = useI18n();
+  const [choice, setChoice] = useState<ChineseGlossLanguage | undefined>(() => {
+    const value = localStorage.getItem("chineseArticleGlossLanguage");
+    return value === "ko" || value === "ja" || value === "en" ? value : undefined;
+  });
+  const [pdfSentence, setPdfSentence] = useState<{ index: number; sequence: number }>();
+  const incomplete = session.analysisProgress && session.analysisProgress.nextChunk < session.analysisProgress.chunks.length;
+  return <div className="mx-auto max-w-5xl space-y-4 px-3 pb-6 pt-4 sm:p-6">
+    <header className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <h2 className="break-words text-lg font-semibold text-gray-100">{session.title}</h2>
+        <SaveIndicator status={saveStatus} error={saveError} updatedAt={session.updatedAt} onRetry={onRetrySave} />
+      </div>
+      <button className="app-button shrink-0" onClick={onExit}>{t("importBackToSessions")}</button>
+    </header>
+    {renderPdfAction?.(index => setPdfSentence({ index, sequence: Date.now() }))}
+    <ImportSaveComparison compare={onCompareSaved} resolve={onResolveSaved} disabled={!!session.activeRevisionId} />
+    {analysisError && <p role="alert" className="text-rose-300">{analysisError}</p>}
+    {incomplete && onContinueAnalysis && <button className="app-button" disabled={session.items.some(item => item.status === "queued")}
+      onClick={onContinueAnalysis}>{t("importContinueAnalysis")}</button>}
+    {sourceView}
+    <ChineseArticleReader session={session} groups={allWordGroups}
+      groupBNamesFromGrammar={allGrammarGroups.filter(group => group.category === "B").map(group => group.name)} language={choice ?? chineseArticleLanguage(uiLanguage)} onLanguage={setChoice}
+      prepare={onPrepareRevision} accept={onAcceptRevision} register={onRegister}
+      openSentence={pdfSentence && (!openSentence || pdfSentence.sequence >= openSentence.sequence) ? pdfSentence : openSentence} />
+  </div>;
+}
+
+export function StandardImportReview({
   session,
   sourceView, openSentence, renderPdfAction,
   analysisError,

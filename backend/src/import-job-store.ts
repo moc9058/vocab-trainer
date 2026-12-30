@@ -1,9 +1,10 @@
+import { chineseArticleWritesEnabled, parseChineseAnalysis } from './chinese-article.js';
 import { createProgressReporter } from './import-progress.js';
 import { randomUUID } from 'node:crypto';
 import { FieldValue } from '@google-cloud/firestore';
 import { db, getAllGrammarItems, getImportConfig, lookupWordsByTerms } from './firestore.js';
 import { callLLM, resolveModel, stripMarkdownFences } from './llm.js';
-import { compactImportSchema, COMPACT_IMPORT_INSTRUCTIONS } from './import-analysis-config.js';
+import { compactImportSchema, COMPACT_IMPORT_INSTRUCTIONS, CHINESE_ARTICLE_SCHEMA, CHINESE_ARTICLE_PROMPT } from './import-analysis-config.js';
 import { lowercaseGrammarAbbreviations, normalizeAnalysis } from './import-analysis.js';
 import { sourceMatchesSentences } from './import-reading-analysis.js';
 import { appendImportPart, ImportCheckpointError } from './import-parts.js';
@@ -24,6 +25,7 @@ function checkSession(s: ImportSession | null, language: string) {
 function sessionData(doc: FirebaseFirestore.DocumentSnapshot): ImportSession | null { return doc.exists ? { id: doc.id, ...doc.data() } as ImportSession : null; }
 
 export async function createImportSnapshot(language: string) {
+  if (language === "chinese" && chineseArticleWritesEnabled()) return { model: await resolveModel("full", "import/analyze-part"), system: CHINESE_ARTICLE_PROMPT, schema: CHINESE_ARTICLE_SCHEMA };
   const [config, grammar, model] = await Promise.all([getImportConfig(), getAllGrammarItems(language), resolveModel('full', 'import/analyze-part')]);
   const base = config.analyzePrompts?.[language];
   if (!base) throw new ImportCheckpointError(400, 'No import prompt configured for language');
@@ -235,6 +237,8 @@ export async function runAnalysisTask(payload: ImportTaskPayload): Promise<void>
     if (!result) {
       let receipt: SavedResult['usageReceipt'];
       let analysis: ImportAnalysisResult = { paragraphs: [], words: [], grammar: [] };
+      const chinese = job.snapshot.schema.name === CHINESE_ARTICLE_SCHEMA.name;
+      if (chinese) analysis.chineseArticleVersion = 1;
       if (source.trim()) {
         const raw = await callLLM({ system: job.snapshot.system,
           user: JSON.stringify({ target: source, sentenceTexts: importSentenceTexts(source, job.language), before: job.chunks[job.nextBatch - 1]?.slice(-300) ?? '', after: job.chunks[job.nextBatch + 1]?.slice(0, 300) ?? '' }),
@@ -245,14 +249,16 @@ export async function runAnalysisTask(payload: ImportTaskPayload): Promise<void>
             try { await saveUsage(job, usage, model); } catch { /* Persist receipt with result, then retry accounting without repeating the model. */ }
           } } });
         await reporter.stage('validating');
-        analysis = normalizeAnalysis(stripMarkdownFences(raw), job.language).analysis;
+        const json = stripMarkdownFences(raw);
+        analysis = chinese ? parseChineseAnalysis(source, JSON.parse(json), importSentenceTexts(source, job.language))
+          : normalizeAnalysis(json, job.language).analysis;
         const actual = analysis.paragraphs.flatMap(p => p.sentences).map(s => s.text);
         const expected = importSentenceTexts(source, job.language);
         if (!sourceMatchesSentences(source, actual) || actual.length !== expected.length || actual.some((text, i) => text.trim() !== expected[i])) throw new Error('IMPORT_SOURCE_MISMATCH');
       }
       const existing: Record<string, string> = {}, existingGrammar: Record<string, string> = {};
-      for (const match of await lookupWordsByTerms(job.language, [...new Set(analysis.words.map(w => w.term.trim()).filter(Boolean))])) existing[match.term] = match.id;
-      for (const g of await getAllGrammarItems(job.language)) { const key = lowercaseGrammarAbbreviations(g.statement ?? '').trim(); if (key && !existingGrammar[key]) existingGrammar[key] = g.id; }
+      if (!chinese) for (const match of await lookupWordsByTerms(job.language, [...new Set(analysis.words.map(w => w.term.trim()).filter(Boolean))])) existing[match.term] = match.id;
+      if (!chinese) for (const g of await getAllGrammarItems(job.language)) { const key = lowercaseGrammarAbbreviations(g.statement ?? '').trim(); if (key && !existingGrammar[key]) existingGrammar[key] = g.id; }
       result = { analysis, existing, existingGrammar, ...(receipt ? { usageReceipt: receipt } : {}) };
       if (Buffer.byteLength(JSON.stringify(result)) > 850_000) throw new Error('IMPORT_STORAGE_LIMIT');
       await reporter.stage('saving');

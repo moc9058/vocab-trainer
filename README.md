@@ -1724,9 +1724,29 @@ and does not register library items:
 npx --prefix backend tsx backend/scripts/smoke-import-jobs.ts http://localhost:5173 --progress
 ```
 
+### Chinese External Sources
+
+Paste Chinese text, confirm screen or Safari capture, or ask ChatGPT or Claude to
+“Save this article in Chinese External Sources.” Chat clients supply their analysis
+through `create_external_article` after fresh OAuth consent for `articles.write`.
+App imports use the resumable analysis worker.
+
+Open the article and choose 한국어, 日本語 or English. Tap an underlined word for
+its contextual pinyin and definition. Every sentence appears below the article
+with pinyin and a natural translation. **Fill missing vocabulary** repairs gaps
+across the article. **Complete missing readings and translations** fills absent
+fields, including in older articles. Use **Edit word** to correct or resegment an
+unregistered occurrence. **Add to library** shows the Group A/B choices before
+writing the selected word. Article saving, reading and repair leave the library
+and article quiz pool unchanged.
+
+See the [ChatGPT guide](docs/chatgpt-integration.md#save-a-chinese-article),
+[Claude guide](docs/claude-vocabulary.md#save-a-chinese-article),
+and [Chinese article repairs](docs/source-revisions.md#中国語の記事を補完する).
+
 ### Revising source analysis
 
-Source reviews support sentence-range regeneration with correction instructions,
+The legacy review workflow used by other study languages supports sentence-range regeneration with correction instructions,
 comparison and selective application, whole-sentence meaning/context/nuance explanations,
 and manual grammar-to-word candidate conversion with optional LLM assistance.
 Registered library entities and Group A/B membership are retained. Revision history,
@@ -1735,8 +1755,8 @@ See [source revision behavior and API](docs/source-revisions.md).
 
 ### Import extraction and retry guarantees
 
-Initial extraction uses one compact LLM call per planned batch, with bounded retries.
-Sentence explanations are separate calls: selecting a compact-analysis sentence can
+App extraction uses one compact LLM call per planned batch, with bounded retries.
+For the legacy non-Chinese review, sentence explanations are separate calls: selecting a compact-analysis sentence can
 request its missing details automatically; older articles use the explicit explanation
 button, and updates can be requested manually. Legacy deterministic cleanup consolidates equivalent
 word rows within each sentence and removes short fragments occurring only inside

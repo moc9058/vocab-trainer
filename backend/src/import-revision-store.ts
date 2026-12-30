@@ -1,3 +1,5 @@
+import { chineseArticleWritesEnabled } from './chinese-article.js';
+import { applyChineseRepair, chineseRepairSnapshot, chineseRepairTargets, editChineseVocabulary, type chineseEditInput, type ChineseRepairKind } from './chinese-article-repair.js';
 import { detailedImportSchema, EXPLANATION_INSTRUCTIONS, requiresMeaningUnits } from './import-explanation-config.js';
 import { randomUUID } from 'node:crypto';
 import { FieldValue } from '@google-cloud/firestore';
@@ -45,6 +47,7 @@ export async function startRevision(language: string, sid: string, request: Impo
     if (canonical(prior.data()!.request) !== canonical(request)) throw new ImportCheckpointError(409, 'This operation key was already used with different inputs.');
     return getRevision(language, sid, id);
   }
+  if (initial.chineseArticle) throw new ImportCheckpointError(409, "Use the Chinese article repair controls.");
   const planned = newRevision(initial, id, request);
   if (request.kind === 'word-assist') {
     if (!request.conversion) throw new ImportCheckpointError(400, 'Select a word to generate.');
@@ -78,6 +81,95 @@ export async function startRevision(language: string, sid: string, request: Impo
   if (job) await dispatchAnalysisJob(job);
   return getRevision(language, sid, id);
 }
+export async function editChineseWord(sid: string, input: import('zod').z.infer<typeof chineseEditInput>) {
+  const id = sourceHash(input.idempotencyKey).slice(0, 32), ref = rref(sid, id);
+  const mutationHash = sourceHash(canonical(input));
+  return db.runTransaction(async tx => {
+    const [sd, rd] = await Promise.all([tx.get(sessions.doc(sid)), tx.get(ref)]);
+    const s = session(sd, 'chinese');
+    if (rd.exists) {
+      if (rd.data()!.mutationHash !== mutationHash) throw new ImportCheckpointError(409, 'This operation key was already used with different inputs.');
+      return s;
+    }
+    assertEditable(s, input.expectedRevision);
+    if (s.analysisProgress && s.analysisProgress.nextChunk !== s.analysisProgress.chunks.length) {
+      throw new ImportCheckpointError(409, 'Finish the initial analysis before editing vocabulary.');
+    }
+    const edit = editChineseVocabulary(s, input, id);
+    const updated = { ...edit.next, contentRevision: (s.contentRevision ?? 0) + 1, updatedAt: now(), latestRevisionId: id };
+    revisionSize(updated);
+    const r: ImportRevision = { id, sessionId: sid, kind: 'chinese-word-edit', state: 'applied',
+      request: { kind: 'chinese-word-edit', expectedRevision: input.expectedRevision, idempotencyKey: input.idempotencyKey,
+        sentenceIndices: [input.sentenceIndex], update: 'explanation', instruction: '', explanationLanguage: 'en' },
+      targets: [], context: [], changes: [], sentences: [],
+      appliedRevision: updated.contentRevision, createdAt: now(), updatedAt: now() };
+    tx.create(ref, { ...r, mutationHash });
+    savePayload(tx, ref, { before: edit.before, after: edit.after });
+    writeSession(tx, updated);
+    return updated;
+  });
+}
+
+export async function startChineseRepair(sid: string, kind: ChineseRepairKind, expectedRevision: number, idempotencyKey: string) {
+  const id = sourceHash(idempotencyKey).slice(0, 32);
+  const ref = rref(sid, id);
+  const sref = sessions.doc(sid);
+  function receipt(doc: FirebaseFirestore.DocumentSnapshot) {
+    const revision = doc.data() as ImportRevision;
+    if (revision.kind !== kind || revision.request.expectedRevision !== expectedRevision) {
+      throw new ImportCheckpointError(409, 'This operation key was already used with different inputs.');
+    }
+    return { revisionId: id, ...(revision.repairCounts ? { ...revision.repairCounts } : {}) };
+  }
+  function check(s: ImportSession) {
+    assertEditable(s, expectedRevision);
+    if (s.analysisProgress && s.analysisProgress.nextChunk !== s.analysisProgress.chunks.length) {
+      throw new ImportCheckpointError(409, 'Finish the initial analysis before starting repairs.');
+    }
+    let cursor = 0;
+    for (const sentence of s.paragraphs.flatMap(p => p.sentences)) {
+      const at = s.text.indexOf(sentence.text, cursor);
+      if (at < 0 || s.text.slice(cursor, at).trim()) throw new ImportCheckpointError(409, 'The saved sentence analysis does not match the article.');
+      cursor = at + sentence.text.length;
+    }
+    if (s.text.slice(cursor).trim()) throw new ImportCheckpointError(409, 'Finish the initial analysis before starting repairs.');
+  }
+  const decision = await db.runTransaction(async tx => {
+    const [sd, rd] = await Promise.all([tx.get(sref), tx.get(ref)]);
+    const s = session(sd, 'chinese');
+    if (rd.exists) return receipt(rd);
+    check(s);
+    return chineseRepairTargets(s, kind).length ? null : { remaining: 0, completed: 0, added: 0 };
+  });
+  if (decision) return decision;
+  if (!chineseArticleWritesEnabled()) throw new ImportCheckpointError(503, 'Chinese article repair is temporarily unavailable.');
+  if (!jobsConfigured()) throw new ImportCheckpointError(503, 'Import worker is not configured.');
+  const snapshot = { ...chineseRepairSnapshot(kind), model: await resolveModel('full', 'import/revision') };
+  const accepted = await db.runTransaction(async tx => {
+    const [sd, rd] = await Promise.all([tx.get(sref), tx.get(ref)]);
+    const s = session(sd, 'chinese');
+    if (rd.exists) return { response: receipt(rd) };
+    check(s);
+    const targets = chineseRepairTargets(s, kind).map(({ sentence }) => ({
+      sentenceIndex: sentence.index, sourceText: sentence.text, sourceTextHash: sourceHash(sentence.text),
+    }));
+    if (!targets.length) return { response: { remaining: 0, completed: 0, added: 0 } };
+    const request: ImportRevisionRequest = { kind, expectedRevision, idempotencyKey, sentenceIndices: targets.map(target => target.sentenceIndex),
+      update: 'explanation', instruction: '', explanationLanguage: 'en' };
+    const r: ImportRevision = { id, sessionId: sid, kind, request, targets, context: [], changes: [], sentences: [],
+      state: 'queued', createdAt: now(), updatedAt: now() };
+    const j: ImportJob = { version: 2, kind: 'revision', revisionId: id, id: `revision-${sid}-${id}`, sessionId: sid,
+      language: 'chinese', generation: 1, sourceHash: sourceHash(s.text), state: 'queued', revision: 0, nextBatch: 0,
+      totalBatches: targets.length, completedSentences: 0, pauseRequested: false, chunks: targets.map(target => target.sourceText),
+      attempts: 0, sequence: 0, operationKey: idempotencyKey, snapshot, nextWakeAt: Date.now(),
+      createdAt: now(), updatedAt: now(), cleanupAt: Number.MAX_SAFE_INTEGER };
+    tx.create(ref, r); tx.create(jobs.doc(j.id), j); tx.update(sref, { activeRevisionId: id });
+    return { response: { revisionId: id }, job: j };
+  });
+  if (accepted.job) await dispatchAnalysisJob(accepted.job);
+  return accepted.response;
+}
+
 async function readPayload(ref: FirebaseFirestore.DocumentReference, tx?: FirebaseFirestore.Transaction, manifest?: FirebaseFirestore.DocumentSnapshot): Promise<Record<string, any>> {
   const root = ref.collection('payload');
   const header = manifest ?? (tx ? await tx.get(root.doc('proposal')) : await root.doc('proposal').get());
@@ -132,6 +224,7 @@ export async function actOnRevision(language: string, sid: string, rid: string, 
     const s = session(sd, language);
     if (!rd.exists) throw new ImportCheckpointError(404, 'Revision not found.');
     const r = { ...rd.data(), ...await readPayload(ref, tx, pd) } as ImportRevision;
+    if (r.kind === 'fill-missing-vocabulary' || r.kind === 'complete-missing-fields' || r.kind === 'chinese-word-edit') throw new ImportCheckpointError(409, 'This repair applies automatically.');
     if ((action === 'apply' && r.state === 'applied') || (action === 'undo' && r.state === 'undone') || (action === 'reject' && r.state === 'rejected')) return { session: s, revision: r };
     assertEditable(s, expected);
     let next = s;
@@ -205,13 +298,30 @@ export async function runRevisionTask(payload: ImportTaskPayload): Promise<void>
     const revision = await getRevision(worker.language, worker.sessionId, worker.revisionId!);
     const resultRef = ref.collection('results').doc(String(worker.nextBatch));
     const saved = await resultRef.get();
-    let result = saved.data() as { analysis?: ImportAnalysisResult; assistedWord?: ImportRevision['assistedWord']; receipt?: { attemptId: string; usage: CompletionUsage; model: string } } | undefined;
+    const repairKind = revision.kind === 'fill-missing-vocabulary' || revision.kind === 'complete-missing-fields' ? revision.kind : undefined;
+    let result = saved.data() as { analysis?: ImportAnalysisResult; assistedWord?: ImportRevision['assistedWord']; chineseRepair?: unknown; receipt?: { attemptId: string; usage: CompletionUsage; model: string } } | undefined;
     if (!result) {
       let receipt: { attemptId: string; usage: CompletionUsage; model: string } | undefined;
+      const target = revision.targets[worker.nextBatch];
+      const repairInput = repairKind ? await (async () => {
+        const s = session(await sessions.doc(worker.sessionId).get(), worker.language);
+        assertEditable(s, revision.request.expectedRevision, revision.id);
+        if (s.activeRevisionId !== revision.id || sourceHash(s.text) !== worker.sourceHash) throw new ImportCheckpointError(409, 'The article changed.');
+        const planned = chineseRepairTargets(s, repairKind).find(entry => entry.sentence.index === target.sentenceIndex);
+        if (!planned) throw new ImportCheckpointError(409, 'The repair target changed.');
+        const sentences = s.paragraphs.flatMap(p => p.sentences);
+        const at = sentences.findIndex(sentence => sentence.index === target.sentenceIndex);
+        return { sentence: target.sourceText, ...planned.target, before: sentences[at - 1]?.text.slice(-120) ?? '',
+          after: sentences[at + 1]?.text.slice(0, 120) ?? '' };
+      })() : undefined;
       const raw = await callLLM({ system: worker.snapshot.system, schema: worker.snapshot.schema, tier: revision.kind === 'word-assist' ? 'mini' : 'full', route: revision.kind === 'word-assist' ? 'import/word-assist' : 'import/revision',
-        user: JSON.stringify({ target: worker.chunks[worker.nextBatch], context: [...revision.context, ...revision.targets.filter((_, i) => i !== worker.nextBatch).map(t => ({ sentenceIndex: t.sentenceIndex, text: t.sourceText }))], instruction: revision.request.instruction, explanationLanguage: revision.request.explanationLanguage, ...(revision.request.conversion ? { word: revision.request.conversion, surface: worker.chunks[0].slice(revision.request.conversion.start, revision.request.conversion.end) } : {}) }),
+        user: JSON.stringify(repairInput ?? { target: worker.chunks[worker.nextBatch], context: [...revision.context, ...revision.targets.filter((_, i) => i !== worker.nextBatch).map(t => ({ sentenceIndex: t.sentenceIndex, text: t.sourceText }))], instruction: revision.request.instruction, explanationLanguage: revision.request.explanationLanguage, ...(revision.request.conversion ? { word: revision.request.conversion, surface: worker.chunks[0].slice(revision.request.conversion.start, revision.request.conversion.end) } : {}) }),
         worker: { model: worker.snapshot.model, onUsage: async (usage, model) => { if (usage) receipt = { attemptId: worker.lease!.attemptId, usage, model }; try { await saveUsage(worker, usage, model); } catch {} } } });
-      if (revision.kind === 'word-assist') {
+      if (repairKind) {
+        let chineseRepair: unknown = null;
+        try { chineseRepair = JSON.parse(stripMarkdownFences(raw)); } catch { /* Leave this sentence for a later repair. */ }
+        result = { chineseRepair };
+      } else if (revision.kind === 'word-assist') {
         const word = JSON.parse(stripMarkdownFences(raw));
         if (typeof word.term !== 'string' || !word.term.trim() || typeof word.meaning !== 'string' || !word.meaning.trim() || typeof word.transliteration !== 'string' || (worker.language === 'chinese' && !word.transliteration.trim())) throw new Error('Invalid word schema');
         const reading = worker.language === 'chinese' ? toneMarkNumberedPinyin(word.transliteration.trim()) : word.transliteration.trim();
@@ -235,10 +345,16 @@ export async function runRevisionTask(payload: ImportTaskPayload): Promise<void>
       const j = jd.data() as ImportJob; if (!sameLease(j, worker) || !sd.exists || !rd.exists) return null;
       const s = session(sd); const r = rd.data() as ImportRevision;
       assertEditable(s, r.request.expectedRevision, r.id);
+      if (s.activeRevisionId !== r.id || sourceHash(s.text) !== j.sourceHash) throw new ImportCheckpointError(409, 'The article changed.');
       const complete = j.nextBatch + 1 === j.totalBatches;
       let proposal: ImportRevision | undefined;
+      let repaired: ReturnType<typeof applyChineseRepair> | undefined;
       if (complete) {
-        if (r.kind === 'word-assist') proposal = { ...r, state: 'proposed', assistedWord: result!.assistedWord };
+        if (repairKind) {
+          const results = await Promise.all(r.targets.map((_, i) => tx.get(ref.collection('results').doc(String(i)))));
+          repaired = applyChineseRepair(s, repairKind, new Map(results.map((doc, i) => [r.targets[i].sentenceIndex, doc.data()?.chineseRepair])));
+          if (repaired.next !== s) revisionSize(repaired.next);
+        } else if (r.kind === 'word-assist') proposal = { ...r, state: 'proposed', assistedWord: result!.assistedWord };
         else {
           const results = await Promise.all(r.targets.map((_, i) => tx.get(ref.collection('results').doc(String(i)))));
           const analysis: ImportAnalysisResult = { paragraphs: [], words: [], grammar: [] };
@@ -256,6 +372,12 @@ export async function runRevisionTask(payload: ImportTaskPayload): Promise<void>
       j.state = complete ? 'completed' : 'queued'; j.nextWakeAt = complete ? Number.MAX_SAFE_INTEGER : Date.now(); j.updatedAt = now();
       if (complete) j.cleanupAt = Date.now() + 7 * 86400000;
       tx.set(ref, j);
+      if (repaired) {
+        const { activeRevisionId: _, ...article } = repaired.next;
+        const contentRevision = (s.contentRevision ?? 0) + Number(repaired.next !== s);
+        tx.set(rd.ref, { ...r, state: 'applied', repairCounts: repaired.counts, appliedRevision: contentRevision, updatedAt: now() });
+        writeSession(tx, { ...article, contentRevision, ...(repaired.next !== s ? { updatedAt: now() } : {}) });
+      }
       if (proposal) {
         const { changes, sentences, assistedWord, ...metadata } = proposal;
         savePayload(tx, rd.ref, { changes, sentences, ...(assistedWord ? { assistedWord } : {}) });

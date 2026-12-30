@@ -11,7 +11,6 @@ import { startImportAnalysisJob, resumeImportAnalysisJob, listImportSessions } f
 import { DEFAULT_API_ORIGIN } from '../api/transport';
 import ImportReview from '../components/import/ImportReview';
 import ImportAnalysisProgress from '../components/import/ImportAnalysisProgress';
-import ImportDestinationRail from '../components/import/ImportDestinationRail';
 import type { ImportSession, ImportSessionSummary } from '../types';
 
 export default function Panel() {
@@ -23,7 +22,7 @@ export default function Panel() {
   const [selection, setSelection] = useState<SelectionContext>();
   const [sourceLabel, setSourceLabel] = useState(''), [includeUrl, setIncludeUrl] = useState(true);
   const [descriptionLanguage, setDescriptionLanguage] = useState('ja');
-  const [destination, setDestination] = useState<{ wordGroupId?: string; grammarGroupId?: string; groupBNames: string[] }>({ groupBNames: [] });
+  const [destination] = useState<{ wordGroupId?: string; grammarGroupId?: string; groupBNames: string[] }>({ groupBNames: [] });
   const words = useWordQueue(), grammar = useGrammarQueue(), groups = useImportGroups('chinese', connected);
   const importer = useImportSession({ language: 'chinese', onQueue: words.enqueue, onGrammarQueue: grammar.enqueue,
     descriptionLanguage, onMembershipChanged: groups.reload });
@@ -133,8 +132,6 @@ export default function Panel() {
           <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded bg-gray-800 p-3">{selection.text ?? (selection.request ? JSON.parse(selection.request).text : '')}</pre>
           <label className="block">{t('captureSourceLabel')}<input maxLength={100} value={sourceLabel} disabled={!!selection.request} onChange={e => setSourceLabel(e.target.value)} className="app-field mt-1 block w-full" /></label>
           {selection.source.sourceUrl && <label className="block break-all"><input type="checkbox" disabled={!!selection.request} checked={includeUrl} onChange={e => setIncludeUrl(e.target.checked)} /> {selection.source.sourceUrl}</label>}
-          <p>{t('captureExplanationLanguage')}: {descriptionLanguage}</p>
-          <ImportDestinationRail language="chinese" allWordGroups={groups.wordGroups} allGrammarGroups={groups.grammarGroups} {...destination} onChange={patch => setDestination(d => ({ ...d, ...patch }))} />
           <button className="app-button app-button-primary" disabled={busy} onClick={() => void analyze()}>{busy ? t('importAnalyzing') : t('importAnalyze')}</button>
         </> : <p>{t('safariPermissionHelp')}</p>}
       </section>}

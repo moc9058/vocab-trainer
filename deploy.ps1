@@ -195,6 +195,10 @@ if ($LASTEXITCODE -ne 0) { throw "LEET worker deployment preflight failed" }
 Write-Host "==> Deploying backend to Cloud Run..."
 $ImportMigrateAfter = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + 210000
 $BackendEnvVars = "FIRESTORE_DATABASE_ID=vocab-database,IMPORT_JOB_MIGRATE_AFTER=$ImportMigrateAfter"
+if ($env:CHINESE_ARTICLE_WRITES_DISABLED) {
+  if ($env:CHINESE_ARTICLE_WRITES_DISABLED -cnotmatch '^(true|false)$') { throw "Invalid CHINESE_ARTICLE_WRITES_DISABLED" }
+  $BackendEnvVars += ",CHINESE_ARTICLE_WRITES_DISABLED=$($env:CHINESE_ARTICLE_WRITES_DISABLED)"
+}
 if ($env:MOBILE_GOOGLE_CLIENT_ID) {
   if ($env:MOBILE_GOOGLE_CLIENT_ID -notmatch '^[A-Za-z0-9-]+\.apps\.googleusercontent\.com$') { throw "Invalid MOBILE_GOOGLE_CLIENT_ID" }
   $BackendEnvVars += ",MOBILE_GOOGLE_CLIENT_ID=$($env:MOBILE_GOOGLE_CLIENT_ID)"

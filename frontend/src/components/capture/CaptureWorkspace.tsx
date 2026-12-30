@@ -164,7 +164,7 @@ export default function CaptureWorkspace({ captureId, launchId, sourceUrl, onCon
   }
   useCaptureNavigationBlocker(busy || saveError);
   const kind = captureTextKind(draft.text);
-  if (textInput) return <ImportInputForm text={draft.text} onTextChange={text => update({ text })}
+  if (textInput) return <ImportInputForm chinese text={draft.text} onTextChange={text => update({ text })}
     onCancel={() => { void (async () => {
       try { if (latest.current) await persist({ ...latest.current, capture: currentCapture.current }); onClose(); }
       catch { setSaveError(true); }

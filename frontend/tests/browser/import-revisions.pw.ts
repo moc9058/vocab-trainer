@@ -64,7 +64,7 @@ async function setup(page: Page, lostAcceptance = false, missingWord = false) {
     if (path.endsWith('/check-terms')) { await route.fulfill({ json: { existing: missingWord ? { 该: 'keep-word' } : {} } }); return; }
     await route.fulfill({ json: [] });
   });
-  await page.goto('/tests/browser/harness.html?mode=import-review');
+  await page.goto('/tests/browser/harness.html?mode=legacy-import-review');
   await expect(page.getByTestId('import-full-text-reader')).toBeVisible();
   return { saved: () => session, calls: () => calls, conversions: () => conversions, request: () => request };
 }

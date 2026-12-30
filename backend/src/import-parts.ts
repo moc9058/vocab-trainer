@@ -1,3 +1,4 @@
+import { chineseParagraphs, chineseWordRow } from "./chinese-article.js";
 import { randomUUID } from "node:crypto";
 import { rebaseReadingAnalysis } from "./import-reading-analysis.js";
 import { termOccurrences } from "./import-analysis.js";
@@ -40,6 +41,27 @@ export function appendImportPart(session: ImportSession, expected: number, analy
   if (progress.nextChunk > expected) return session; // A lost response/concurrent replay already committed.
   if (session.activeRevisionId) throw new ImportCheckpointError(409, "A revision is running.");
   const base = session.paragraphs.flatMap(p => p.sentences).reduce((max, s) => Math.max(max, s.index + 1), 0);
+  if (analysis.chineseArticleVersion === 1) {
+    const offset = progress.chunks.slice(0, expected).reduce((sum, chunk) => sum + chunk.length, 0);
+    const sentences = analysis.paragraphs.flatMap(paragraph => paragraph.sentences).map(sentence => {
+      const index = sentence.index + base;
+      return { ...sentence, index, chinese: { ...sentence.chinese!, sourceStart: sentence.chinese!.sourceStart + offset,
+        words: sentence.chinese!.words.map(word => ({ ...word, id: `s${index}-w${word.range.start}-${word.range.end}` })) } };
+    });
+    const paragraphs = [...session.paragraphs];
+    const additions = chineseParagraphs(progress.chunks[expected], analysis.paragraphs.flatMap(p => p.sentences))
+      .map(p => ({ sentences: p.sentences.map(sentence => sentences[sentence.index]) }));
+    const last = paragraphs.at(-1);
+    const previous = last?.sentences.at(-1);
+    if (previous?.chinese && additions[0] && !/[\r\n]/u.test(session.text.slice(previous.chinese.sourceStart + previous.text.length, sentences[0].chinese.sourceStart))) {
+      paragraphs[paragraphs.length - 1] = { sentences: [...last!.sentences, ...additions.shift()!.sentences] };
+    }
+    const next: ImportSession = { ...session, ...(base === 0 || session.chineseArticle ? { chineseArticle: { version: 1, source: "app" } } : {}),
+      paragraphs: [...paragraphs, ...additions], items: [...session.items, ...sentences.flatMap(sentence => sentence.chinese.words.map(word => chineseWordRow(sentence, word)))],
+      contentRevision: (session.contentRevision ?? 0) + 1, analysisProgress: { ...progress, nextChunk: expected + 1 }, updatedAt: new Date().toISOString() };
+    if (Buffer.byteLength(JSON.stringify(next), "utf8") > 900_000) throw new ImportCheckpointError(413, "Article is too large. Import the remaining text in a separate article.");
+    return next;
+  }
   const paragraphs = analysis.paragraphs.map(p => ({ sentences: p.sentences.map(s => ({ index: s.index + base, text: s.text, ...(s.translation ? { translation: s.translation } : {}), ...(s.readingAnalysis ? { readingAnalysis: rebaseReadingAnalysis(s.readingAnalysis, base) } : {}) })) }));
   const texts = new Map(analysis.paragraphs.flatMap(p => p.sentences).map(s => [s.index, s.text]));
   const additions: ImportItem[] = [];

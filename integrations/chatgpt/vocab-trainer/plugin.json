@@ -1,15 +1,15 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "vocab-trainer",
-  "version": "1.3.0",
-  "description": "Find, add, edit and delete English and Chinese vocabulary with the same tools. Manage Chinese grammar and Group A/B in Vocab Trainer.",
+  "version": "1.4.0",
+  "description": "Find, add, edit and delete English and Chinese vocabulary with the same tools. Manage Chinese grammar and Group A/B in Vocab Trainer and save analyzed Chinese articles to External Sources.",
   "author": { "name": "Vocab Trainer" },
   "extensions": {
     "com.openai": {
       "interface": {
         "displayName": "vocab-trainer",
         "shortDescription": "English and Chinese vocabulary",
-        "longDescription": "Find, read, add, edit and delete English words and phrases or Chinese words with one shared tool set. Choose English or Chinese for each vocabulary request. Manage Chinese grammar and Group A/B with their dedicated tools. Sign in with Google and check the status of each saved change.",
+        "longDescription": "Find, read, add, edit and delete English words and phrases or Chinese words with one shared tool set. Choose English or Chinese for each vocabulary request. Manage Chinese grammar and Group A/B with their dedicated tools. Save Chinese articles separately in External Sources. Sign in with Google and check the status of each saved change.",
         "developerName": "Vocab Trainer",
         "category": "Education & Research",
         "capabilities": ["Interactive"],

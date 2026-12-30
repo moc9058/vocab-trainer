@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { englishCreate, englishPatch, englishVersion } from '../services/english-vocabulary-contract.js';
 import { TOPICS } from '../types.js';
+import { chineseSentencePart } from '../chinese-article.js';
 
 const text = (max = 8000) => z.string().max(max).refine(value => value.trim().length > 0, 'Must not be blank');
 export const itemId = z.string().min(1).max(200).regex(/^[A-Za-z0-9_-]+$/);
@@ -70,6 +71,15 @@ const actionSchemas = {
   list_english_word_groups: z.strictObject({ ...page, category: z.enum(['A', 'B']).optional() }),
   search_english_words: z.strictObject({ ...page, query: z.string().max(500).default('') }),
   get_english_word: z.strictObject({ itemId }),
+  create_external_article: z.strictObject({
+    operationId, language: z.literal('zh'), partIndex: z.number().int().min(0).max(8000), final: z.boolean(),
+    uploadId: itemId.optional().describe('Required after part zero. Use nextPartIndex from the staged receipt.'),
+    title: z.string().trim().min(1).max(200).optional(),
+    text: text(8000).optional().describe('The original unmodified source. Required only on part zero.'),
+    sentences: z.array(chineseSentencePart).min(1).max(8000),
+  }).refine(input => input.partIndex === 0 ? !!input.text && input.uploadId === undefined :
+    !!input.uploadId && input.text === undefined && input.title === undefined,
+  'Part zero requires text with no uploadId. Later parts require uploadId and omit text and title.'),
   create_english_word: z.strictObject({ operationId, entry: englishCreate }),
   update_english_word: z.strictObject({ ...englishMutation, patch: englishPatch }),
   delete_english_word: z.strictObject(englishMutation),

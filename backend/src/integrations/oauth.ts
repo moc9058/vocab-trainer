@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Firestore } from '@google-cloud/firestore';
 import type { IntegrationPrincipal } from './mcp.js';
 import { DomainError } from './domain.js';
-export const oauthScopes = ['vocab.read','vocab.write','vocab.delete','grammar.read','grammar.write','grammar.delete','groups.read','groups.write','english.read','english.write','english.delete'];
+export const oauthScopes = ['articles.write','vocab.read','vocab.write','vocab.delete','grammar.read','grammar.write','grammar.delete','groups.read','groups.write','english.read','english.write','english.delete'];
 const offlineAccess = 'offline_access';
 export const supportedOAuthScopes = [...oauthScopes, offlineAccess];
 const claudeHostedCallback = 'https://claude.ai/api/mcp/auth_callback';

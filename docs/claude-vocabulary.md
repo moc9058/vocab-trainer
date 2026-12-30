@@ -7,6 +7,22 @@ and operations as the Vocab Trainer web app. The Claude connection grants
 vocabulary and group permissions. Live English CRUD requires the production
 readiness gate described in the [English cutover guide](english-vocabulary.md#optional-legacy-data-reset-and-rollback).
 
+## Save a Chinese article
+
+Ask Claude to “Save this article in Chinese External Sources.” Refresh the tool
+catalog and reconnect an existing connection to grant `articles.write`. The
+assistant analyzes the supplied text and calls `create_external_article`. The
+article appears on the same External Sources list as app imports after the final
+operation succeeds. Its receipt includes the article ID, title, sentence count,
+word occurrence count, gap count and `libraryWrites: 0`.
+
+Use **Fill missing vocabulary** in the reader for any remaining gaps. Use the
+existing vocabulary workflow when you want a particular word added to the library.
+
+Claude discovers `articles.write` from OAuth metadata. Granting it does not
+change the existing Claude restrictions on grammar tools. See the
+[packaged article skill](../integrations/claude/vocab-trainer/skills/chinese-external-articles/SKILL.md).
+
 ## Claude chat
 
 Open **Plugins → Connectors → Add → Add custom connector** in Claude Desktop,
@@ -67,7 +83,7 @@ authorization code is tied to the full registered URI and the canonical MCP
 resource. Google still returns to Vocab Trainer. Consent grants only the
 requested permissions from `vocab.read`, `vocab.write`, `vocab.delete`,
 `english.read`, `english.write`, `english.delete`, `groups.read`,
-`groups.write` and `offline_access`. The shared discovery catalog also
+`groups.write`, `articles.write` and `offline_access`. The shared discovery catalog also
 advertises the grammar scopes used by ChatGPT. The issuer removes those scopes
 from Claude grants. Access tokens last one hour and refresh tokens rotate.
 The hosted connector can omit the resource parameter because the issuer binds

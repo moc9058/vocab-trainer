@@ -34,7 +34,7 @@ test('concurrent source creation and lost acknowledgements reuse a receipt; edit
 test('source validation rejects unconfirmed metadata and malformed meaning ranges before writing', async () => {
   const bad = await app.inject({ method: 'POST', url: base, payload: { ...payload(), sourceOrigin: { ...origin, textConfirmed: false } } });
   assert.equal(bad.statusCode, 400);
-  const legacy = await app.inject({ method: 'POST', url: base, payload: { text: '测试。', paragraphs: [], items: [], groupBNames: [] } });
+  const legacy = await app.inject({ method: 'POST', url: base, payload: { text: '测试。', paragraphs: [], items: [], groupBNames: [], analyzeAsJob: true } });
   assert.equal(legacy.statusCode, 201);
   const invalid = await app.inject({ method: 'PUT', url: `${base}/${legacy.json().id}`, payload: { paragraphs: [{ sentences: [{ index: 0, text: '测试。', readingAnalysis: { version: 1, sourceText: '测试。', comprehension: { meaningUnits: { version: 1, units: [{ text: '测试。', range: { start: 0, end: 1 }, meaning: 'test', role: 'statement' }], flow: 'x' } } } }] }] } });
   assert.equal(invalid.statusCode, 400);

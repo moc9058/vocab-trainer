@@ -8,7 +8,7 @@ const legacyNames = [
   'list_english_word_groups', 'search_english_words', 'get_english_word', 'create_english_word', 'update_english_word',
   'delete_english_word', 'get_connection_profile', 'search_words', 'get_word', 'create_word', 'update_word', 'delete_word',
   'search_grammar', 'get_grammar', 'create_grammar', 'update_grammar', 'delete_grammar', 'list_groups', 'create_group',
-  'change_item_groups', 'get_operation', 'list_operations', 'retry_operation',
+  'create_external_article', 'change_item_groups', 'get_operation', 'list_operations', 'retry_operation',
 ];
 const sharedNames = ['search_vocabulary', 'get_vocabulary', 'create_vocabulary', 'update_vocabulary', 'delete_vocabulary'];
 
@@ -27,6 +27,10 @@ test('MCP negotiates schemas, enforces authorization per call and hides internal
     const list = await client.listTools();
     assert.deepEqual(list.tools.map(tool => tool.name).sort(), [...legacyNames, ...sharedNames].sort());
     assert.equal(client.getServerVersion()?.name, 'vocab-trainer');
+    const article = list.tools.find(tool => tool.name === 'create_external_article')!;
+    assert.equal(article.inputSchema.type, 'object');
+    assert.equal(article.inputSchema.additionalProperties, false);
+    assert.deepEqual(article._meta?.securitySchemes, [{ type: 'oauth2', scopes: ['articles.write'] }]);
     for (const name of sharedNames) {
       const tool = list.tools.find(tool => tool.name === name)!;
       assert.equal(tool.inputSchema.type, 'object');

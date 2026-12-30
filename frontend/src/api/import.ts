@@ -41,7 +41,7 @@ export function getImportSession(language: string, sessionId: string, signal?: A
 export function updateImportSession(
   language: string,
   sessionId: string,
-  updates: Partial<NewImportSession> & { analysisCheckpoint?: number; analysisRevision?: number }
+  updates: Partial<NewImportSession> & { analysisCheckpoint?: number; analysisRevision?: number; chineseReaderVersion?: 1 }
 ): Promise<ImportSession> {
   return putJson(
     `/api/import/${encodeURIComponent(language)}/sessions/${encodeURIComponent(sessionId)}`,
@@ -201,4 +201,16 @@ export function importRevisionAction(language: string, id: string, revisionId: s
 }
 export function convertImportGrammar(language: string, id: string, conversion: import("../types").ImportConversionInput, expectedRevision: number, idempotencyKey: string): Promise<{ session: ImportSession; revision: import("../types").ImportRevision }> {
   return postJson(`${revisionPath(language, id)}/candidate-conversions`, { conversion, expectedRevision, idempotencyKey }, jobSignal());
+}
+
+export function startChineseArticleRepair(id: string, kind: "fill-missing-vocabulary" | "complete-missing-fields",
+  expectedRevision: number, idempotencyKey: string) {
+  return postJson<{ revisionId?: string; added?: number; remaining?: number }>(`${revisionPath("chinese", id)}/${kind}`,
+    { expectedRevision, idempotencyKey }, jobSignal());
+}
+
+export function editChineseArticleWords(id: string, payload: { sentenceIndex: number; wordIds: string[];
+  words: { surface: string; ordinal: number; lemma: string; pinyin: string; definitions: import("../types").ChineseGlosses }[];
+  expectedRevision: number; idempotencyKey: string }) {
+  return postJson<ImportSession>(`${revisionPath("chinese", id)}/edit-vocabulary`, payload, jobSignal());
 }

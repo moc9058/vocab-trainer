@@ -1,4 +1,5 @@
-import type { ImportGrammarItem, ImportSession } from "../types";
+import { chineseReaderSentences } from "../utils/chineseArticleView";
+import type { ChineseGlossLanguage, ImportGrammarItem, ImportSession } from "../types";
 import { constructionParts, fixedGrammarOccurrenceIds, readingConstructions, readingOccurrences, reconcileReadingSession, validReading } from "../utils/importReadingAnalysis";
 import { deduplicateImportItems, isMandarinPinyin, termOccurrences } from "../utils/importSession";
 import type { ArticleGrammar, ArticleSheet, Ruby } from "./model";
@@ -14,12 +15,38 @@ export class ArticlePdfError extends Error {
   }
 }
 
-export function buildArticle(record: ImportSession): ArticleSheet["articles"][number] {
+export function buildArticle(record: ImportSession, language: ChineseGlossLanguage = "en"): ArticleSheet["articles"][number] {
   if (record.language !== "chinese" || record.activeRevisionId ||
       (record.analysisJobRef && record.analysisState !== "completed") ||
       (record.analysisState && record.analysisState !== "completed") ||
       (record.analysisProgress && record.analysisProgress.nextChunk !== record.analysisProgress.chunks.length)) {
     throw new ArticlePdfError("incomplete");
+  }
+  if (record.chineseArticle) {
+    const body: Ruby[] = [];
+    const glossary = new Map<string, { index: number; row: [string, string, string] }>();
+    let offset = 0;
+    function plain(text: string) { if (text) body.push({ base: normalizeLines(text) }); }
+    for (const { sentence, analysis } of chineseReaderSentences(record)) {
+      plain(record.text.slice(offset, analysis.sourceStart));
+      let cursor = 0;
+      for (const word of analysis.words) {
+        plain(sentence.text.slice(cursor, word.range.start));
+        cursor = word.range.end;
+        if (!han.test(word.surface)) { plain(word.surface); continue; }
+        const reading = word.pinyin?.trim().normalize("NFC");
+        if (!reading || !pinyin.test(reading) || !isMandarinPinyin(reading)) throw new ArticlePdfError("reading", sentence.index + 1, word.surface);
+        const meaning = word.definitions[language];
+        if (!meaning) throw new ArticlePdfError("meaning", sentence.index + 1, word.surface);
+        const key = JSON.stringify([word.surface, reading, meaning]);
+        if (!glossary.has(key)) glossary.set(key, { index: glossary.size, row: [word.surface, reading, meaning] });
+        body.push({ base: word.surface, reading, glossaryIndex: glossary.get(key)!.index });
+      }
+      plain(sentence.text.slice(cursor));
+      offset = analysis.sourceStart + sentence.text.length;
+    }
+    plain(record.text.slice(offset));
+    return { title: record.title, body, grammar: [], glossary: [...glossary.values()].map(entry => entry.row) };
   }
   const copy = structuredClone(record);
   const { items, paragraphs } = reconcileReadingSession({ ...copy, items: deduplicateImportItems(copy.items, copy.paragraphs) });
@@ -155,6 +182,7 @@ export async function prepareArticles(
   signal: AbortSignal,
   progress: (value: number) => void,
   classifyReadError: (error: unknown) => ArticleIssueKind,
+  language?: ChineseGlossLanguage,
 ) {
   const articles: ArticleSheet["articles"] = [];
   const issues: ArticleIssue[] = [];
@@ -174,7 +202,7 @@ export async function prepareArticles(
           selection.revisions.content !== (saved.contentRevision ?? 0) ||
           selection.revisions.analysis !== (saved.analysisRevision ?? 0)
         ))) throw new ArticlePdfError("changed");
-        articles[index] = buildArticle(saved);
+        articles[index] = buildArticle(saved, language);
       } catch (error) {
         signal.throwIfAborted();
         const detail = error instanceof ArticlePdfError ? error : new ArticlePdfError("source");

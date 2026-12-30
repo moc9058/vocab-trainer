@@ -455,6 +455,37 @@ The export adds no Firestore fields or generation endpoints.
   - `EmptyState.tsx` gives Chinese study its own External sources section. It defaults to the position immediately before Speaking & Writing. Saved orders from the earlier layout move the appended section to that position. Japanese and Korean link to External sources from the Word & Grammar section.
   - `BrowseView.tsx` renders the word and grammar libraries at `/browse` and `/grammar`. `Dashboard` renders Chinese `ImportView` directly at `/chinese/import`. Japanese and Korean render their import view in a browse tab. See the [study interface guide](study-interface.md) for the responsive header, filter and reader behavior.
   - `ImportSessionList.tsx` shows selection checkboxes beside each Chinese source. The selection supplies the ordered PDF export and the confirmed batch delete. Delete reuses the single-session endpoint for each selected ID, refreshes the article quiz pools, and keeps failed articles selected for retry. Registered words and grammar stay in the library.
+  - **Chinese External Sources** uses `chineseArticle.version: 1` on new
+    `ImportSession` documents. Canonical data lives in each sentence's `chinese`
+    block with an absolute UTF-16 source start, pinyin, translations and
+    occurrence records. Each word row references an occurrence for registration
+    only. Existing unversioned sessions project validated ranges at read time.
+    The generic review workflow below applies to other study languages, with
+    earlier Chinese article PDFs and frozen jobs retaining their original paths.
+  - **Chinese analysis and transport.** `chinese_article_v1` is frozen into each
+    new app analysis job. The article mapper checks verbatim source alignment
+    and rebases occurrence IDs and ranges on chunk commit. The direct MCP
+    `create_external_article` requires `articles.write`, validates assistant
+    analysis and stages private connection-bound parts in
+    `integration_article_uploads`. Final creation and the durable core receipt
+    commit together. Completed operation inputs are redacted immediately.
+    Intermediate staging expires after 24 hours. Ingestion and repair use
+    850,000-byte worker and 900,000-byte saved article limits. Split at sentence
+    boundaries when a complete article exceeds the saved document limit.
+  - **Chinese repairs and registration.** Revision workers accept only the
+    expected content revision and operation key from the app, derive affected
+    spans on the server and atomically apply validated additions or missing
+    fields. Source checks and leases fence deletion and stale workers. The
+    article reader avoids automatic analysis and library writes. Explicit word
+    addition resolves the exact term through the existing word queue and
+    commits the link after a successful add. Keep Chinese paragraph data
+    server-owned and require `chineseReaderVersion: 1` for generic saves.
+  - **Chinese rollout.** Set `CHINESE_ARTICLE_WRITES_DISABLED=true` on the
+    backend to stage compatible code or pause new chat ingestion and repair.
+    App imports use the legacy analysis schema while staged. Saved articles
+    and existing receipts remain readable. The deploy scripts
+    accept that environment variable and preserve the current service setting
+    when it is omitted. After reader and API verification, set it to `false`.
   - `ImportView.tsx` — a thin phase router (`sessions` → `input` → `analyzing` → `review`); everything else lives under `components/import/` plus `hooks/useImportSession.ts` and `utils/importSession.ts`. Destination is picked before analysis and stays editable through review (`ImportDestinationRail`: two **Group A** selects defaulting to `defaultWordGroup`/`latestGrammarGroup`, plus a **Group B** `GroupBUnifiedSelect`); it applies to items added *from then on*, not retroactively.
     - **Item model** (`utils/importSession.ts`, all pure): the analysis's positional `words[]`/`grammar[]` are flattened once into `ImportItem[]` with stable client ids — the raw arrays are NOT persisted, so there is one working copy and no drift. **A word row's `order` is the term's CHARACTER OFFSET in its sentence**, not its index in the analysis array: array order is only as good as the model's willingness to emit words in sentence order, and offsets are what let a materialized gap row slot into reading order. The nth listing of a term takes its nth occurrence (counted per term — a shared cursor would mis-place every word emitted out of order, which is the case this repairs); a term that is not a substring at all (routine for Japanese/Korean, where the prompts split inflections) gets `previousOrder + 0.001`, a step small enough never to collide with a gap run's integer offset. `order` is still **fractional** so a split inserts its parts between neighbours without renumbering — safe against offsets because `splitWordItem` keeps all parts strictly inside `(o, o+1)` while a term of length L pushes its neighbour to `o+L`. Order is computed at BUILD time only; `undoDerivation` restores the original values. Merge/split/delete **tombstone** their sources (`status:"skipped"` + `supersededByIds`) rather than removing them, which is what makes `undoDerivation` possible and keeps the session a complete record. `mergeWordItems` derives the new term from the sentence SPAN the sources cover (`sentenceSpanForTerms`), not naive concatenation, falling back to concatenation when a term isn't a literal substring; it always drops `meaning` (a compound's gloss is not the sum of its parts). **Readings are merged and split automatically**: `mergeTransliteration` joins the sources' readings whenever the merged term is exactly those sources concatenated (right by construction — no syllable arithmetic can improve on it), and `splitTransliteration` binds one syllable per character. Both go through `readingSyllables`, which prefers whitespace boundaries and falls back to `tokenizePinyin` — a longest-match-with-backtracking cut over a table of every toneless Mandarin syllable, plus the rule that a candidate carrying two tone marks is two syllables (which is what tells 「xīān」 from 「xiān」). Non-pinyin readings (kana, hangul) fail to tokenize and come back `undefined` rather than mis-cut. A reading is dropped only when a source had none, or when the merge spans MORE than its parts (「食べ」+「みる」 over 「食べてみる」) so the joined reading would sit off its characters. Merge has two affordances: the per-row "↓と結合" button (merge with the row below — the common case) and the multi-select checkboxes.
     - **Sentence-mode UI**: an accordion — the focused sentence expands into `ImportSentenceCard` (inline term/reading/statement/description editing, merge checkboxes, split-by-typing-a-space, delete, and add-a-word from a text selection inside the sentence), everything else collapses to one line plus status chips. Prev/next and click-to-jump move focus.

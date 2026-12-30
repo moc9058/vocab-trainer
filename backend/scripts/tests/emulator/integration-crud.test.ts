@@ -215,8 +215,9 @@ test('OAuth PKCE and full word/grammar CRUD preserve membership, translations an
       const list = await fetch(`${address}/api/integrations/mcp`,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream',Authorization:`Bearer ${token.access_token}`,'MCP-Protocol-Version':'2025-03-26'},body:JSON.stringify({jsonrpc:'2.0',id:2,method:'tools/list'})});
       assert.equal(list.status,200);
       const published = (await list.json() as any).result.tools;
-      assert.equal(published.length,28);
+      assert.equal(published.length,29);
       assert.ok(published.some((tool: { name: string }) => tool.name === 'create_english_word'));
+      assert.ok(published.some((tool: { name: string }) => tool.name === 'create_external_article'));
       const invoke = async (name: string, args: Record<string,unknown>, accessToken = token.access_token) => {
         const response = await fetch(`${address}/api/integrations/mcp`,{ method:'POST',
           headers:{ 'Content-Type':'application/json', Accept:'application/json, text/event-stream',
@@ -400,7 +401,7 @@ test('OAuth PKCE and full word/grammar CRUD preserve membership, translations an
         assert.equal(tokenResponse.status,200);
         const claudeToken = await tokenResponse.json() as typeof token;
         const claudePrincipal = await oauth.authenticate(`Bearer ${claudeToken.access_token}`);
-        assert.deepEqual(claudePrincipal.scopes,[ 'vocab.read','vocab.write','groups.read','groups.write','english.read','english.write','offline_access' ]);
+        assert.deepEqual(claudePrincipal.scopes,[ 'articles.write','vocab.read','vocab.write','groups.read','groups.write','english.read','english.write','offline_access' ]);
         await assert.rejects(service.execute('list_groups',{kind:'grammar'},claudePrincipal),{code:'FORBIDDEN'});
         const currentEnglish = await service.execute('get_english_word',{itemId:doneEnglish.result.id},claudePrincipal);
         await assert.rejects(service.execute('delete_english_word',{itemId:doneEnglish.result.id,expectedVersion:currentEnglish.version,operationId:randomUUID()},claudePrincipal),{code:'FORBIDDEN'});

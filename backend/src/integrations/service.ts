@@ -1,8 +1,10 @@
+import { assertArticleConnection } from './articles.js';
+import { chineseArticleWritesEnabled } from '../chinese-article.js';
 import { getEnglishWord, listEnglishGroups, listEnglishWords } from '../services/english-vocabulary.js';
 import type { Firestore } from '@google-cloud/firestore';
 import { createHmac } from 'node:crypto';
 import { getWords, getGrammarItems } from '../firestore.js';
-import { IntegrationOperationStore, type IntegrationOperation } from './operations.js';
+import { connectionBound, IntegrationOperationStore, type IntegrationOperation } from './operations.js';
 import { operationScopes, type IntegrationDispatcher, type IntegrationPrincipal } from './mcp.js';
 import { parseToolInput, type ActionName } from './contracts.js';
 import { DomainError, versionOf } from './domain.js';
@@ -64,14 +66,21 @@ export class LibraryIntegrationService implements IntegrationDispatcher {
         nextCursor: page.after ? `${page.after}.${this.sign(page.after, context)}` : null };
     } else if (name === 'get_operation' || name === 'retry_operation') {
       const op = await this.operations.get(principal,input.operationId);
-      if (!op || (op.action.includes('_english_') && op.connectionId !== principal.connectionId)) throw new DomainError('NOT_FOUND');
+      if (!op || (connectionBound(op.action) && op.connectionId !== principal.connectionId)) throw new DomainError('NOT_FOUND');
       if (!await this.authorize(principal,operationScopes(op.action,op.input as Data))) throw new DomainError('FORBIDDEN');
-      if (name === 'retry_operation') { await this.operations.retry(principal,input.operationId); await this.dispatchAccepted(); }
+      if (name === 'retry_operation') {
+        if (op.action === 'create_external_article' && !chineseArticleWritesEnabled() && op.status === 'failed') {
+          throw new DomainError('ARTICLES_UNAVAILABLE', true);
+        }
+        await this.operations.retry(principal,input.operationId, op.action === 'create_external_article' ?
+          tx => assertArticleConnection(this.db, tx, principal, this.oauth.allowed) : undefined);
+        await this.dispatchAccepted();
+      }
       result = operationResult((await this.operations.get(principal,input.operationId))!);
     } else if (name === 'list_operations') {
-      const context = [principal.id,name,input.status ?? null]; const offset = this.cursor(input.cursor,context);
+      const context = [principal.id,principal.connectionId,name,input.status ?? null]; const offset = this.cursor(input.cursor,context);
       const docs = await this.db.collection('integration_operations').where('principalId','==',principal.id).get();
-      const ops = docs.docs.map(d => d.data() as IntegrationOperation).filter(op => op.expiresAt > Date.now() && (!op.action.includes('_english_') || op.connectionId === principal.connectionId) && (!input.status || op.status === input.status))
+      const ops = docs.docs.map(d => d.data() as IntegrationOperation).filter(op => op.expiresAt > Date.now() && (!connectionBound(op.action) || op.connectionId === principal.connectionId) && (!input.status || op.status === input.status))
         .sort((a,b) => b.createdAt-a.createdAt || a.operationId.localeCompare(b.operationId));
       const visible: ReturnType<typeof operationResult>[] = [];
       for (const op of ops) if (await this.authorize(principal,operationScopes(op.action,op.input as Data))) visible.push(operationResult(op));
@@ -123,7 +132,12 @@ export class LibraryIntegrationService implements IntegrationDispatcher {
         meanings: (word ? item.definitions : item.descriptions)?.map((d: Data) => d.text), transliteration: item.transliteration })), hasMore: more,
         nextCursor: more ? `${offset+input.limit}.${this.sign(offset+input.limit,context)}` : null };
     } else {
-      const op = await this.operations.accept(principal,name,input);
+      if (name === 'create_external_article' && !chineseArticleWritesEnabled()) {
+        // Reading existing receipts remains available through get_operation.
+        throw new DomainError('ARTICLES_UNAVAILABLE', true);
+      }
+      const op = await this.operations.accept(principal,name,input, name === 'create_external_article' ?
+        tx => assertArticleConnection(this.db, tx, principal, this.oauth.allowed) : undefined);
       await this.dispatchAccepted(); result = operationResult(op);
     }
     if (Buffer.byteLength(JSON.stringify(result)) > 90000) throw new DomainError('RESPONSE_TOO_LARGE');

@@ -11,8 +11,9 @@ export interface IntegrationOperation {
   attempt: number; generation: number; leaseUntil: number; coreCommitted: boolean;
   createdAt: number; updatedAt: number; expiresAt: number;
   checkpoint?: unknown;
-  result?: Record<string, unknown>; error?: { code: string; retryable: boolean; itemId?: string };
+  result?: Record<string, unknown>; error?: { code: string; retryable: boolean; itemId?: string; detail?: string };
 }
+export const connectionBound = (action: ActionName) => action.includes('_english_') || action === 'create_external_article';
 export class OperationConflict extends Error {
   constructor(readonly code: string) { super(code); }
 }
@@ -23,7 +24,7 @@ export class IntegrationOperationStore {
   private ref(principal: IntegrationPrincipal, operationId: string) {
     return this.db.collection('integration_operations').doc(identity(principal.id, operationId));
   }
-  async accept(principal: IntegrationPrincipal, action: ActionName, raw: unknown): Promise<IntegrationOperation> {
+  async accept(principal: IntegrationPrincipal, action: ActionName, raw: unknown, authorize?: (tx: Transaction) => Promise<void>): Promise<IntegrationOperation> {
     const input = parseToolInput(action, raw) as { operationId?: string };
     if (!input.operationId || !/^(create_|update_|delete_|change_)/.test(action)) throw new OperationConflict('INVALID_MUTATION');
     const operationId = input.operationId;
@@ -37,9 +38,10 @@ export class IntegrationOperationStore {
       createdAt: timestamp, updatedAt: timestamp, expiresAt: timestamp + 30 * 86400000,
     };
     return this.db.runTransaction(async tx => {
+      if (authorize) await authorize(tx);
       const old = (await tx.get(ref)).data() as IntegrationOperation | undefined;
       if (old) {
-        if (action.includes('_english_') && old.connectionId !== principal.connectionId) throw new OperationConflict('FORBIDDEN');
+        if (connectionBound(action) && old.connectionId !== principal.connectionId) throw new OperationConflict('FORBIDDEN');
         if (old.requestHash !== hash || old.action !== action) throw new OperationConflict('IDEMPOTENCY_CONFLICT');
         if (old.expiresAt <= timestamp) throw new OperationConflict('OPERATION_EXPIRED');
         return old;
@@ -60,7 +62,8 @@ export class IntegrationOperationStore {
   }
   async get(principal: IntegrationPrincipal, operationId: string): Promise<IntegrationOperation | null> {
     const value = (await this.ref(principal, operationId).get()).data() as IntegrationOperation | undefined;
-    return value && value.principalId === principal.id && value.expiresAt > this.now() ? value : null;
+    return value && value.principalId === principal.id && value.expiresAt > this.now() &&
+      (!connectionBound(value.action) || value.connectionId === principal.connectionId) ? value : null;
   }
   async claim(principal: IntegrationPrincipal, operationId: string, leaseMs = 660000): Promise<IntegrationOperation | null> {
     const ref = this.ref(principal, operationId);
@@ -81,7 +84,7 @@ export class IntegrationOperationStore {
     const ref = this.ref(principal, operationId);
     return this.db.runTransaction(async tx => {
       const value = (await tx.get(ref)).data() as IntegrationOperation | undefined;
-      if (!value || value.generation !== generation || value.status !== 'running' || value.leaseUntil <= this.now()) throw new OperationConflict('LEASE_LOST');
+      if (!value || value.expiresAt <= this.now() || value.generation !== generation || value.status !== 'running' || value.leaseUntil <= this.now()) throw new OperationConflict('LEASE_LOST');
       if (value.coreCommitted) return value.result!;
       const result = await write(tx, value);
       tx.update(ref, { coreCommitted: true, stage: 'reconciling', result, updatedAt: this.now() });
@@ -96,7 +99,8 @@ export class IntegrationOperationStore {
       const countRef = this.db.collection('integration_active_counts').doc(identity(principal.id, 'active'));
       const count = (await tx.get(countRef)).data()?.count ?? 1;
       tx.set(countRef, { count: Math.max(0, count - 1) });
-      tx.update(ref, { status: 'succeeded', leaseUntil: 0, updatedAt: this.now() });
+      tx.update(ref, { status: 'succeeded', leaseUntil: 0, updatedAt: this.now(), error: FieldValue.delete(),
+        ...(value.action === 'create_external_article' ? { input: FieldValue.delete() } : {}) });
       tx.delete(this.db.collection('integration_dispatch_outbox').doc(ref.id));
     });
   }
@@ -109,7 +113,7 @@ export class IntegrationOperationStore {
       tx.update(ref, { checkpoint, stage: 'committing', updatedAt: this.now() });
     });
   }
-  async fail(principal: IntegrationPrincipal, operationId: string, generation: number, code: string, retryable: boolean, itemId?: string) {
+  async fail(principal: IntegrationPrincipal, operationId: string, generation: number, code: string, retryable: boolean, itemId?: string, detail?: string) {
     const ref = this.ref(principal, operationId);
     await this.db.runTransaction(async tx => {
       const value = (await tx.get(ref)).data() as IntegrationOperation | undefined;
@@ -117,15 +121,16 @@ export class IntegrationOperationStore {
       const countRef = this.db.collection('integration_active_counts').doc(identity(principal.id, 'active'));
       const count = (await tx.get(countRef)).data()?.count ?? 1;
       tx.set(countRef, { count: Math.max(0,count-1) });
-      tx.update(ref, { status: 'failed', error: { code, retryable, ...(itemId ? { itemId } : {}) }, leaseUntil: 0, updatedAt: this.now() });
+      tx.update(ref, { status: 'failed', error: { code, retryable, ...(itemId ? { itemId } : {}), ...(detail ? { detail } : {}) }, leaseUntil: 0, updatedAt: this.now() });
       tx.delete(this.db.collection('integration_dispatch_outbox').doc(ref.id));
     });
   }
-  async retry(principal: IntegrationPrincipal, operationId: string) {
+  async retry(principal: IntegrationPrincipal, operationId: string, authorize?: (tx: Transaction) => Promise<void>) {
     const ref = this.ref(principal, operationId);
     await this.db.runTransaction(async tx => {
       const value = (await tx.get(ref)).data() as IntegrationOperation | undefined;
-      if (!value || value.expiresAt <= this.now()) throw new OperationConflict('NOT_FOUND');
+      if (!value || value.expiresAt <= this.now() || connectionBound(value.action) && value.connectionId !== principal.connectionId) throw new OperationConflict('NOT_FOUND');
+      if (authorize) await authorize(tx);
       if (value.status !== 'failed') return;
       if (!value.error?.retryable) throw new OperationConflict('NOT_RETRYABLE');
       const countRef = this.db.collection('integration_active_counts').doc(identity(principal.id, 'active'));

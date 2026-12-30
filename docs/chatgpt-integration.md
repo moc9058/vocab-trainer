@@ -13,6 +13,24 @@ described in the [English cutover guide](english-vocabulary.md#cutover-and-rollb
 The separate web/mobile registration must refresh its catalog before those
 clients can select the shared tools.
 
+## Save a Chinese article
+
+Ask ChatGPT to “Save this article in Chinese External Sources.” Refresh the tool
+catalog and reconnect an existing connection to grant `articles.write`. The
+assistant analyzes the supplied text and calls `create_external_article`. The
+article appears on the same External Sources list as app imports after the final
+operation succeeds. Its receipt includes the article ID, title, sentence count,
+word occurrence count, gap count and `libraryWrites: 0`.
+
+Use **Fill missing vocabulary** in the reader for any remaining gaps. Use the
+existing vocabulary workflow when you want a particular word added to the library.
+
+Long submissions use consecutive parts below 64 KiB, with the original text and
+title only in part zero. An intermediate receipt returns an upload ID and next
+part number. Reuse the original operation ID after a lost response and check
+the final status before reporting an article as saved. See the
+[packaged article skill](../integrations/chatgpt/vocab-trainer/skills/chinese-external-articles/SKILL.md).
+
 ## Web and native mobile registration status
 
 The original private package is **Desktop Only**. Its HTTPS server URL does not
@@ -76,7 +94,7 @@ If that menu is unavailable, inspect the portal as a fallback. Follow the portal
    The frontend already proxies `/.well-known/` to the backend; it does not serve
    a challenge token yet. Do not substitute a placeholder or another app's token.
 6. Complete Google login and consent as described below, then inspect the tool
-   scan. Expect 28 tools, including the five shared vocabulary tools, all previous
+   scan. Expect 29 tools, including the five shared vocabulary tools, all previous
    vocabulary and grammar tools, groups, profile and durable operation
    status/list/retry. Resolve actual reported errors before
    altering the OAuth redirect-origin allowlist or tool schemas.

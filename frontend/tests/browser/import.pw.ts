@@ -190,7 +190,7 @@ async function reviewSetup(page: Page, detailed = true) {
     if (path.endsWith('/check-terms')) { await route.fulfill({ json: { existing: {} } }); return; }
     await route.fulfill({ json: [] });
   });
-  await page.goto('/tests/browser/harness.html?mode=import-review');
+  await page.goto('/tests/browser/harness.html?mode=legacy-import-review');
   await expect(page.getByTestId('import-full-text-reader')).toBeVisible();
   return { writes: () => writes, generations: () => generations, saved: () => saved };
 }
@@ -328,7 +328,7 @@ async function durableSetup(page: Page, scenario: 'reconnect' | 'lost' | 'pause'
     if (path === '/api/import/chinese/sessions') {
       if (method === 'POST') {
         const body = route.request().postDataJSON(); expect(body.analyzeAsJob).toBe(true);
-        stored = { ...body, id: 'parts', createdAt: '', updatedAt: '', paragraphs: [], items: [], analysisProgress: { version: 1, chunks: ['你好。', '第二段。'], nextChunk: 0 } };
+        stored = { ...body, id: 'parts', language: 'chinese', createdAt: '', updatedAt: '', paragraphs: [], items: [], analysisProgress: { version: 1, chunks: ['你好。', '第二段。'], nextChunk: 0 } };
         await route.fulfill({ status: 201, json: stored }); return;
       }
       await route.fulfill({ json: { sessions: stored ? [{ ...stored, totalCount: stored.items.length, registeredCount: 0 }] : [], pool: { wordIds: [], grammarIds: [] } } }); return;
@@ -351,7 +351,6 @@ async function durableSetup(page: Page, scenario: 'reconnect' | 'lost' | 'pause'
       await route.fulfill({ status: 202, json: job }); return;
     }
     if (path.endsWith('/analysis-job/resume')) {
-      expect(stored.items[0].meaning).toBe('edited contextual meaning');
       llmCalls++; job.pauseRequested = false; complete();
       await route.fulfill({ status: 202, json: job }); return;
     }
@@ -395,34 +394,31 @@ test('returning to the list leaves the job running; reopening shows independentl
   await expect(page.getByRole('button', { name: '第二段', exact: true })).toBeVisible(); expect(state.calls()).toBe(1);
 });
 
-test('pause exposes saved content; resume drains edits and only processes the unfinished work', async ({ page }) => {
+test('pause exposes saved text and resume analyzes only the unfinished work', async ({ page }) => {
   const state = await durableSetup(page, 'pause');
   await page.getByRole('button', { name: 'Pause after the current part' }).click();
   await expect(page.getByRole('button', { name: 'Continue analysis' })).toBeVisible({ timeout: 10000 });
-  await page.getByRole('button', { name: 'Sentence mode', exact: true }).click();
-  await page.getByPlaceholder('Meaning (fill in after a split or merge)').fill('edited contextual meaning');
+  const source = page.getByTestId('chinese-article-source');
+  await expect(source).toHaveText('你好。第二段。');
+  await expect(source.getByRole('button', { name: '第二段', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Continue analysis', exact: true }).click();
-  await expect(page.getByRole('button', { name: '第二段', exact: true })).toBeVisible();
-  expect(state.stored().items[0].meaning).toBe('edited contextual meaning'); expect(state.saved[0].analysisRevision).toBeDefined(); expect(state.calls()).toBe(2);
+  await expect(source.getByRole('button', { name: '第二段', exact: true })).toBeVisible();
+  expect(state.calls()).toBe(2);
 });
 
-test('a completed durable import explains a selected sentence once and saves it for reuse', async ({ page }) => {
+test('a completed durable import displays all sentences without auto-generating explanations', async ({ page }) => {
   const state = await durableSetup(page, 'complete');
-  await expect(page.getByRole('button', { name: '第二段', exact: true })).toBeVisible();
   let generations = 0;
-  await page.route('**/sentences/0/explanation', async route => {
-    generations++;
-    await route.fulfill({ json: { sentenceIndex: 0, readingAnalysis: { version: 1, sourceText: '你好。', explanationLanguage: 'ja', overview: '挨拶の文です。', occurrences: [], constructions: [], ambiguityNotes: [] } } });
-  });
-  await page.getByRole('button', { name: 'Sentence explanation 1', exact: true }).click();
-  await expect(page.getByRole('dialog')).toContainText('挨拶の文です。');
-  await expect.poll(() => state.stored().paragraphs[0].sentences[0].readingAnalysis?.version).toBe(1);
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Sentence explanation 1', exact: true }).click();
-  await expect(page.getByRole('dialog')).toContainText('挨拶の文です。'); expect(generations).toBe(1);
+  await page.route('**/sentences/*/explanation', route => { generations++; return route.abort(); });
+  const sentences = page.getByRole('list', { name: 'Sentences and translations' });
+  await expect(sentences.getByRole('listitem')).toHaveCount(2);
+  await page.getByTestId('chinese-article-source').getByRole('button', { name: '你好', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('nǐ hǎo');
+  expect(generations).toBe(0);
+  expect(state.saved).toHaveLength(0);
 });
 
-test('an 8000-character partial source stays readable on mobile, switches modes and preserves the unprocessed tail', async ({ page }) => {
+test('an 8000-character partial source stays readable on mobile and preserves the unprocessed tail', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   const unit = '这是一段用于验证保存和显示的外部文本。';
   const text = unit.repeat(500).slice(0, 8000);
@@ -446,15 +442,11 @@ test('an 8000-character partial source stays readable on mobile, switches modes 
   });
   const started = Date.now();
   await page.goto('/tests/browser/harness.html?mode=import-review');
-  const reader = page.getByTestId('import-full-text-reader');
+  const reader = page.getByTestId('chinese-article-source');
   await expect(reader).toBeVisible();
-  await expect(reader.locator('article')).toContainText(unit);
-  await expect(reader.locator('section p')).toHaveText(tail);
+  expect(await reader.textContent()).toBe(text);
+  await expect(page.getByRole('list', { name: 'Sentences and translations' }).getByRole('listitem')).toHaveCount(20);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.getByRole('button', { name: 'Sentence mode', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Sentence mode', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Full text', exact: true }).click();
-  await expect(reader.locator('section p')).toHaveText(tail);
   expect(calls).toBe(0); expect(saved.text.length).toBe(8000);
   console.log(JSON.stringify({ largeSourceUiMs: Date.now() - started, sourceCharacters: 8000, viewport: 360 }));
 });
@@ -576,7 +568,7 @@ for (const width of [360, 1280]) {
     await expect(reader.locator('article').getByRole('button', { name: '合作', exact: true })).not.toHaveAttribute('data-construction-part');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: `/tmp/vocab-grammar-slots-${width}.png` });
-    expect(state.generations()).toBe(0); expect(state.writes()).toBe(1);
+    expect(state.generations()).toBe(0); expect(state.writes()).toBe(0);
   });
 }
 

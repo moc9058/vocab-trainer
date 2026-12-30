@@ -389,16 +389,16 @@ for (const method of ['shared-text', 'paste', 'screenshot-shortcut']) {
       await expect(page.getByRole('heading', { name: 'Read from a screen' })).toHaveCount(0);
       await expect(page.getByText('Set up the Control Center shortcut', { exact: true })).toHaveCount(0);
       await expect(page.getByText('Source and destination settings', { exact: true })).toHaveCount(0);
-      await expect(page.getByRole('combobox').first()).toBeVisible();
+      await expect(page.getByRole('combobox')).toHaveCount(0);
       await expect(page.getByRole('textbox')).toHaveValue('雖然很忙，但我还是来了。');
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: `/tmp/vocab-${method}-input.png`, fullPage: true });
     }
     await page.getByRole('button', { name: image ? 'Analyze selected text' : 'Analyze', exact: true }).click();
-    const reader = page.getByTestId('import-full-text-reader');
-    await expect(reader).toBeVisible();
-    await expect(reader.locator('article')).toHaveCount(image ? 0 : 1);
-    await expect(page.getByRole('dialog')).toHaveCount(image ? 1 : 0);
+    const reader = page.getByTestId('chinese-article-source');
+    await expect(reader).toHaveText('雖然很忙，但我还是来了。');
+    await expect(page.getByRole('list', { name: 'Sentences and translations' })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.screenshot({ path: `/tmp/vocab-${method}-result.png`, fullPage: true });
   });
 }

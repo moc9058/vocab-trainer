@@ -1,11 +1,13 @@
+import { canonical } from '../import-revisions.js';
+import { chineseArticleWritesEnabled, parseChineseAnalysis } from '../chinese-article.js';
 import { detailedImportSchema, EXPLANATION_INSTRUCTIONS } from '../import-explanation-config.js';
 import { validateMeaningUnits } from '../import-meaning-units.js';
 import { parseSourceOrigin, ingestionDigest } from '../import-ingestions.js';
 import { jobsConfigured, localJobs } from "../import-task-dispatch.js";
-import { planImportBatches, jobActive } from "../import-jobs.js";
+import { planImportBatches, jobActive, importSentenceTexts } from "../import-jobs.js";
 import { splitImportSource, appendImportPart, subdivideImportPart, ImportCheckpointError } from "../import-parts.js";
 import { sourceMatchesSentences } from "../import-reading-analysis.js";
-import { compactImportSchema, COMPACT_IMPORT_INSTRUCTIONS, IMPORT_ELEMENT_INSTRUCTIONS } from "../import-analysis-config.js";
+import { compactImportSchema, COMPACT_IMPORT_INSTRUCTIONS, IMPORT_ELEMENT_INSTRUCTIONS, CHINESE_ARTICLE_PROMPT, CHINESE_ARTICLE_SCHEMA } from "../import-analysis-config.js";
 import type { FastifyPluginAsync } from "fastify";
 import { callLLM, stripMarkdownFences } from "../llm.js";
 import { openSSE } from "../sse.js";
@@ -96,6 +98,7 @@ const importRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const { language } = request.params;
       const { text } = request.body;
+      if (language === "chinese" && chineseArticleWritesEnabled()) return reply.code(409).send({ code: "IMPORT_USE_JOB", message: "Refresh to start Chinese article analysis with the current reader." });
       if (text.length > 600) return reply.badRequest("Reload the page to use resumable article analysis for long sources.");
 
       if (!(await languageExists(language))) {
@@ -212,6 +215,15 @@ const importRoutes: FastifyPluginAsync = async (fastify) => {
         return appendImportPart(current, expected, analysis, existing, existingGrammar);
       });
       try {
+        if (language === "chinese" && chineseArticleWritesEnabled()) {
+          const sentenceTexts = importSentenceTexts(source, language);
+          const raw = source.trim() ? await callLLM({ system: CHINESE_ARTICLE_PROMPT, schema: CHINESE_ARTICLE_SCHEMA, tier: "full",
+            user: JSON.stringify({ target: source, sentenceTexts }), route: "import/analyze-part" }) : null;
+          const analysis = raw ? parseChineseAnalysis(source, JSON.parse(stripMarkdownFences(raw)), sentenceTexts)
+            : { chineseArticleVersion: 1 as const, paragraphs: [], words: [], grammar: [] };
+          if (Buffer.byteLength(JSON.stringify(analysis), "utf8") > 850_000) throw new ImportCheckpointError(413, "Analysis is too large. Import the remaining text in a separate article.");
+          return await checkpoint(analysis);
+        }
         if (!source.trim()) return await checkpoint({ paragraphs: [], words: [], grammar: [] });
         const config = await loadConfig();
         const prompt = config.analyzePrompts?.[language];
@@ -258,6 +270,9 @@ const importRoutes: FastifyPluginAsync = async (fastify) => {
       const { language, sessionId } = request.params;
       const session = await getImportSession(sessionId);
       if (!session || session.language !== language) return reply.notFound("Import session not found");
+      if (session.chineseArticle || session.paragraphs.some(p => p.sentences.some(s => s.chinese))) {
+        return reply.conflict("Use the Chinese article reader to complete missing fields.");
+      }
       if (session.activeRevisionId || jobActive(session.analysisState)) return reply.conflict("Pause analysis before generating an explanation.");
       const index = Number(request.params.sentenceIndex);
       if (!Number.isInteger(index) || index < 0) return reply.badRequest("Invalid sentence index");
@@ -386,6 +401,7 @@ const importRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.notFound(`Language '${language}' not found`);
       }
       const body = request.body;
+      if (language === "chinese" && chineseArticleWritesEnabled() && !body.analyzeAsJob && !body.analyzeInParts) return reply.conflict("Refresh to create a Chinese article.");
       if (Buffer.byteLength(JSON.stringify(body), "utf8") > 900_000) return reply.badRequest("Article is too large. Split it into smaller sections.");
       if ((body.analyzeInParts || body.analyzeAsJob) && (!body.text.trim() || body.text.length > MAX_TEXT_LENGTH)) return reply.badRequest("Source text must contain 1–8000 characters");
       const now = new Date().toISOString();
@@ -436,7 +452,7 @@ const importRoutes: FastifyPluginAsync = async (fastify) => {
   // `updatedAt` is stamped server-side.
   fastify.put<{
     Params: { language: string; sessionId: string };
-    Body: Partial<Omit<ImportSession, "id" | "language" | "createdAt" | "updatedAt">> & { analysisCheckpoint?: number; analysisRevision?: number };
+    Body: Partial<Omit<ImportSession, "id" | "language" | "createdAt" | "updatedAt">> & { analysisCheckpoint?: number; analysisRevision?: number; chineseReaderVersion?: number };
   }>(
     "/:language/sessions/:sessionId",
     {
@@ -444,6 +460,7 @@ const importRoutes: FastifyPluginAsync = async (fastify) => {
         body: {
           type: "object",
           properties: {
+            chineseReaderVersion: { type: "integer", enum: [1] },
             contentRevision: { type: "integer", minimum: 0 },
             analysisCheckpoint: { type: "integer", minimum: 0 },
             analysisRevision: { type: "integer", minimum: 0 },
@@ -472,7 +489,15 @@ const importRoutes: FastifyPluginAsync = async (fastify) => {
           if (current.activeRevisionId || (current.contentRevision ?? 0) !== (request.body.contentRevision ?? 0)) throw new ImportCheckpointError(409, "The article changed. Reload and compare your edits before retrying.");
           if (current.analysisJobRef && (jobActive(current.analysisState) || request.body.analysisRevision !== current.analysisRevision)) throw new ImportCheckpointError(409, "Pause analysis and reload before saving edits.");
           if (current.analysisProgress && ((request.body.text !== undefined && request.body.text !== current.text) || request.body.analysisCheckpoint !== current.analysisProgress.nextChunk)) throw new ImportCheckpointError(409, "Analysis progressed in another window. Reload before saving edits.");
-          const { analysisProgress: _progress, analysisCheckpoint: _checkpoint, analysisJobRef: _job, analysisRevision: _revision, analysisState: _state, contentRevision: _content, activeRevisionId: _active, latestRevisionId: _latest, ...updates } = request.body;
+          if (current.chineseArticle || current.paragraphs.some(p => p.sentences.some(s => s.chinese))) {
+            const { chineseReaderVersion, paragraphs, items, text } = request.body;
+            const legacyGrammar = (rows: ImportSession["items"]) => rows.filter(item => item.kind === "grammar");
+            if (chineseReaderVersion !== 1 || (paragraphs && canonical(paragraphs) !== canonical(current.paragraphs)) ||
+                (text !== undefined && text !== current.text) || (items && canonical(legacyGrammar(items)) !== canonical(legacyGrammar(current.items)))) {
+              throw new ImportCheckpointError(409, "Refresh to edit this version of the Chinese article.");
+            }
+          }
+          const { chineseReaderVersion: _reader, chineseArticle: _article, analysisProgress: _progress, analysisCheckpoint: _checkpoint, analysisJobRef: _job, analysisRevision: _revision, analysisState: _state, contentRevision: _content, activeRevisionId: _active, latestRevisionId: _latest, ...updates } = request.body;
           const next = { ...current, ...updates, contentRevision: (current.contentRevision ?? 0) + 1, updatedAt: new Date().toISOString() };
           if (Buffer.byteLength(JSON.stringify(next), "utf8") > 900_000) throw new ImportCheckpointError(413, "Article is too large. Split it into smaller sections.");
           return next;

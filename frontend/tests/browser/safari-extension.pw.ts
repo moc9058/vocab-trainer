@@ -33,7 +33,7 @@ test('selection button sends only an explicit click, preserves text and rejects 
   expect(await page.evaluate(() => (window as any).messages.length)).toBe(1);
 });
 
-test('extension panel freezes ingestion, starts durable analysis, lazily explains and saves using shared UI', async ({ page }) => {
+test('extension panel freezes ingestion, starts durable analysis, reads saved translations in the shared reader', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
     localStorage.setItem('uiLanguage', 'en');
@@ -54,7 +54,7 @@ test('extension panel freezes ingestion, starts durable analysis, lazily explain
       else if (m.path.endsWith('/sessions') && m.method === 'GET') result = { sessions: [], pool: { wordIds: [], grammarIds: [] } };
       else if (m.path.endsWith('/sessions') && m.method === 'POST') { session = { ...body, id: 'article', language: 'chinese', createdAt: '', updatedAt: '', contentRevision: 0 }; result = session; }
       else if (m.path.endsWith('/analysis-job')) {
-        session = { ...session, paragraphs: [{ sentences: [{ index: 0, text: original, readingAnalysis: { version: 1, sourceText: original, explanationLanguage: 'ja', overview: '', ambiguityNotes: [], occurrences: [], constructions: [] } }] }], analysisJobRef: { version: 2, jobId: 'article', generation: 1 }, analysisProgress: { version: 1, chunks: [original], nextChunk: 1 }, analysisState: 'completed' };
+        session = { ...session, paragraphs: [{ sentences: [{ index: 0, text: original, chinese: { sourceStart: 0, pinyin: 'Nǐ hǎo.', translations: { en: 'Hello.', ja: 'こんにちは。', ko: '안녕하세요.' }, words: [] } }] }], analysisJobRef: { version: 2, jobId: 'article', generation: 1 }, analysisProgress: { version: 1, chunks: [original], nextChunk: 1 }, analysisState: 'completed' };
         result = { id: 'article', generation: 1, state: 'completed', revision: 1, nextBatch: 1, totalBatches: 1, completedSentences: 1, pauseRequested: false, updatedAt: '' };
       } else if (m.path.endsWith('/explanation')) result = { sentenceIndex: 0, readingAnalysis: { version: 1, sourceText: original, explanationLanguage: 'ja', overview: '挨拶', ambiguityNotes: [], occurrences: [], constructions: [], comprehension: { meaning: 'こんにちは', skeleton: '', connection: '', nuances: [], meaningUnits: { version: 1, units: [{ text: original, meaning: 'こんにちは', role: '挨拶', range: { start: 0, end: 3 } }], flow: '一つの挨拶。' } } } };
       else if (m.path.endsWith('/sessions/article')) { if (m.method === 'PUT') session = { ...session, ...body, contentRevision: (session.contentRevision ?? 0) + 1 }; result = session; }
@@ -65,10 +65,12 @@ test('extension panel freezes ingestion, starts durable analysis, lazily explain
   await page.goto('/panel.html?context=test-context');
   await expect(page.getByText('你好。', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Analyze', exact: true }).click();
-  await expect(page.getByTestId('import-full-text-reader')).toBeVisible();
-  await page.getByRole('button', { name: 'Sentence explanation 1', exact: true }).click();
-  await expect(page.getByTestId('import-meaning-units')).toContainText('一つの挨拶。');
-  await expect.poll(() => page.evaluate(() => (window as any).calls.filter((m: any) => m.type === 'api' && m.method === 'PUT').length)).toBeGreaterThan(0);
+  await expect(page.getByTestId('chinese-article-source')).toHaveText('你好。');
+  const translations = page.getByRole('list', { name: 'Sentences and translations' });
+  await expect(translations).toContainText('Nǐ hǎo.');
+  await expect(translations).toContainText('Hello.');
+  await page.getByRole('button', { name: '日本語' }).click();
+  await expect(translations).toContainText('こんにちは。');
   const calls = await page.evaluate(() => (window as any).calls);
   const create = calls.find((m: any) => m.type === 'api' && m.method === 'POST' && m.path.endsWith('/sessions'));
   expect(calls.filter((m: any) => m.type === 'api' && m.method === 'POST' && m.path.endsWith('/sessions')).length).toBe(1);
@@ -76,7 +78,7 @@ test('extension panel freezes ingestion, starts durable analysis, lazily explain
   expect(JSON.parse(create.body).sourceOrigin.method).toBe('safari-selection');
   expect(calls.findIndex((m: any) => m.type === 'save-operation' && m.request)).toBeLessThan(calls.indexOf(create));
   expect(calls.some((m: any) => m.type === 'api' && /smart-add/.test(m.path))).toBe(false);
-  expect(calls.filter((m: any) => m.type === 'api' && /explanation$/.test(m.path)).length).toBe(1);
+  expect(calls.filter((m: any) => m.type === 'api' && (/explanation$/.test(m.path) || m.method === 'PUT')).length).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
