@@ -287,20 +287,22 @@ export default function CombinedQuizFilterModal({
     Promise.allSettled([getGroups(language), getGrammarGroups(language)])
       .then(([groupsResult, grammarGroupsResult]) => {
         if (groupsResult.status === "fulfilled") {
-          const wg = scopedGroups(groupsResult.value as WordGroup[], groupCategory);
+          const wg = scopedGroups(groupsResult.value as WordGroup[], groupCategory)
+            .filter(group => language !== "chinese" || !isMixed || group.category !== "B" || group.wordIds.length > 0);
           setAllWordGroups(wg);
           setSelectedWordGroupIds(new Set(wg.map((g: WordGroup) => g.id)));
           setWordGroupWeights(Object.fromEntries(wg.map((g: WordGroup) => [g.id, "1"])));
         }
         if (grammarGroupsResult.status === "fulfilled") {
-          const gg = scopedGroups(grammarGroupsResult.value as GrammarGroup[], groupCategory);
+          const gg = scopedGroups(grammarGroupsResult.value as GrammarGroup[], groupCategory)
+            .filter(group => language !== "chinese" || !isMixed || group.category !== "B" || group.grammarIds.length > 0);
           setAllGrammarGroups(gg);
           setSelectedGrammarGroupIds(new Set(gg.map((g) => g.id)));
           setGrammarGroupWeights(Object.fromEntries(gg.map((g) => [g.id, "1"])));
         }
       })
       .finally(() => setLoading(false));
-  }, [language, groupCategory]);
+  }, [language, groupCategory, isMixed]);
 
   function toggle(set: Set<string>, setFn: (s: Set<string>) => void, value: string) {
     const next = new Set(set);
@@ -389,11 +391,10 @@ export default function CombinedQuizFilterModal({
             groups.filter((g) => selected.has(g.id)).map((g) => [g.id, raw[g.id] ?? "1"])
           )
       );
-    // Send ids in `allGroups` order, NOT Set-iteration order: a Set reorders a group to the end
-    // when it is unchecked and rechecked, which would break the B-first rule the mixed quiz
-    // relies on. Deterministic for the single-category scopes too.
-    const orderedIds = (groups: { id: string }[], selected: Set<string>) =>
-      groups.filter((g) => selected.has(g.id)).map((g) => g.id);
+    const groupSelection = (groups: { id: string; category?: GroupCategory }[], selected: Set<string>) =>
+      groups.filter(group => selected.has(group.id) && (!isMixed || group.category !== "B")).map(group => group.id);
+    const wordGroupIds = groupSelection(allWordGroups, selectedWordGroupIds);
+    const grammarGroupIds = groupSelection(allGrammarGroups, selectedGrammarGroupIds);
     const p = categoryDomainWeights(mixDraft);
     return {
       domainWeights: { word: d.word, grammar: d.grammar },
@@ -417,8 +418,8 @@ export default function CombinedQuizFilterModal({
                 },
               },
               groups: {
-                word: serializeGroupWeightDraft(selectedWordGroupIds, wordGroupWeights),
-                grammar: serializeGroupWeightDraft(selectedGrammarGroupIds, grammarGroupWeights),
+                word: serializeGroupWeightDraft(wordGroupIds, wordGroupWeights),
+                grammar: serializeGroupWeightDraft(grammarGroupIds, grammarGroupWeights),
               },
             } satisfies MixWeightConfig,
           }
@@ -427,7 +428,7 @@ export default function CombinedQuizFilterModal({
       word: {
         topics: [],
         levels: [],
-        groupIds: orderedIds(allWordGroups, selectedWordGroupIds),
+        groupIds: wordGroupIds,
         groupWeights: weightsFor(
           allWordGroups,
           selectedWordGroupIds,
@@ -436,7 +437,7 @@ export default function CombinedQuizFilterModal({
         ),
       },
       grammar: {
-        groupIds: orderedIds(allGrammarGroups, selectedGrammarGroupIds),
+        groupIds: grammarGroupIds,
         groupWeights: weightsFor(
           allGrammarGroups,
           selectedGrammarGroupIds,
@@ -587,7 +588,7 @@ export default function CombinedQuizFilterModal({
                           }
                           active={bucketActive(cat, k)}
                         >
-                          {cat === "B" ? <p className="text-xs text-gray-500">{t("liveGroupBScope")}</p> : k === "word" ? (
+                          {cat === "B" ? <p className="text-xs text-gray-500">{t(language === "chinese" ? "liveChineseGroupBScope" : "liveGroupBScope")}</p> : k === "word" ? (
                             <GroupChecklist
                               title={t("groups")}
                               groups={categoryGroups(allWordGroups, cat)}

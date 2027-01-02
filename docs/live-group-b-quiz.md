@@ -10,12 +10,12 @@ old `/group-b-quiz` bookmarks redirect to `/mixed-quiz`. Article quiz APIs remai
 Since 2026-11-13, home Group A and article Group A/B buttons are hidden while their
 implementations and sessions are retained. The mixed quiz is labeled **Quiz**.
 
-The mixed quiz always reads **all** current category-B word and grammar groups on
-start, resume and weight updates. The client cannot restrict B by subgroup, explicit
-item IDs, flags or per-subgroup weights. All B subgroups have raw weight 1; the
-category A:B and within-category word:grammar ratios remain configurable. Setting a
-bucket's weight to 0 continues to exclude new questions from that bucket. Already
-pending questions retain the existing behavior of remaining in the tail.
+In Chinese, the mixed quiz reads a single live B membership on start, resume and
+weight updates. It draws uniformly within the B vocabulary pool and within the
+B grammar pool. The A:B and within-category word:grammar ratios remain configurable.
+A zero weight excludes new questions from that bucket. Existing pending questions
+remain eligible for the zero-weight tail. Other languages using the mixed API retain
+their group-aware B sampling.
 
 `combined_quiz_sessions/{language}__mixed` now stores `mixedScope.version = 1` and
 `wordA` / `grammarA` membership snapshots. These keep the chosen A pool fixed,
@@ -23,10 +23,10 @@ including its overlap with B. On resume the server combines that snapshot with
 live B membership and checks that the referenced word/grammar documents still exist.
 
 - Newly eligible B items are appended once, then the pending tail is reordered
-  with the saved ratios. New B groups are included automatically.
+  with the saved ratios. New members join automatically.
 - Answered attempts, scores, review boundaries and pending wrong-answer retries
   are preserved. An already answered item is not added again merely because it
-  appears in another B group.
+  is found in multiple legacy groups.
 - A pending item removed from B moves to its selected A bucket if it belongs to the
   A snapshot; otherwise it leaves the pending pool. **Exception:** an explicit
   removal from the mixed quiz retains it in `retainedWordA` / `retainedGrammarA`
@@ -37,7 +37,7 @@ live B membership and checks that the referenced word/grammar documents still ex
 
 Existing **in-progress** cloud sessions migrate lazily on their first resume after
 deployment. Their stored A group selection and original question IDs reconstruct
-an A snapshot, and all current B groups replace their old B selection. Existing
+an A snapshot. In Chinese, the old B buckets collapse into one per domain. Existing
 `mixWeights` preserve the user's category/domain ratios; older sessions without
 those inputs infer ratios from their effective weights. An A/B category with no
 recoverable old weight uses a default of 1. No bulk database rewrite or destructive
@@ -54,8 +54,9 @@ Grading sends `startedAt`, a UUID `operationId`, and `removeFromGroupB` with the
 answer through the serial outbox. Ending a sitting with a marked, ungraded card
 uses `POST /api/mixed-quiz/remove-from-b` with the same identifiers and no grade.
 
-`commitMixedQuizOperation` commits group `arrayRemove` writes, the session, domain
-progress, and an operation receipt in one Firestore transaction. Receipts live in
+`commitMixedQuizOperation` commits the B removal, session, domain progress and
+operation receipt in one Firestore transaction. A Chinese removal sets
+`inGroupB: false` on the record. Receipts live in
 `combined_quiz_sessions/{sessionKey}/operations/{operationId}`. Replaying an operation
 cannot grade twice; reusing its ID for different input, or targeting a replaced
 session, returns 409. Resume, review-boundary and weight writes also use a session
@@ -111,7 +112,7 @@ Weight edits wait until the outbox has no pending or unacknowledged failed write
 | Persisted session fields | `backend/src/types.ts`, `backend/src/firestore.ts`, `frontend/src/types.ts` |
 | Setup, compact B display and mid-session weights | `frontend/src/components/CombinedQuizFilterModal.tsx`, `CombinedQuizTaking.tsx` |
 | Fresh resume fetch and retired-route redirect | `frontend/src/components/Dashboard.tsx` |
-| Equal B subgroup inputs in the client fold | `frontend/src/utils/quizGroupScope.ts` |
+| Client weight inputs and category/domain folding | `frontend/src/utils/quizGroupScope.ts` |
 | Scope regression tests | `backend/src/mixed-quiz-scope.test.ts` |
 | Atomic removal/grade and sampling | `backend/src/mixed-operations.ts`, `frontend/src/utils/mixedOperations.ts`, `firestore.ts:commitMixedQuizOperation` |
 | API lifecycle regression | `backend/scripts/tests/mixed-quiz-routes.test.ts` |
@@ -155,7 +156,7 @@ For Windows PowerShell:
 .\deploy.ps1 vocab-trainer-490014 asia-northeast1
 ```
 
-The live B quiz change requires no config-upload flag or separate database migration.
+The flat Chinese B rollout needs no config upload or database migration.
 Run deployment from an environment with working Docker, gcloud and Google Cloud
 authentication. Later source prompt/schema changes have their own upload requirements;
 see [source revisions](source-revisions.md). This command is deployment guidance,

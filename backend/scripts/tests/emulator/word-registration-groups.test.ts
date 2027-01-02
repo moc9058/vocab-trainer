@@ -52,17 +52,19 @@ mock.module("../../../src/llm.js", { namedExports: {
   },
 } });
 await db.doc("config/vocabulary").set({ smartAddSchema: {}, smartAddPrompts: { default: "Generate word definitions" }, segmentPrompt: "", segmentSchema: {} });
+await db.doc("config/grammar").set({});
 const storage = await import("../../../src/firestore.js");
 const app = Fastify();
 await app.register(sensible);
 await app.register((await import("../../../src/routes/vocab.js")).default, { prefix: "/api/vocab" });
+await app.register((await import("../../../src/routes/grammar.js")).default, { prefix: "/api/grammar" });
 const seed = async (id: string, createdAt: string, category?: "A" | "B", language = "chinese", order = 0) => {
   await db.doc(`word_groups/${id}`).set({ id, language, name: id, wordIds: [], createdAt, order, ...(category ? { category } : {}) });
 };
 const create = (term: string, groups: Record<string, unknown> = {}) => app.inject({ method: "POST", url: "/api/vocab/chinese/smart-add", payload: { term, ...groups } });
 const members = async (id: string) => (await db.doc(`word_groups/${id}`).get()).data()!.wordIds as string[];
 
-test("registration chooses a required A home and atomically attaches requested B groups", async () => {
+test("registration chooses an A home and supports flat Chinese B with older clients", async () => {
   try {
     await storage.createLanguage("chinese");
     const missing = await create("missing-A");
@@ -127,9 +129,10 @@ test("registration chooses a required A home and atomically attaches requested B
     const id = explicit.json().id;
     assert.ok((await members("old-a")).includes(id));
     assert.equal((await members("new-a")).includes(id), false);
-    assert.equal((await members("b1")).filter(item => item === id).length, 1);
-    assert.ok((await members("b2")).includes(id));
+    assert.deepEqual(await members("b1"), []);
+    assert.deepEqual(await members("b2"), []);
     const stored = (await db.doc(`words/${id}`).get()).data()!;
+    assert.equal(stored.inGroupB, true);
     assert.equal(typeof stored.addedToGroupAAt, "string");
     assert.equal(typeof stored.addedToGroupBAt, "string");
     assert.equal("groupIds" in stored, false);
@@ -140,7 +143,7 @@ test("registration chooses a required A home and atomically attaches requested B
     const onlyB = await create("only-b", { groupBIds: ["b1"] });
     assert.equal(onlyB.statusCode, 201, onlyB.body);
     assert.ok((await members("new-a")).includes(onlyB.json().id));
-    assert.ok((await members("b1")).includes(onlyB.json().id));
+    assert.equal((await db.doc(`words/${onlyB.json().id}`).get()).data()?.inGroupB, true);
     // Default is resolved again at commit, not frozen before a long generation.
     duringGeneration = () => seed("newest-a", "2026-12-01", "A", "chinese", 99);
     const changedDefault = await create("new-default");
@@ -172,7 +175,50 @@ test("registration chooses a required A home and atomically attaches requested B
     const same = await db.collection("words").where("term", "==", "same-term").get();
     assert.equal(same.size, 1);
     assert.ok((await members("newest-a")).includes(same.docs[0].id));
-    assert.ok((await members("b1")).includes(same.docs[0].id));
+    assert.equal(same.docs[0].data().inGroupB, true);
+
+    // The same existing member in multiple saved groups appears once, until
+    // an explicit removal overrides both historical memberships.
+    const legacyId = automatic.json().id;
+    await db.doc("word_groups/b1").update({ wordIds: [legacyId] });
+    await seed("b2", "2026-11-02", "B");
+    await db.doc("word_groups/b2").update({ wordIds: [legacyId, "deleted-word"] });
+    const wordPool = async () => (await app.inject("/api/vocab/chinese/groups")).json()
+      .filter((group: { category?: string }) => group.category === "B");
+    assert.deepEqual((await wordPool()).map((group: { id: string }) => group.id), ["__groupB"]);
+    assert.equal((await wordPool())[0].wordIds.filter((item: string) => item === legacyId).length, 1);
+    assert.ok(!(await wordPool())[0].wordIds.includes("deleted-word"));
+    const compatibilityGroup = await app.inject({ method: "POST", url: "/api/vocab/chinese/groups",
+      payload: { name: "Outdated named destination", category: "B" } });
+    assert.equal(compatibilityGroup.json().id, "__groupB");
+    assert.equal((await app.inject({ method: "DELETE", url: "/api/vocab/chinese/groups/b1" })).statusCode, 400);
+    const legacyRemoval = await app.inject({ method: "POST", url: "/api/vocab/chinese/groups/b1/words",
+      payload: { wordIds: [legacyId], action: "remove" } });
+    assert.equal(legacyRemoval.statusCode, 200, legacyRemoval.body);
+    assert.ok(!(await wordPool())[0].wordIds.includes(legacyId));
+    assert.deepEqual(await members("b2"), [legacyId, "deleted-word"]);
+    const memberUrl = `/api/vocab/chinese/group-b/members/${legacyId}`;
+    const addAgain = await app.inject({ method: "PUT", url: memberUrl, payload: { inGroupB: true } });
+    assert.equal(addAgain.statusCode, 200, addAgain.body);
+    assert.ok((await wordPool())[0].wordIds.includes(legacyId));
+    await storage.modifyWordGroupMembers("new-a", [legacyId], "remove");
+    assert.ok(!(await wordPool())[0].wordIds.includes(legacyId));
+
+    await db.doc("grammar_items/pattern").set({ language: "chinese", statement: "把+O+V" });
+    for (const [groupId, category] of [["ga1", "A"], ["ga2", "A"], ["gb1", "B"], ["gb2", "B"]]) {
+      await db.doc(`grammar_groups/${groupId}`).set({
+        id: groupId, language: "chinese", name: groupId, category, createdAt: "2026-10-01", grammarIds: ["pattern"],
+      });
+    }
+    const grammarPool = async () => (await storage.getGrammarGroups("chinese")).find(group => group.category === "B")?.grammarIds;
+    assert.deepEqual(await grammarPool(), ["pattern"]);
+    await storage.modifyGrammarGroupMembers("ga1", ["pattern"], "remove");
+    assert.deepEqual(await grammarPool(), ["pattern"]);
+    await storage.deleteGrammarGroup("ga2");
+    assert.deepEqual(await grammarPool(), []);
+    assert.equal((await db.doc("grammar_items/pattern").get()).data()?.inGroupB, false);
+    const rejected = await app.inject({ method: "PUT", url: "/api/grammar/chinese/group-b/members/pattern", payload: { inGroupB: true } });
+    assert.equal(rejected.statusCode, 400, rejected.body);
   } finally {
     await app.close();
     await db.terminate();

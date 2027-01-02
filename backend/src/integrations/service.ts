@@ -8,6 +8,7 @@ import { connectionBound, IntegrationOperationStore, type IntegrationOperation }
 import { operationScopes, type IntegrationDispatcher, type IntegrationPrincipal } from './mcp.js';
 import { parseToolInput, type ActionName } from './contracts.js';
 import { DomainError, versionOf } from './domain.js';
+import { chineseGroupB, chineseGroupBMemberIds, hasChineseGroupB, isChineseGroupBAlias, readChineseGroupBIds } from '../chinese-group-b.js';
 import type { LibraryOAuth } from './oauth.js';
 type Data = Record<string, any>;
 export function operationResult(op: IntegrationOperation) {
@@ -90,39 +91,55 @@ export class LibraryIntegrationService implements IntegrationDispatcher {
       const word = name === 'get_word'; const collection = this.db.collection(word ? 'words' : 'grammar_items');
       const doc = await collection.doc(input.itemId).get();
       if (!doc.exists || doc.data()!.language !== 'chinese') throw new DomainError('NOT_FOUND');
-      const { exampleIds = [], appearsInIds = [], examples: legacyExamples = [], ...data } = doc.data()!;
+      const { exampleIds = [], appearsInIds = [], examples: legacyExamples = [], inGroupB: storedMembership, ...data } = doc.data()!;
       const groups = await this.db.collection(word ? 'word_groups' : 'grammar_groups').where('language','==','chinese').get();
+      const members = word ? 'wordIds' : 'grammarIds';
+      const inGroupB = hasChineseGroupB(storedMembership, chineseGroupBMemberIds(groups.docs, members, 'B').has(doc.id));
       const context = [name,input.itemId,versionOf(doc)]; const offset = this.cursor(input.cursor,context);
       const ids = [...new Set([...exampleIds,...appearsInIds])] as string[];
       const selected = ids.slice(offset,offset+10);
       const examples = selected.length ? await this.db.getAll(...selected.map(id => this.db.collection('example_sentences').doc(id))) : [];
       const entries = examples.filter(d => d.exists && d.data()!.language === 'chinese').map(d => ({ id: d.id, ...d.data()!, ownership: exampleIds.includes(d.id) ? 'owned' : 'referenced' }));
       const more = offset+10 < ids.length;
-      result = { id: doc.id, kind: word ? 'word' : 'grammar', language: 'chinese', version: versionOf(doc), data,
-        groups: groups.docs.filter(d => (d.data()[word ? 'wordIds' : 'grammarIds'] ?? []).includes(doc.id)).map(d => ({ id: d.id, name: d.data().name, category: d.data().category ?? 'A' })),
+      const membership = groups.docs.filter(d => d.data().category !== 'B' && (d.data()[members] ?? []).includes(doc.id))
+        .map(d => ({ id: d.id, name: d.data().name, category: 'A' }));
+      result = { id: doc.id, kind: word ? 'word' : 'grammar', language: 'chinese', version: versionOf(doc), data, inGroupB,
+        groups: inGroupB ? [...membership, chineseGroupB] : membership,
         examples: entries.length ? entries : ids.length ? [] : legacyExamples.slice(offset,offset+10), hasMore: more,
         nextCursor: more ? `${offset+10}.${this.sign(offset+10,context)}` : null };
     } else if (name === 'list_groups') {
       const context = [name,input.kind,input.category ?? null]; const offset = this.cursor(input.cursor,context);
       const docs = await this.db.collection(input.kind === 'word' ? 'word_groups' : 'grammar_groups').where('language','==','chinese').get();
-      const items = docs.docs.map(d => ({ id: d.id, name: d.data().name, category: d.data().category ?? 'A', createdAt: d.data().createdAt }))
-        .filter(g => !input.category || g.category === input.category).sort((a,b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+      const aGroups = docs.docs.filter(d => d.data().category !== 'B')
+        .map(d => ({ id: d.id, name: d.data().name as string, category: 'A', createdAt: d.data().createdAt as string }))
+        .sort((a,b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+      const items = input.category === 'A' ? aGroups : input.category === 'B' ? [chineseGroupB] : [...aGroups, chineseGroupB];
       result = this.page(items,offset,input.limit,context);
     } else if (name === 'search_words' || name === 'search_grammar') {
       const word = name === 'search_words'; const { cursor: _cursor, ...filters } = input;
       const context = [name,filters]; const offset = this.cursor(input.cursor,context);
       let items: Data[]; let more: boolean;
       let memberIds: string[] | undefined;
-      if (input.groupId) {
-        const group = await this.db.collection(word ? 'word_groups' : 'grammar_groups').doc(input.groupId).get();
-        if (!group.exists || group.data()!.language !== 'chinese') throw new DomainError('INVALID_GROUP');
-        memberIds = group.data()![word ? 'wordIds' : 'grammarIds'] ?? [];
+      if (input.groupId && input.match === 'exact' && input.query) {
+        const groups = await this.db.collection(word ? 'word_groups' : 'grammar_groups').where('language', '==', 'chinese').get();
+        const members = word ? 'wordIds' : 'grammarIds';
+        if (isChineseGroupBAlias(input.groupId, groups.docs)) {
+          memberIds = await readChineseGroupBIds(this.db, word ? 'word' : 'grammar', chineseGroupBMemberIds(groups.docs, members, 'B'));
+        } else {
+          const group = groups.docs.find(doc => doc.id === input.groupId);
+          if (!group) throw new DomainError('INVALID_GROUP');
+          memberIds = group.data()[members] ?? [];
+        }
       }
       if (input.match === 'exact' && input.query) {
         const docs = await this.db.collection(word ? 'words' : 'grammar_items').where('language','==','chinese').where(word ? 'term' : 'statement','==',input.query).get();
         items = docs.docs.filter(d => !memberIds || memberIds.includes(d.id)).map(d => ({ id: d.id,...d.data() }));
         items = items.slice(offset,offset+input.limit+1); more = items.length > input.limit; items = items.slice(0,input.limit);
       } else {
+        if (input.groupId && input.groupId !== chineseGroupB.id) {
+          const doc = await this.db.collection(word ? 'word_groups' : 'grammar_groups').doc(input.groupId).get();
+          if (doc.data()?.language !== 'chinese') throw new DomainError('INVALID_GROUP');
+        }
         const getter = word ? getWords : getGrammarItems;
         const response = await getter('chinese',{ search: input.query, searchIn: input.searchIn, groupId: input.groupId },{ page: Math.floor(offset/input.limit)+1, limit: input.limit });
         items = response.items; more = offset+items.length < response.total;

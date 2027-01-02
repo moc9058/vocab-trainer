@@ -9,6 +9,7 @@ import {
   getGroups,
   createGroup,
   checkTerms,
+  setChineseWordGroupB,
   uploadWordDrafts,
   deleteWordDraft,
 } from "../api/vocab";
@@ -67,7 +68,7 @@ const CONCURRENCY = 4;
 
 type QueueItem =
   | { id: string; type: "create"; term: string; language: string; payload: SmartAddPayload; reuseExisting?: boolean; groupNames?: string[]; draftId?: string; onSettled?: WordCreateOptions["onSettled"] }
-  | { id: string; type: "update"; term: string; language: string; wordId: string; updates: Partial<Word>; groupsToAdd: string[]; groupsToRemove: string[] };
+  | { id: string; type: "update"; term: string; language: string; wordId: string; updates: Partial<Word>; groupsToAdd: string[]; groupsToRemove: string[]; inGroupB?: boolean };
 
 export interface QueueResult {
   id: string;
@@ -107,20 +108,32 @@ async function processItem(item: QueueItem): Promise<{ wordId?: string; article?
       return { wordId: "id" in article ? article.id : undefined, article };
     }
     let wordId: string;
+    let reused = false;
     const lookup = async () => (await checkTerms(item.language, [item.term.trim()])).existing[item.term.trim()];
     // An import retry first resolves an earlier write whose response may have been lost.
     const known = item.reuseExisting ? await lookup() : undefined;
     try {
       wordId = known ?? (await smartAddWord(item.language, item.payload)).id;
+      reused = !!known;
     } catch (err) {
       const conflict = err instanceof ApiError && err.status === 409;
       if (!((item.draftId && conflict) || (item.reuseExisting && (conflict || isRetryableError(err))))) throw err;
       const recovered = await lookup();
       if (!recovered) throw err;
       wordId = recovered;
+      reused = true;
     }
     try {
-      const groupIds = [...new Set([...(item.payload.groupIds ?? []), ...(item.payload.groupBIds ?? [])])];
+      let groupIds = [...new Set([...(item.payload.groupIds ?? []), ...(item.payload.groupBIds ?? [])])];
+      const addToChineseB = item.language === "chinese" && item.payload.inGroupB === true;
+      if (reused && addToChineseB && item.reuseExisting) {
+        const groups = await getGroups(item.language);
+        if (groups.some(group => group.category !== "B" && group.wordIds.includes(wordId))) groupIds = [];
+        else if (!groupIds.length) {
+          const home = groups.find(group => group.category !== "B");
+          if (home) groupIds = [home.id];
+        }
+      }
       if (groupIds.length > 0) {
         await Promise.all(
           groupIds.map((groupId) =>
@@ -134,12 +147,13 @@ async function processItem(item: QueueItem): Promise<{ wordId?: string; article?
           const existing = await getGroups(item.language);
           for (const name of names) {
             const group =
-              existing.find((g) => g.name === name) ??
+              existing.find((g) => (item.language !== "chinese" || g.category !== "B") && g.name === name) ??
               (await createGroup(item.language, name));
             await modifyGroupMembers(item.language, group.id, [wordId], "add");
           }
         });
       }
+      if (reused && addToChineseB) await setChineseWordGroupB(wordId, true);
       // Retire the source draft only after the word and its groups all succeeded,
       // so a failed registration keeps the draft available for another attempt.
       if (item.draftId) {
@@ -159,6 +173,7 @@ async function processItem(item: QueueItem): Promise<{ wordId?: string; article?
   await Promise.all(
     item.groupsToRemove.map((gid) => modifyGroupMembers(item.language, gid, [item.wordId], "remove"))
   );
+  if (item.inGroupB !== undefined) await setChineseWordGroupB(item.wordId, item.inGroupB);
   return {};
 }
 
@@ -295,10 +310,11 @@ export function useWordQueue() {
     updates: Partial<Word>,
     groupsToAdd: string[],
     groupsToRemove: string[],
+    inGroupB?: boolean,
   ) => {
     setQueue((prev) => [
       ...prev,
-      { id: crypto.randomUUID(), type: "update", term, language, wordId, updates, groupsToAdd, groupsToRemove },
+      { id: crypto.randomUUID(), type: "update", term, language, wordId, updates, groupsToAdd, groupsToRemove, inGroupB },
     ]);
   }, []);
 

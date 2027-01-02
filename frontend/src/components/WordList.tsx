@@ -1,11 +1,12 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useI18n } from "../i18n/context";
 import { useSettings } from "../settings/context";
-import { getWords, getWord, getFilters, updateWord, deleteWord, checkTerms, smartAddWord, syncSegmentLinks, getGroups, modifyGroupMembers, removeWordFromGroupB, getWordDrafts, uploadWordDrafts, updateWordDraft, deleteWordDraft } from "../api/vocab";
+import { getWords, getWord, getFilters, updateWord, deleteWord, checkTerms, smartAddWord, syncSegmentLinks, getGroups, modifyGroupMembers, removeWordFromGroupB, setChineseWordGroupB, getWordDrafts, uploadWordDrafts, updateWordDraft, deleteWordDraft } from "../api/vocab";
 import SearchPreviewInput from "./SearchPreviewInput";
 import { useSearchIndex, invalidateSearchIndex } from "../hooks/useSearchIndex";
 import GroupPickerModal from "./GroupPickerModal";
 import GroupBSelect from "./GroupBSelect";
+import GroupBMembership from "./GroupBMembership";
 import RubyText from "./RubyText";
 import WordFormModal from "./WordFormModal";
 import SmartAddWordModal from "./SmartAddWordModal";
@@ -20,6 +21,7 @@ type SmartAddPayload = {
   examples?: { sentence: string; translation: string; userSplits?: string[]; segments?: { text: string; transliteration?: string; id?: string }[] }[];
   level?: string;
   groupIds?: string[];
+  inGroupB?: boolean;
 };
 
 interface Props {
@@ -28,7 +30,7 @@ interface Props {
   initialSearch?: string;
   refreshSignal?: number;
   onQueue?: (term: string, language: string, payload: SmartAddPayload, opts?: { groupNames?: string[]; draftId?: string }) => void;
-  onQueueEdit?: (term: string, language: string, wordId: string, updates: Partial<Word>, groupsToAdd: string[], groupsToRemove: string[]) => void;
+  onQueueEdit?: (term: string, language: string, wordId: string, updates: Partial<Word>, groupsToAdd: string[], groupsToRemove: string[], inGroupB?: boolean) => void;
   pendingTerms?: Set<string>;
   succeededTerms?: Set<string>;
   /** Word queue's pending draft IDs — marks drafts whose registration is in
@@ -116,6 +118,7 @@ export default function WordList({ language, initialExpandId, initialSearch, ref
   const [draftGroupId, setDraftGroupId] = useState<string>("");
   // Category-B groups every draft registration additionally joins.
   const [draftGroupBIds, setDraftGroupBIds] = useState<string[]>([]);
+  const [draftInGroupB, setDraftInGroupB] = useState(false);
   const draftGroupTouchedRef = useRef(false);
 
   // refreshSignal keeps the panel in sync with the queue: successful
@@ -219,7 +222,8 @@ export default function WordList({ language, initialExpandId, initialSearch, ref
         topics: draft.topics && draft.topics.length > 0 ? draft.topics : undefined,
         examples: examples.length > 0 ? examples : undefined,
         level: draft.level || undefined,
-        groupIds: [...new Set([...(draftGroupId ? [draftGroupId] : []), ...draftGroupBIds])],
+        groupIds: [...new Set([...(draftGroupId ? [draftGroupId] : []), ...(isChinese ? [] : draftGroupBIds)])],
+        inGroupB: isChinese && draftInGroupB ? true : undefined,
       },
       { draftId: draft.id },
     );
@@ -264,9 +268,9 @@ export default function WordList({ language, initialExpandId, initialSearch, ref
     return () => clearTimeout(timer);
   }, [search]);
 
-  async function handleUpdateWord(data: Omit<Word, "id"> & { id?: string; groupIds?: string[]; groupBIds?: string[] }) {
+  async function handleUpdateWord(data: Omit<Word, "id"> & { id?: string; groupIds?: string[]; groupBIds?: string[]; inGroupB?: boolean }) {
     if (!data.id) return;
-    const { id, groupIds, groupBIds, ...updates } = data;
+    const { id, groupIds, groupBIds, inGroupB, ...updates } = data;
     const updatedWord = await updateWord(language, id, updates);
     // Direct in-list edits don't bump refreshSignal — refresh the preview here.
     invalidateSearchIndex("word", language);
@@ -302,6 +306,12 @@ export default function WordList({ language, initialExpandId, initialSearch, ref
         );
       }
     }
+    if (inGroupB !== undefined) await setChineseWordGroupB(id, inGroupB);
+    if (language === "chinese" && (groupIds || inGroupB !== undefined)) {
+      const latest = await getGroups(language);
+      setGroups(categoryGroups(latest, "A"));
+      setGroupsB(categoryGroups(latest, "B"));
+    }
     silentRefreshRef.current = true;
     await fetchData();
     if (expandedId === id) {
@@ -309,10 +319,11 @@ export default function WordList({ language, initialExpandId, initialSearch, ref
     }
   }
 
-  function handleQueueEditWord(data: Omit<Word, "id"> & { id: string; groupIds: string[]; groupBIds: string[] }) {
+  function handleQueueEditWord(data: Omit<Word, "id"> & { id: string; groupIds?: string[]; groupBIds?: string[]; inGroupB?: boolean }) {
     if (!onQueueEdit) return;
-    const { id, groupIds: selectedGroupIds, groupBIds: selectedGroupBIds, ...updates } = data;
-    const diff = (selected: string[], pool: WordGroup[]) => {
+    const { id, groupIds: selectedGroupIds, groupBIds: selectedGroupBIds, inGroupB, ...updates } = data;
+    const diff = (selected: string[] | undefined, pool: WordGroup[]) => {
+      if (!selected) return { toAdd: [], toRemove: [] };
       const original = new Set(pool.filter((g) => g.wordIds.includes(id)).map((g) => g.id));
       const selectedSet = new Set(selected);
       return {
@@ -324,7 +335,7 @@ export default function WordList({ language, initialExpandId, initialSearch, ref
     const b = diff(selectedGroupBIds, groupsB);
     // The queue's update worker runs adds strictly before removes, so the A and B
     // diffs can share the same two arrays.
-    onQueueEdit(data.term, language, id, updates, [...a.toAdd, ...b.toAdd], [...a.toRemove, ...b.toRemove]);
+    onQueueEdit(data.term, language, id, updates, [...a.toAdd, ...b.toAdd], [...a.toRemove, ...b.toRemove], inGroupB);
   }
 
   async function handleDeleteWord(wordId: string) {
@@ -470,7 +481,7 @@ export default function WordList({ language, initialExpandId, initialSearch, ref
       const removed = new Set(removedFromGroupIds);
       setGroupsB((prev) =>
         prev.map((g) =>
-          removed.has(g.id) ? { ...g, wordIds: g.wordIds.filter((id) => id !== wordId) } : g
+          (language === "chinese" || removed.has(g.id)) ? { ...g, wordIds: g.wordIds.filter((id) => id !== wordId) } : g
         )
       );
     } catch {
@@ -886,8 +897,8 @@ export default function WordList({ language, initialExpandId, initialSearch, ref
                 onClick={() => jsonFileInputRef.current?.click()}>{uploading ? "…" : t("uploadDraftsJson")}</button>
               <button className="app-button app-button-secondary"
                 onClick={() => setShowGroupPicker({ wordIds: [], manage: true })}>{t("manageGroups")}</button>
-              <button className="app-button app-button-secondary"
-                onClick={() => setShowGroupPicker({ wordIds: [], manage: true, category: "B" })}>{t("manageGroupB")}</button>
+              {language !== "chinese" && <button className="app-button app-button-secondary"
+                onClick={() => setShowGroupPicker({ wordIds: [], manage: true, category: "B" })}>{t("manageGroupB")}</button>}
             </div>
           </details>
         </div>
@@ -1019,12 +1030,9 @@ export default function WordList({ language, initialExpandId, initialSearch, ref
             </div>
             {onQueue && (
               <div className="mb-2">
-                <GroupBSelect
-                  kind="word"
-                  language={language}
-                  selectedIds={draftGroupBIds}
-                  onChange={setDraftGroupBIds}
-                />
+                {language === "chinese"
+                  ? <GroupBMembership checked={draftInGroupB} onChange={setDraftInGroupB} />
+                  : <GroupBSelect kind="word" language={language} selectedIds={draftGroupBIds} onChange={setDraftGroupBIds} />}
               </div>
             )}
             {draftsOpen && (
@@ -1302,6 +1310,7 @@ export default function WordList({ language, initialExpandId, initialSearch, ref
             draftGroupId ? [groups.find((g) => g.id === draftGroupId)?.name ?? ""].filter(Boolean) : undefined
           }
           initialGroupBIds={draftGroupBIds}
+          initialInGroupB={language === "chinese" && draftInGroupB}
           draftId={reviewingDraft.id}
           onQueue={onQueue}
           pendingTerms={pendingTerms}
@@ -1634,7 +1643,8 @@ function WordSegmentEditor({ editMode }: { editMode: WordSegmentEdit }) {
   );
 }
 
-function LibraryMembership({ expanded, groupAName, groupBNames }: {
+function LibraryMembership({ expanded, groupAName, groupBNames, chinese }: {
+  chinese: boolean;
   expanded: boolean;
   groupAName?: string;
   groupBNames?: string[];
@@ -1644,7 +1654,7 @@ function LibraryMembership({ expanded, groupAName, groupBNames }: {
   return (
     <span className="app-meta mt-1 grid min-w-0 gap-1">
       {groupAName && <span className={expanded ? "text-indigo-200" : "truncate text-indigo-200"}>{t("categoryALabel")} · {groupAName}</span>}
-      {groupBNames?.length ? <span className={expanded ? "text-amber-200" : "truncate text-amber-200"}>{t("categoryBLabel")} · {groupBNames.join(", ")}</span> : null}
+      {groupBNames?.length ? <span className={expanded ? "text-amber-200" : "truncate text-amber-200"}>{t("categoryBLabel")}{!chinese && ` · ${groupBNames.join(", ")}`}</span> : null}
     </span>
   );
 }
@@ -1727,7 +1737,7 @@ function WordCard({
             </button>
           </h3>
           {defText && <p className="library-meaning">{defText}</p>}
-          <LibraryMembership expanded={expanded} groupAName={groupAName} groupBNames={groupBNames} />
+          <LibraryMembership expanded={expanded} groupAName={groupAName} groupBNames={groupBNames} chinese={currentIsoCode === "zh"} />
         </div>
       </div>
       {expanded && (
@@ -2048,7 +2058,7 @@ function WordRow({
               {word.transliteration && <span className="ml-1 text-sm text-gray-400">({word.transliteration})</span>}
             </button>
           </h3>
-          <LibraryMembership expanded={expanded} groupAName={groupAName} groupBNames={groupBNames} />
+          <LibraryMembership expanded={expanded} groupAName={groupAName} groupBNames={groupBNames} chinese={currentIsoCode === "zh"} />
         </td>
         <td className="py-2 pr-4"><span className="library-meaning">{defText}</span></td>
         <td className="py-2 text-gray-400">{word.level ?? "—"}</td>

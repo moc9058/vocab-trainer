@@ -104,6 +104,7 @@ export function smartAddWord(
     level?: string;
     groupIds?: string[];
     groupBIds?: string[];
+    inGroupB?: boolean;
   }
 ): Promise<Word & { generatedWords?: Word[] }> {
   return postJson(`/api/vocab/${encodeURIComponent(language)}/smart-add`, data);
@@ -173,7 +174,10 @@ export function createGroup(
   return postJson(`/api/vocab/${encodeURIComponent(language)}/groups`, { name, ...(category ? { category } : {}) });
 }
 
-/** Group B quiz "3" key — drop the word from every category-B group it belongs to. */
+export function setChineseWordGroupB(wordId: string, inGroupB: boolean): Promise<{ inGroupB: boolean }> {
+  return putJson(`/api/vocab/chinese/group-b/members/${encodeURIComponent(wordId)}`, { inGroupB });
+}
+
 export function removeWordFromGroupB(
   language: string,
   wordId: string

@@ -130,7 +130,10 @@ export function createGrammarGroup(
   return postJson(`/api/grammar/${encodeURIComponent(language)}/groups`, { name, ...(category ? { category } : {}) });
 }
 
-/** Group B quiz "3" key — drop the grammar item from every category-B group it belongs to. */
+export function setChineseGrammarGroupB(grammarId: string, inGroupB: boolean): Promise<{ inGroupB: boolean }> {
+  return putJson(`/api/grammar/chinese/group-b/members/${encodeURIComponent(grammarId)}`, { inGroupB });
+}
+
 export function removeGrammarFromGroupB(
   language: string,
   grammarId: string

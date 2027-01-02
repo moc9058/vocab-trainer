@@ -147,6 +147,22 @@ test("whole-article gap repair persists and Add is the only path to a word write
   await expect(page.getByRole("dialog").getByRole("status")).toContainText("added");
   const submit = requests.find(request => request.path.endsWith("/article-word"));
   expect(submit?.body).toEqual({ sessionId: "article", sentenceIndex: 1, occurrenceId: particle.id, destination: "A",
-    contentRevision: expect.any(Number), groupIds: [], groupBIds: [] });
+    contentRevision: expect.any(Number), groupIds: [] });
   expect(requests.some(request => request.path.endsWith("/smart-add"))).toBe(false);
+});
+
+test("legacy saved destinations do not gate direct Group B registration", async ({ page }) => {
+  const session = fixture();
+  session.groupBNames = ["Old reading subgroup"];
+  const requests = await setup(page, session);
+  const source = page.getByTestId("chinese-article-source");
+  await source.getByRole("button", { name: "书", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Add to library" }).click();
+  await expect(dialog.getByText("Old reading subgroup", { exact: true })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Add to Group B", exact: true }).click();
+  await expect(dialog.getByRole("status")).toContainText("added");
+  const submit = requests.find(request => request.path.endsWith("/article-word"));
+  expect(submit?.body).toMatchObject({ destination: "B", groupIds: [] });
+  expect(submit?.body).not.toHaveProperty("groupBIds");
 });

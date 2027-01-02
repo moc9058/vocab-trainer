@@ -51,7 +51,7 @@ function fillPlaceholders(template: string, vars: Record<string, string>): strin
 }
 
 
-export interface WordRegistrationInput { term: string; sourceContext?: import("../types.js").ImportSourceContext; transliteration?: string; definitions?: import("../types.js").WordMeaning[]; topics?: string[]; examples?: { sentence: string; translation: string | Record<string,string>; userSplits?: string[] }[]; level?: string; notes?: string; groupIds?: string[]; groupBIds?: string[] }
+export interface WordRegistrationInput { term: string; sourceContext?: import("../types.js").ImportSourceContext; transliteration?: string; definitions?: import("../types.js").WordMeaning[]; topics?: string[]; examples?: { sentence: string; translation: string | Record<string,string>; userSplits?: string[] }[]; level?: string; notes?: string; groupIds?: string[]; groupBIds?: string[]; inGroupB?: boolean }
 
 interface GeneratedExample extends Example {
   inputExampleIndex?: number | null;
@@ -139,9 +139,9 @@ const vocabConfig = await getVocabularyConfig();
         throw new PreparationError(409, `Word '${term}' already exists in the database`);
       }
 
-      const registrationGroups = { groupIds: body.groupIds, groupBIds: body.groupBIds };
+      const registrationGroups = { groupIds: body.groupIds, groupBIds: body.groupBIds, inGroupB: body.inGroupB };
       try {
-        resolveWordRegistrationGroups(language, await getWordGroups(language), registrationGroups);
+        resolveWordRegistrationGroups(language, await getWordGroups(language, true), registrationGroups);
       } catch (err) {
         if (err instanceof WordRegistrationGroupError) throw new PreparationError(400, err.message);
         throw err;

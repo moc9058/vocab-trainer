@@ -12,10 +12,12 @@ test("implicit A is newest by creation date, ignoring priority and newer B/forei
     assert.equal(selected.a.id, "new-a");
   }
 });
-test("explicit A and multiple B targets are validated and deduplicated", () => {
+test("Chinese registration resolves old and new B inputs to one membership", () => {
   const selected = resolveWordRegistrationGroups("chinese", groups, { groupIds: ["old-a", "old-a", "b1"], groupBIds: ["b1", "b2", "b2"] });
   assert.equal(selected.a.id, "old-a");
-  assert.deepEqual(selected.b.map(group => group.id), ["b1", "b2"]);
+  assert.equal(selected.inGroupB, true);
+  assert.deepEqual(selected.b, []);
+  assert.equal(resolveWordRegistrationGroups("chinese", groups, { inGroupB: true }).inGroupB, true);
 });
 test("missing A, invalid/cross-language groups, multiple A groups and A in groupBIds fail", () => {
   for (const request of [{ groupIds: ["missing"] }, { groupIds: ["foreign"] }, { groupIds: ["old-a", "new-a"] }, { groupBIds: ["old-a"] }]) {

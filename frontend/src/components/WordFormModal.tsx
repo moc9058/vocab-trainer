@@ -5,6 +5,7 @@ import { getFilters, smartAddWord, getGroups } from "../api/vocab";
 import { categoryGroups, displayTranslation, type Word, type WordMeaning, type WordGroup } from "../types";
 import ExampleSentenceEditor, { type ExampleFormState } from "./ExampleSentenceEditor";
 import PinyinInput from "./PinyinInput";
+import GroupBMembership from "./GroupBMembership";
 
 interface MeaningFormState {
   translations: { lang: string; text: string }[];
@@ -17,10 +18,10 @@ type SmartAddPayload = Parameters<typeof smartAddWord>[1];
 interface Props {
   language: string;
   word?: Word;
-  onSave: (word: Omit<Word, "id"> & { id?: string; groupIds?: string[]; groupBIds?: string[] }) => Promise<void>;
+  onSave: (word: Omit<Word, "id"> & { id?: string; groupIds?: string[]; groupBIds?: string[]; inGroupB?: boolean }) => Promise<void>;
   onClose: () => void;
   onQueue?: (term: string, language: string, payload: SmartAddPayload) => void;
-  onQueueEdit?: (data: Omit<Word, "id"> & { id: string; groupIds: string[]; groupBIds: string[] }) => void;
+  onQueueEdit?: (data: Omit<Word, "id"> & { id: string; groupIds?: string[]; groupBIds?: string[]; inGroupB?: boolean }) => void;
   pendingTerms?: Set<string>;
   succeededTerms?: Set<string>;
   refreshSignal?: number;
@@ -56,13 +57,11 @@ export default function WordFormModal({ language, word, onSave, onClose, onQueue
   const [availableTopics, setAvailableTopics] = useState<string[]>([]);
   const [groups, setGroups] = useState<WordGroup[]>([]);
   const [selectedGroupIds, setSelectedGroupIds] = useState<Set<string>>(new Set());
-  // The word's OWN category-B memberships (edit mode), preselected from the group
-  // docs so the modal shows where the word currently sits — unlike Group A this is
-  // multi-select, since several B study sets may hold the same word. The same
-  // selection is also the Group B target for words created from segment chips
-  // (`extraGroupIds`), replacing the separate "words from chips" picker.
   const [groupsB, setGroupsB] = useState<WordGroup[]>([]);
   const [selectedGroupBIds, setSelectedGroupBIds] = useState<Set<string>>(new Set());
+  const [loadedMembership, setLoadedMembership] = useState(false);
+  const [inGroupB, setInGroupB] = useState(false);
+  const [originalInGroupB, setOriginalInGroupB] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   // True while ExampleSentenceEditor has at least one chip mid-smartAddWord.
@@ -77,6 +76,7 @@ export default function WordFormModal({ language, word, onSave, onClose, onQueue
   }, [language]);
 
   useEffect(() => {
+    setLoadedMembership(false);
     if (!word?.id) {
       setGroups([]);
       setSelectedGroupIds(new Set());
@@ -84,8 +84,10 @@ export default function WordFormModal({ language, word, onSave, onClose, onQueue
       setSelectedGroupBIds(new Set());
       return;
     }
+    let cancelled = false;
     getGroups(language)
       .then((all) => {
+        if (cancelled) return;
         const loadedGroups = categoryGroups(all, "A");
         setGroups(loadedGroups);
         setSelectedGroupIds(new Set(
@@ -93,16 +95,22 @@ export default function WordFormModal({ language, word, onSave, onClose, onQueue
         ));
         const loadedB = categoryGroups(all, "B");
         setGroupsB(loadedB);
+        const membership = loadedB.some(group => group.wordIds.includes(word.id));
+        setInGroupB(membership);
+        setOriginalInGroupB(membership);
+        setLoadedMembership(true);
         setSelectedGroupBIds(new Set(
           loadedB.filter((group) => group.wordIds.includes(word.id)).map((group) => group.id)
         ));
       })
       .catch(() => {
+        if (cancelled) return;
         setGroups([]);
         setSelectedGroupIds(new Set());
         setGroupsB([]);
         setSelectedGroupBIds(new Set());
       });
+    return () => { cancelled = true; };
   }, [language, word?.id]);
 
   function buildDefinitions(): WordMeaning[] {
@@ -158,8 +166,16 @@ export default function WordFormModal({ language, word, onSave, onClose, onQueue
       notes: notes.trim() || undefined,
     };
 
+    const membership = loadedMembership
+      ? {
+          groupIds: [...selectedGroupIds],
+          ...(language === "chinese"
+            ? inGroupB !== originalInGroupB ? { inGroupB: inGroupB && selectedGroupIds.size > 0 } : {}
+            : { groupBIds: [...selectedGroupBIds] }),
+        }
+      : {};
     if (word?.id && onQueueEdit) {
-      onQueueEdit({ ...payload, id: word.id, groupIds: [...selectedGroupIds], groupBIds: [...selectedGroupBIds] });
+      onQueueEdit({ ...payload, id: word.id, ...membership });
       onClose();
       return;
     }
@@ -170,7 +186,7 @@ export default function WordFormModal({ language, word, onSave, onClose, onQueue
       await onSave({
         ...(word ? { id: word.id } : {}),
         ...payload,
-        ...(word?.id ? { groupIds: [...selectedGroupIds], groupBIds: [...selectedGroupBIds] } : {}),
+        ...(word?.id ? membership : language === "chinese" ? { inGroupB } : {}),
       });
       onClose();
     } catch (err) {
@@ -252,7 +268,8 @@ export default function WordFormModal({ language, word, onSave, onClose, onQueue
             succeededTerms={succeededTerms}
             refreshSignal={refreshSignal}
             onQueue={onQueue}
-            extraGroupIds={[...selectedGroupBIds]}
+            extraGroupIds={language !== "chinese" ? [...selectedGroupBIds] : undefined}
+            inGroupB={language === "chinese" && inGroupB ? true : undefined}
             onChipInFlightChange={setChipsInFlight}
           />
 
@@ -289,8 +306,11 @@ export default function WordFormModal({ language, word, onSave, onClose, onQueue
             </div>
           )}
 
-          {/* Group B memberships — amber like every other Group B surface, multi-select. */}
-          {word?.id && groupsB.length > 0 && (
+          {language === "chinese" && (
+            <GroupBMembership checked={inGroupB} onChange={setInGroupB}
+              disabled={!!word?.id && (!loadedMembership || (!inGroupB && selectedGroupIds.size === 0))} />
+          )}
+          {language !== "chinese" && word?.id && groupsB.length > 0 && (
             <div>
               <label className="mb-1 block text-sm text-amber-300/80">Group B</label>
               <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto rounded-lg border border-gray-600 bg-gray-700 p-2">

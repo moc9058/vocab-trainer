@@ -5,10 +5,11 @@ import {
   modifyGrammarGroupMembers,
   getGrammarGroups,
   createGrammarGroup,
+  setChineseGrammarGroupB,
   deleteGrammarDraft,
   uploadGrammarDrafts,
 } from "../api/grammar";
-import type { Grammar, GrammarDraft } from "../types";
+import { latestGrammarGroup, type Grammar, type GrammarDraft } from "../types";
 
 type GrammarPayload = Omit<Grammar, "language">;
 
@@ -17,9 +18,9 @@ type GrammarPayload = Omit<Grammar, "language">;
 export interface GrammarCreateOptions {
   /** Group NAMES to attach the new item to; missing groups are created. */
   groupNames?: string[];
-  /** Existing group IDs to attach the new item to (mirrors the word queue's
-   *  `payload.groupIds`). Used by the Group B selector, which always knows IDs. */
+  /** Existing group IDs to attach the new item to. */
   groupIds?: string[];
+  inGroupB?: boolean;
   /** Draft to delete once the item (and its groups) are fully registered. */
   draftId?: string;
   /**
@@ -54,8 +55,8 @@ export interface GrammarCreateOptions {
 const CONCURRENCY = 4;
 
 type QueueItem =
-  | { id: string; type: "create"; statement: string; language: string; payload: GrammarPayload; groupNames?: string[]; groupIds?: string[]; draftId?: string; onSettled?: GrammarCreateOptions["onSettled"] }
-  | { id: string; type: "update"; statement: string; language: string; grammarId: string; updates: Partial<Grammar>; groupsToAdd: string[]; groupsToRemove: string[] };
+  | { id: string; type: "create"; statement: string; language: string; payload: GrammarPayload; groupNames?: string[]; groupIds?: string[]; inGroupB?: boolean; draftId?: string; onSettled?: GrammarCreateOptions["onSettled"] }
+  | { id: string; type: "update"; statement: string; language: string; grammarId: string; updates: Partial<Grammar>; groupsToAdd: string[]; groupsToRemove: string[]; inGroupB?: boolean };
 
 export interface GrammarQueueResult {
   id: string;
@@ -90,6 +91,12 @@ function withGroupLock<T>(fn: () => Promise<T>): Promise<T> {
 /** Resolves to the created item's ID for a `create`, and to undefined for an `update`. */
 async function processItem(item: QueueItem): Promise<string | undefined> {
   if (item.type === "create") {
+    const defaultHome = item.inGroupB && !item.groupNames?.length && !item.groupIds?.length
+      ? latestGrammarGroup(await getGrammarGroups(item.language))
+      : undefined;
+    if (item.inGroupB && !item.groupNames?.length && !item.groupIds?.length && !defaultHome) {
+      throw new Error("Group A has no grammar groups");
+    }
     // No 409 recovery here, unlike the word queue: grammar smart-add has no
     // server-side duplicate check, so a 409 is unreachable.
     const saved = await smartAddGrammarItem(item.language, item.payload);
@@ -110,11 +117,15 @@ async function processItem(item: QueueItem): Promise<string | undefined> {
           const existing = await getGrammarGroups(item.language);
           for (const name of names) {
             const group =
-              existing.find((g) => g.name === name) ??
+              existing.find((g) => (item.language !== "chinese" || g.category !== "B") && g.name === name) ??
               (await createGrammarGroup(item.language, name));
             await modifyGrammarGroupMembers(item.language, group.id, [saved.id], "add");
           }
         });
+      }
+      if (item.inGroupB) {
+        if (defaultHome) await modifyGrammarGroupMembers(item.language, defaultHome.id, [saved.id], "add");
+        await setChineseGrammarGroupB(saved.id, true);
       }
       // Retire the source draft only after the item and its groups all succeeded,
       // so a failed registration keeps the draft available for another attempt.
@@ -135,6 +146,7 @@ async function processItem(item: QueueItem): Promise<string | undefined> {
   await Promise.all(
     item.groupsToRemove.map((gid) => modifyGrammarGroupMembers(item.language, gid, [item.grammarId], "remove"))
   );
+  if (item.inGroupB !== undefined) await setChineseGrammarGroupB(item.grammarId, item.inGroupB);
   return undefined;
 }
 
@@ -271,10 +283,11 @@ export function useGrammarQueue() {
     updates: Partial<Grammar>,
     groupsToAdd: string[],
     groupsToRemove: string[],
+    inGroupB?: boolean,
   ) => {
     setQueue((prev) => [
       ...prev,
-      { id: crypto.randomUUID(), type: "update", statement, language, grammarId, updates, groupsToAdd, groupsToRemove },
+      { id: crypto.randomUUID(), type: "update", statement, language, grammarId, updates, groupsToAdd, groupsToRemove, inGroupB },
     ]);
   }, []);
 

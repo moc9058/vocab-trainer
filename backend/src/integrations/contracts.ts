@@ -29,7 +29,9 @@ const example = z.strictObject({
 });
 const ids = z.array(itemId).max(100).refine(value => new Set(value).size === value.length, 'Duplicate IDs are not allowed');
 const targets = (word: boolean) => z.strictObject({
-  groupAIds: word ? ids.max(1).optional() : ids.optional(), groupBIds: ids.optional(),
+  groupAIds: word ? ids.max(1).optional() : ids.optional(),
+  inGroupB: z.boolean().optional().describe('Add this Chinese entry to Group B.'),
+  groupBIds: ids.optional().describe('Legacy Group B IDs. Use inGroupB for new requests.'),
 }).refine(value => (value.groupAIds?.length ?? 0) + (value.groupBIds?.length ?? 0) <= 100, 'Too many groups')
   .refine(value => !(value.groupAIds ?? []).some(id => value.groupBIds?.includes(id)), 'A and B targets must be disjoint');
 const sourceContext = z.strictObject({ sentence: text(), surface: text(), contextualMeaning: text(2000), explanationLanguage: iso });
@@ -95,10 +97,10 @@ const actionSchemas = {
   list_groups: z.strictObject({ kind, category: z.enum(['A', 'B']).optional(), ...page }),
   create_group: z.strictObject({ operationId, kind, category: z.enum(['A', 'B']), name: text(200).transform(value => value.trim()) }),
   change_item_groups: z.strictObject({ ...mutation, kind, addBIds: ids.optional(), removeBIds: ids.optional(),
-    groupAIds: ids.optional(),
+    groupAIds: ids.optional(), inGroupB: z.boolean().optional().describe('Set the Chinese entry’s Group B membership.'),
   }).refine(value => value.kind !== 'word' || (value.groupAIds?.length ?? 0) <= 1, 'A word has one A home')
     .refine(value => value.groupAIds === undefined || value.groupAIds.length > 0, 'Cannot remove the last A home')
-    .refine(value => Boolean(value.groupAIds?.length || value.addBIds?.length || value.removeBIds?.length), 'Empty membership change')
+    .refine(value => value.inGroupB !== undefined || Boolean(value.groupAIds?.length || value.addBIds?.length || value.removeBIds?.length), 'Empty membership change')
     .refine(value => !(value.addBIds ?? []).some(id => value.removeBIds?.includes(id)), 'Cannot add and remove the same membership'),
   get_operation: z.strictObject({ operationId }),
   list_operations: z.strictObject({ status: z.enum(['queued', 'running', 'succeeded', 'failed']).optional(), ...page }),

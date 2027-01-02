@@ -97,7 +97,7 @@ interface GrammarFilterBody {
 }
 
 /** Shared routes for Group A, live A+B, and article quizzes, each with its own session key. */
-function makeCombinedQuizRoutes(opts: { sessionKey: (language: string) => string; liveGroupB?: boolean }): FastifyPluginAsync {
+function makeCombinedQuizRoutes(opts: { sessionKey: (language: string) => string; liveGroupB?: boolean; articleGroupB?: boolean }): FastifyPluginAsync {
   return async (fastify) => {
   // Start a combined session: each domain is ordered internally by group weights
   // (words exactly like /api/quiz, grammar analogously), then the two streams are
@@ -155,8 +155,9 @@ function makeCombinedQuizRoutes(opts: { sessionKey: (language: string) => string
       },
     },
     async (request, reply) => {
-      const { language, domainWeights, mixWeights, correctWeight, randomOrder, word, grammar } =
+      const { language, domainWeights, mixWeights, correctWeight, randomOrder } =
         request.body;
+      let { word, grammar } = request.body;
       const wordWeight = Math.max(0, domainWeights?.word ?? 1);
       const grammarWeight = Math.max(0, domainWeights?.grammar ?? 1);
       const useCorrect = correctWeight !== undefined;
@@ -185,6 +186,14 @@ function makeCombinedQuizRoutes(opts: { sessionKey: (language: string) => string
         reorderUnansweredTail(session);
         await saveCombinedQuizSession(session);
         return reply.status(201).send({ ...session, questions: session.questions.map(q => q.kind === "word" ? { kind: q.kind, wordId: q.wordId, term: q.term } : q) });
+      }
+
+      if (opts.articleGroupB && language === "chinese") {
+        const [wordGroups, grammarGroups] = await Promise.all([getWordGroups(language), getGrammarGroups(language)]);
+        const words = new Set(wordGroups.filter(group => group.category === "B").flatMap(group => group.wordIds));
+        const patterns = new Set(grammarGroups.filter(group => group.category === "B").flatMap(group => group.grammarIds));
+        word = { wordIds: [...new Set(word?.wordIds)].filter(id => words.has(id)) };
+        grammar = { grammarIds: [...new Set(grammar?.grammarIds)].filter(id => patterns.has(id)) };
       }
 
       const toWordQuestion = (w: Word): CombinedQuizWordQuestion => ({
@@ -669,11 +678,11 @@ export const mixedQuizRoutes = makeCombinedQuizRoutes({ sessionKey: (l) => `${l}
  * one pool. Two registrations rather than one shared `__import` key so a Group A and a
  * Group B article drill can be in progress at once, and so "resume" is never ambiguous
  * about which of the two it means. The pool arrives as explicit `wordIds`/`grammarIds`
- * (the client owns the article↔group intersection), and `randomOrder` is what makes the
+ * (the Chinese B route also rechecks live B membership), and `randomOrder` makes the
  * two domains one shuffled pile instead of a weighted interleave.
  */
 export const importQuizARoutes = makeCombinedQuizRoutes({ sessionKey: (l) => `${l}__importA` });
-export const importQuizBRoutes = makeCombinedQuizRoutes({ sessionKey: (l) => `${l}__importB` });
+export const importQuizBRoutes = makeCombinedQuizRoutes({ sessionKey: (l) => `${l}__importB`, articleGroupB: true });
 
 // Reorder the unanswered tail by the session's current domain + group weights,
 // keeping answered questions in place. Shared by resume (GET session) and the
@@ -796,6 +805,10 @@ function reweightDomain<T extends object>(
 export default combinedQuizRoutes;
 
 async function refreshMixedScope(session: CombinedQuizSession, selection?: { word?: string[]; grammar?: string[] }): Promise<void> {
+  if (session.language === "chinese" && !session.mixedScope && !session.mixWeights) {
+    const [legacyWords, legacyGrammar] = await Promise.all([getWordGroups(session.language, true), getGrammarGroups(session.language, true)]);
+    initializeMixedScope(session, legacyWords, legacyGrammar, selection);
+  }
   const [wg, gg] = await Promise.all([getWordGroups(session.language), getGrammarGroups(session.language)]);
   initializeMixedScope(session, wg, gg, selection);
   const wordIds = [...new Set([...Object.values(session.mixedScope!.wordA).flat(), ...Object.values(session.mixedScope!.retainedWordA ?? {}).flat(), ...wg.filter(g => g.category === "B").flatMap(g => g.wordIds)])];

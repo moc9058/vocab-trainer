@@ -35,7 +35,11 @@ class Firestore {
       set: (ref: Ref, data: any) => writes.push(() => documents.set(ref.path, structuredClone(data))),
       update: (ref: Ref, data: any) => writes.push(() => {
         const value = structuredClone(documents.get(ref.path));
-        for (const [key, op] of Object.entries(data) as [string, { remove: string }][]) value[key] = value[key].filter((id: string) => id !== op.remove);
+        for (const [key, op] of Object.entries(data)) {
+          value[key] = op && typeof op === "object" && "remove" in op
+            ? value[key].filter((id: string) => id !== op.remove)
+            : op;
+        }
         documents.set(ref.path, value);
       }),
     });
@@ -61,6 +65,7 @@ function seed(kind: "word" | "grammar" = "word") {
   documents.set(root, session);
   const collection = kind === "word" ? "word_groups" : "grammar_groups";
   const field = kind === "word" ? "wordIds" : "grammarIds";
+  documents.set(`${kind === "word" ? "words" : "grammar_items"}/x`, { language: "chinese" });
   for (const id of ["b", "b2", "outside"]) documents.set(`${collection}/${id}`, { id, createdAt: '2026-01-01', language: "chinese", category: id === "outside" ? "A" : "B", [field]: ["x"] });
 }
 
@@ -70,14 +75,16 @@ test("word removal and Wrong commit atomically, survive resume, and replay once 
   failCommit = true;
   await assert.rejects(commitMixedQuizOperation(key, op), /connection lost/);
   assert.deepEqual(documents.get("word_groups/b").wordIds, ["x"]);
+  assert.equal(documents.get("words/x").inGroupB, undefined);
   assert.equal(documents.get(root).questions.length, 1);
   assert.equal(documents.has("progress/chinese_x"), false);
   const first = await commitMixedQuizOperation(key, op);
   const replay = await commitMixedQuizOperation(key, op);
   assert.deepEqual(replay.questions.map(q => [q.kind, q.userCorrect]), first.questions.map(q => [q.kind, q.userCorrect]));
   assert.deepEqual(replay.score, first.score);
-  assert.deepEqual(documents.get("word_groups/b").wordIds, []);
-  assert.deepEqual(documents.get("word_groups/b2").wordIds, []);
+  assert.equal(documents.get("words/x").inGroupB, false);
+  assert.deepEqual(documents.get("word_groups/b").wordIds, ["x"]);
+  assert.deepEqual(documents.get("word_groups/b2").wordIds, ["x"]);
   assert.deepEqual(documents.get("word_groups/outside").wordIds, ["x"]);
   assert.equal(documents.get("progress/chinese_x").timesSeen, 1);
   assert.equal(first.questions.length, 1);
@@ -85,7 +92,7 @@ test("word removal and Wrong commit atomically, survive resume, and replay once 
   assert.deepEqual(first.mixedScope?.retainedWordA, { outside: ["x"] });
   const read = await getCombinedQuizSession(key);
   assert.deepEqual(read?.mixedScope?.retainedWordA, { outside: ["x"] });
-  reconcileMixedScope(read!, [...documents.entries()].filter(([k]) => k.startsWith("word_groups/")).map(([, v]) => v), [], [{ id: "x", term: "x", definitions: [] }] as any, []);
+  reconcileMixedScope(read!, [documents.get("word_groups/outside")], [], [{ id: "x", term: "x", definitions: [] }] as any, []);
   assert.equal(read!.questions.filter(q => q.userCorrect === undefined).length, 0);
   await assert.rejects(commitMixedQuizOperation(key, { ...op, correct: true }), /reused/);
   await assert.rejects(commitMixedQuizOperation(key, { ...op, startedAt: "replaced", operationId: "old" }), /replaced/);
@@ -98,7 +105,8 @@ test("last grammar removal + Correct completes, and a replay cannot increment pr
   assert.equal(first.status, "completed");
   await commitMixedQuizOperation(key, op);
   assert.equal(documents.get("grammar_progress/chinese_x").timesCorrect, 1);
-  assert.deepEqual(documents.get("grammar_groups/b2").grammarIds, []);
+  assert.equal(documents.get("grammar_items/x").inGroupB, false);
+  assert.deepEqual(documents.get("grammar_groups/b2").grammarIds, ["x"]);
   assert.equal(documents.get(root).score.correct, 1);
 });
 

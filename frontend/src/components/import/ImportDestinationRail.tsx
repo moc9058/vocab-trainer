@@ -78,7 +78,7 @@ export default function ImportDestinationRail({
     [
       wordGroups.find((g) => g.id === wordGroupId)?.name,
       grammarGroups.find((g) => g.id === grammarGroupId)?.name,
-      ...groupBNames,
+      ...(language === "chinese" ? [] : groupBNames),
     ]
       .filter(Boolean)
       .join(" · ") || t("noGroupOption");
@@ -153,7 +153,7 @@ export default function ImportDestinationRail({
           </label>
         </div>
 
-        <div className="space-y-2 border-t border-gray-700/70 pt-4">
+        {language !== "chinese" && <div className="space-y-2 border-t border-gray-700/70 pt-4">
           <div className="flex items-center gap-2">
             <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
             <span className="text-xs font-medium text-gray-300">{t("importGroupB")}</span>
@@ -164,7 +164,7 @@ export default function ImportDestinationRail({
             selectedNames={groupBNames}
             onChange={(names) => onChange({ groupBNames: names })}
           />
-        </div>
+        </div>}
       </div>
     </aside>
   );

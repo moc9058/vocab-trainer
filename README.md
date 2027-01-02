@@ -121,12 +121,14 @@ command used to remove existing retired fields and flag records.
 
 Group A is the main word/grammar library, including items registered in Group B.
 Group B adds contextual membership for material such as news, magazines and programs.
-It does not duplicate the stored word/grammar item or determine whether it is mastered.
+In Chinese mode, a word or grammar item has one **In Group B** checkbox. Existing
+Chinese memberships carry forward from every former subgroup. Group A keeps its named
+lesson groups and mastery remains separate from membership.
 
-The **Group A+B quiz** includes every current Group B subgroup, with equal subgroup
-weights. Group B selection and individual subgroup weights are not exposed; the
-A:B ratio and each category's word:grammar ratio remain adjustable. The standalone
-Group B quiz has been removed. The two article quizzes are separate and remain available.
+The **Group A+B quiz** draws from the live Chinese B vocabulary and grammar pools.
+Items in each pool have equal chances within that pool. The A:B ratio and each
+category’s word:grammar ratio remain adjustable. The article B quiz uses article
+items that are in Group B.
 
 On resume, an unfinished A+B session reconciles its pending questions with the latest
 Group B membership, preserving answered history and retries. Its selected A pool stays
@@ -757,7 +759,8 @@ For each example sentence ID in the request body, looks up all segment texts in 
 
 #### `GET /api/vocab/:language/groups` — List word groups
 
-Returns all word groups for the language (**both** categories), sorted by `order` —
+Returns the word groups for the language. Chinese includes a single virtual
+`__groupB` entry for membership reads and older clients. Groups are sorted by `order` —
 which for category A **is the priority**, highest first — with creation time (newest
 first) as the fallback for a language that has never been reordered. The top A group is
 the default target of every "add a word" flow and the absorb target of `…/groups/normalize`
@@ -768,12 +771,9 @@ below.
 **Body:** `{ "name": "My Group", "category": "A" | "B" }` (`category` optional, default A)  
 **Response:** `201` with the new `WordGroup`.
 
-A blank or whitespace-only name is rejected with `400`. **Creating a category-B group is
-idempotent by (language, trimmed name)**: if one already exists the response is `200` with
-that group instead of a second document. A Group B set is joined across `word_groups` and
-`grammar_groups` **by name**, so a duplicate name there is lossy — the client's name-keyed
-merge would hide one of them and its members would vanish from the study set. Category A is
-deliberately create-always: its identity is the id, and two same-named lessons may be intentional.
+A blank or whitespace-only name returns `400`. Group A creation always creates a group.
+In Chinese, a legacy request with category B returns the virtual membership entry
+without creating a document. Other languages resolve a category-B create by trimmed name.
 
 #### `PUT /api/vocab/:language/groups/:groupId` — Rename word group
 
@@ -784,10 +784,9 @@ stored `language`).
 
 #### `PUT /api/vocab/:language/groups/order` — Set the category-A priority
 
-**Body:** `{ "groupIds": ["id1", "id2", …] }` — must list **every** group of the language
-exactly once, including the hidden category-B ones (`GroupPickerModal` appends them for this
-reason); anything else is `400`. Writes `order` as `0..n-1`, so the first id becomes the
-highest-priority A group.
+**Body:** `{ "groupIds": ["id1", "id2", …] }`. In Chinese, list every Group A ID once.
+The server ignores recognized B aliases in older requests. Other languages require
+every group ID. The first A ID has highest priority.
 
 #### `POST /api/vocab/:language/groups/normalize` — Re-file the language by priority
 
@@ -813,14 +812,15 @@ language. Deleting a group does not touch the words themselves.
 **Body:** `{ "wordIds": ["1", "2"], "action": "add" | "remove" }`  
 **Response:** updated `WordGroup`.
 
-Adding to a **category-A** group is a **move**: a word belongs to at most one Group A
-group (they are the lesson structure, not overlapping tags), so the server strips the
-words from every other category-A group of the language. Category B is untouched — a
-Group B set is a contextual subset drawn on top of A, and several may hold the
-same word. A real addition records the category's latest addition time on the word;
-moving between A groups or joining another B group resets that category's 24-hour
-`NEW` window, while an idempotent add to the same group does not. Grammar groups
-have no such rule.
+Adding to a category-A word group moves the word to that group. Leaving the last A
+home clears membership in B. Moving between A groups refreshes the A activity time.
+
+#### `PUT /api/vocab/chinese/group-b/members/:wordId` — Set Chinese Group B membership
+
+Send `{ "inGroupB": true }` to add or `{ "inGroupB": false }` to remove. Adding requires
+an A home. A word's B activity time starts when it joins B, and repeated adds leave it
+unchanged. `DELETE /api/vocab/chinese/group-b/members/:wordId` also removes B membership.
+Legacy B group IDs resolve to the same membership and reject group rename and delete.
 
 #### `POST /api/vocab/:language/file` — Create new language file
 
@@ -839,11 +839,11 @@ Looks up a word by its term using the word_index for fast retrieval.
 #### `POST /api/vocab/:language/smart-add` — Smart add word with LLM
 
 Adds a word using the LLM to fill in missing fields. Registration requires one Group A
-word group: optional `groupIds` selects at most one A group (and may include B IDs),
-and optional `groupBIds` selects additional B word groups. If A is omitted, the
-server chooses the A group with the latest `createdAt`, independent of display
-priority. Invalid targets or no A group return 400. The word, index and A/B
-memberships commit together; a successful create needs no separate membership call.
+word group. Optional `groupIds` selects at most one A group. For Chinese, send
+`inGroupB: true` to join B. Existing clients can send legacy B IDs in `groupIds` or
+`groupBIds`. When A is omitted, the server chooses the A group with the latest
+`createdAt`, independent of display priority. Invalid targets or no A group return
+400. The word, index and A/B memberships commit together.
 
 For Chinese, the LLM also generates word-level pinyin segments for each example sentence (linked to existing vocab entries via `segments[].id` when the segment text matches a known word).
 
@@ -1070,11 +1070,10 @@ Same body as `POST /items`; the LLM fills missing `ja`/`ko` descriptions, keepin
 #### Grammar groups
 
 - `GET /api/grammar/:language/groups` — list groups
-- `POST /api/grammar/:language/groups` — create group (`{ name, category?: "A" | "B" }`); names are
-  trimmed and a blank one is `400`. Creating a **category-B** group is idempotent by
-  (language, name) exactly as on the vocab side — a B set is name-joined across the two
-  collections, so a stray duplicate (or an untrimmed trailing space) would split it into two
-  half-sets
+- `POST /api/grammar/:language/groups` — create a group. Chinese category-B requests return
+  the virtual compatibility entry. Other languages resolve B creation by trimmed name.
+- `PUT /api/grammar/chinese/group-b/members/:grammarId` — set membership with
+  `{ inGroupB: boolean }`. Adding requires an A home. The existing DELETE endpoint removes membership.
 - `PUT /api/grammar/:language/groups/:groupId` — rename group (`{ name }`)
 - `DELETE /api/grammar/:language/groups/:groupId` — delete group
 - `POST /api/grammar/:language/groups/:groupId/grammar` — add/remove members (`{ grammarIds, action: "add" | "remove" }`)
@@ -1136,7 +1135,7 @@ The shared factory registers four independent session variants:
 | Prefix | UI name | `combined_quiz_sessions` doc key | Pool |
 |---|---|---|---|
 | `/api/combined-quiz` | Group A Quiz | `language` | Selected category-A groups |
-| `/api/mixed-quiz` | Group A+B quiz (Chinese home-page entry) | `${language}__mixed` | Fixed selected A pool plus every live B group |
+| `/api/mixed-quiz` | Group A+B quiz (Chinese home-page entry) | `${language}__mixed` | Fixed selected A pool plus live B membership |
 | `/api/import-quiz-a` | Article Group A quiz | `${language}__importA` | Explicit article item IDs |
 | `/api/import-quiz-b` | Article Group B quiz | `${language}__importB` | Explicit article IDs intersected with B membership |
 
@@ -1173,13 +1172,14 @@ ratio, and the original per-group inputs:
 
 For mixed sessions, the server uses `mixWeights` to rebuild effective domain and
 group weights whenever the B pool changes. The client also folds these inputs for
-its form, but the server is authoritative: every B subgroup's raw weight becomes 1.
+its form. The server uses a single B bucket per domain for Chinese. Legacy mixed
+quizzes in other languages give each B group raw weight 1.
 The optional `groups` maps retain original A subgroup inputs.
 `PUT /session/language/:language/weights` accepts `mixWeights` and replaces it wholesale.
 
 The mixed session additionally stores `mixedScope: { version: 1, wordA, grammarA }`.
 Those maps capture the chosen A membership, including overlap with B. On start,
-in-progress resume and weight changes, the server reads current B groups and live
+in-progress resume and weight changes, the server reads current B membership and live
 item documents, reconciles pending questions and recalculates totals. Existing
 in-progress sessions reconstruct this scope on first resume; no bulk migration is
 required. See [Live Group B](docs/live-group-b-quiz.md) for the full rules.
@@ -1490,7 +1490,7 @@ Production data is stored in **Google Cloud Firestore** (database: `vocab-databa
 | Firestore Collection | Contents                                              |
 | -------------------- | ----------------------------------------------------- |
 | `languages`          | Language metadata (word count, topics)                 |
-| `words`              | Vocabulary words (one document per word), including optional `addedToGroupAAt` / `addedToGroupBAt` membership-activity timestamps |
+| `words`              | Vocabulary words (one document per word), including optional `addedToGroupAAt` / `addedToGroupBAt` membership-activity timestamps and Chinese `inGroupB` membership |
 | `example_sentences`  | Normalized example sentences shared across words (id, sentence, translation, segments, language, ownerWordId); words reference these via `exampleIds` and `appearsInIds` arrays |
 | `example_sentence_index` | Dedup lookup by sentence text (composite key: `{language}_{sha256(sentence).slice(0,16)}` → exampleId) |
 | `id_maps`            | Term → word ID mappings and next ID counter            |
@@ -1499,7 +1499,7 @@ Production data is stored in **Google Cloud Firestore** (database: `vocab-databa
 | `word_groups`        | User-defined word groups per language (id, language, name, wordIds[], createdAt, `order?`, `category?: "B"`); used to scope quiz and word list. `order` is the category-A priority (highest first); absent `category` means A |
 | `quiz_sessions`      | One word quiz session per language (keyed by language name)  |
 | `grammar_chapters`   | Grammar chapter metadata (per language)               |
-| `grammar_items`      | Grammar items (statement + multi-language descriptions, `exampleIds` into `example_sentences`) |
+| `grammar_items`      | Grammar items (statement + multi-language descriptions, `exampleIds` into `example_sentences`, and Chinese `inGroupB` membership) |
 | `grammar_progress`   | Per-component grammar progress                        |
 | `grammar_quiz_sessions` | One grammar quiz session per language              |
 | `combined_quiz_sessions` | Word+grammar quiz sessions, keyed `language` (Group A), `${language}__mixed`, `${language}__importA` and `${language}__importB` — four active variants per language. Mixed sessions store `mixedScope` and authoritative `mixWeights`; old `__groupB` documents are unused. Word questions stored slim; re-hydrated by id via `POST /api/quiz/hydrate/:language` |
@@ -1738,8 +1738,8 @@ below the article with pinyin and a natural translation. **Fill missing vocabula
 repairs gaps across the article. **Complete missing article fields** fills missing
 readings, definitions and sentence translations, including in older articles.
 Use **Edit word** to correct or resegment an unregistered occurrence.
-**Add to library** shows the Group A/B choices before
-writing the selected word. Article saving, reading and repair leave the library
+**Add to library** offers the selected Group A home and a direct **Add to Group B** action.
+Adding an existing word to B keeps its A home. Article saving, reading and repair leave the library
 and article quiz pool unchanged.
 
 Web analysis detects occurrences before looking up exact Chinese lemmas and

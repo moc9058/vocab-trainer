@@ -9,6 +9,9 @@ import { fillSegmentPinyin, stripMarkdownFences, callLLM } from '../llm.js';
 import { wordIndexDocId } from '../word-index-id.js';
 import { assignDefinitionExamples, normalizeWordDefinitions, normalizeWordRecord, retainDefinitionExamples } from '../word-format.js';
 import type { IntegrationOperation } from './operations.js';
+import {
+  CHINESE_GROUP_B_ID, chineseGroupBMemberIds, chineseGroupBPatch, hasChineseGroupB, isChineseGroupBAlias,
+} from '../chinese-group-b.js';
 
 export class DomainError extends Error { constructor(readonly code: string, readonly retryable = false) { super(code); } }
 export const versionOf = (doc: DocumentSnapshot) => doc.updateTime ? `${doc.updateTime.seconds}:${doc.updateTime.nanoseconds}` : '';
@@ -29,7 +32,7 @@ export async function prepareMutation(op: IntegrationOperation, db: Firestore, l
     let prepared: Awaited<ReturnType<typeof prepareWordRegistration>>;
     try {
       prepared = await prepareWordRegistration('chinese', { ...input.word,
-        groupIds: input.targets?.groupAIds, groupBIds: input.targets?.groupBIds }, log);
+        groupIds: input.targets?.groupAIds, groupBIds: input.targets?.groupBIds, inGroupB: input.targets?.inGroupB }, log);
     } catch (error) {
       // A competing registration can win between the lookup and shared preparation.
       if ((error as {statusCode?:number}).statusCode === 409) return {};
@@ -137,9 +140,9 @@ export async function commitMutation(db: Firestore, tx: Transaction, op: Integra
   const allGroups = (await tx.get(groups.where('language', '==', 'chinese'))).docs;
   if (allGroups.length > 250) throw new DomainError('OPERATION_TOO_LARGE');
   if (op.action === 'create_group') {
-    const existing = input.category === 'B' ? allGroups.find(g => g.data().category === 'B' && g.data().name.trim() === input.name) : undefined;
-    const id = existing?.id ?? op.allocatedItemId;
-    if (!existing) writes.set(groups.doc(id), { id, language: 'chinese', name: input.name, [members]: [], createdAt: new Date().toISOString(), ...(input.category === 'B' ? { category: 'B' } : {}) });
+    if (input.category === 'B') return { kind: 'group', itemId: CHINESE_GROUP_B_ID };
+    const id = op.allocatedItemId;
+    writes.set(groups.doc(id), { id, language: 'chinese', name: input.name, [members]: [], createdAt: new Date().toISOString() });
     writes.flush(tx); return { kind: 'group', itemId: id };
   }
   const create = op.action.startsWith('create_');
@@ -175,19 +178,30 @@ export async function commitMutation(db: Firestore, tx: Transaction, op: Integra
   const after = { ...before, ...(!reusedExisting ? prepared.data : {}), language: 'chinese' } as RecordData;
   if (word && after.definitions) after.definitions = normalizeWordDefinitions(after);
   const targets = input.targets ?? {};
-  const select = (ids: string[], category: 'A' | 'B') => ids.map(id => {
+  const selectA = (ids: string[]) => ids.map(id => {
     const group = allGroups.find(g => g.id === id);
-    if (!group || (group.data().category === 'B' ? 'B' : 'A') !== category) throw new DomainError('INVALID_GROUP');
+    if (!group || group.data().category === 'B') throw new DomainError('INVALID_GROUP');
     return group;
   });
-  let selectedA: typeof allGroups = [], selectedB: typeof allGroups = [];
+  const currentA = allGroups.filter(g => g.data().category !== 'B' && (g.data()[members] ?? []).includes(id));
+  const wasInB = hasChineseGroupB(before.inGroupB, chineseGroupBMemberIds(allGroups, members, 'B').has(id));
+  const legacyBIds = create ? targets.groupBIds ?? [] : [...(input.addBIds ?? []), ...(input.removeBIds ?? [])];
+  if (legacyBIds.some((groupId: string) => !isChineseGroupBAlias(groupId, allGroups))) throw new DomainError('INVALID_GROUP');
+  let selectedA: typeof allGroups = [];
+  let requestedB: boolean | undefined;
   if (create) {
-    selectedA = select(targets.groupAIds ?? [], 'A'); selectedB = select(targets.groupBIds ?? [], 'B');
+    requestedB = targets.inGroupB ?? (legacyBIds.length > 0 ? true : undefined);
+    selectedA = selectA(targets.groupAIds ?? []);
+    if (!selectedA.length && reusedExisting && requestedB === true) selectedA = currentA.slice(0, 1);
     if (!selectedA.length) selectedA = allGroups.filter(g => g.data().category !== 'B').sort((a,b) => b.data().createdAt.localeCompare(a.data().createdAt) || b.id.localeCompare(a.id)).slice(0,1);
     if (!selectedA.length) throw new DomainError('NO_GROUP_A');
   } else if (op.action === 'change_item_groups') {
-    selectedA = input.groupAIds ? select(input.groupAIds, 'A') : allGroups.filter(g => g.data().category !== 'B' && (g.data()[members] ?? []).includes(id));
-    selectedB = select(input.addBIds ?? [], 'B'); select(input.removeBIds ?? [], 'B');
+    selectedA = input.groupAIds ? selectA(input.groupAIds) : currentA;
+    requestedB = input.inGroupB ?? (input.addBIds?.length ? true : input.removeBIds?.length ? false : undefined);
+    if (requestedB && !selectedA.length) throw new DomainError('NO_GROUP_A');
+  }
+  if (requestedB !== undefined && requestedB !== wasInB) {
+    Object.assign(after, chineseGroupBPatch(word ? 'word' : 'grammar', wasInB, requestedB));
   }
   if (create || op.action === 'change_item_groups' || deleting) {
     for (const g of allGroups) {
@@ -196,22 +210,20 @@ export async function commitMutation(db: Firestore, tx: Transaction, op: Integra
       let next = old;
       if (deleting) next = old.filter(v => v !== id);
       else if (!isB && (create || input.groupAIds)) next = selectedA.some(s => s.id === g.id) ? [...new Set([...old,id])] : old.filter(v => v !== id);
-      else if (isB && selectedB.some(s => s.id === g.id)) next = [...new Set([...old,id])];
-      else if (isB && input.removeBIds?.includes(g.id)) next = old.filter(v => v !== id);
       if (JSON.stringify(old) !== JSON.stringify(next)) {
         writes.set(g.ref, { [members]: next }, true);
-        if (!deleting && !old.includes(id)) after[isB ? 'addedToGroupBAt' : 'addedToGroupAAt'] = new Date().toISOString();
+        if (!deleting && !old.includes(id) && word) after.addedToGroupAAt = new Date().toISOString();
       }
     }
   }
   // Membership-only writes never rewrite content or example references. Common
   // words can have hundreds of references without making this transaction large.
   if (op.action === 'change_item_groups' || reusedExisting) {
-    const timestamps = Object.fromEntries(['addedToGroupAAt', 'addedToGroupBAt']
+    const membershipPatch = Object.fromEntries(['addedToGroupAAt', 'addedToGroupBAt', 'inGroupB']
       .filter(key => after[key] !== before[key]).map(key => [key, after[key]]));
-    writes.set(ref, { language: 'chinese', ...timestamps }, true);
+    if (Object.keys(membershipPatch).length) writes.set(ref, membershipPatch, true);
     writes.flush(tx);
-    return { kind: word ? 'word' : 'grammar', itemId: id, deleted: false, warnings: [],
+    return { kind: word ? 'word' : 'grammar', itemId: id, deleted: false, warnings: [], inGroupB: requestedB ?? wasInB,
       ...(reusedExisting ? { reusedExisting: true, groupAIds: selectedA.map(g => g.id) } : {}) };
   }
   // Serialize term/statement competitors across new integrations; word index is also shared with legacy writers.
@@ -331,5 +343,6 @@ export async function commitMutation(db: Firestore, tx: Transaction, op: Integra
   for (const [linkedId, examples] of linkedAdditions) writes.set(db.collection('words').doc(linkedId),{ appearsInIds: FieldValue.arrayUnion(...examples) },true);
   writes.flush(tx);
   return { kind: word ? 'word' : 'grammar', itemId: id, deleted: deleting,
+    ...(!deleting ? { inGroupB: requestedB ?? wasInB } : {}),
     warnings: deleting || oldIds.some(ex => !newIds.includes(ex)) ? ['Unreferenced shared example documents are retained for safe garbage collection.'] : [] };
 }

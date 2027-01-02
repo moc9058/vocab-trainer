@@ -7,6 +7,7 @@ import { LEVEL_OPTIONS } from "../constants/levels";
 import { smartAddWord, lookupWord, checkTerms, getGroups, createGroup, modifyGroupMembers } from "../api/vocab";
 import { categoryGroups, displayTranslation, defaultWordGroup, type Word, type WordDraft, type WordGroup } from "../types";
 import GroupBSelect from "./GroupBSelect";
+import GroupBMembership from "./GroupBMembership";
 import PinyinInput from "./PinyinInput";
 import SearchPreviewInput from "./SearchPreviewInput";
 import { useSearchIndex } from "../hooks/useSearchIndex";
@@ -25,6 +26,7 @@ type SmartAddPayload = {
   examples?: { sentence: string; translation: string; userSplits?: string[] }[];
   level?: string;
   groupIds?: string[];
+  inGroupB?: boolean;
 };
 
 type WordDraftSavePayload = Partial<Omit<WordDraft, "id" | "language" | "createdAt">>;
@@ -56,6 +58,7 @@ interface Props {
   /** Category-B word-group IDs to preselect (draft review passes the drafts
    *  panel's Group B selection). Merged into the outgoing `groupIds`. */
   initialGroupBIds?: string[];
+  initialInGroupB?: boolean;
   /** Draft review: the draft under review. Queue-mode registration threads it
    *  through so the queue deletes the draft only after full success, and the
    *  modal closes right after enqueueing. */
@@ -97,7 +100,7 @@ const ALL_TOPICS = [
   "History", "Media & News", "Language Fundamentals",
 ] as const;
 
-export default function SmartAddWordModal({ onSave, onClose, prefill, defaultLanguage, onJumpToWord, onQueue, pendingTerms, succeededTerms, initialItem, initialGroups, initialGroupBIds, draftId, onDraftSave }: Props) {
+export default function SmartAddWordModal({ onSave, onClose, prefill, defaultLanguage, onJumpToWord, onQueue, pendingTerms, succeededTerms, initialItem, initialGroups, initialGroupBIds, initialInGroupB, draftId, onDraftSave }: Props) {
   const { t } = useI18n();
   const formId = useId();
   const { settings } = useSettings();
@@ -128,6 +131,7 @@ export default function SmartAddWordModal({ onSave, onClose, prefill, defaultLan
   // Category-B groups to additionally join. Kept separate from `selectedGroupIds`
   // (the Group A chips) and merged only in the outgoing payload.
   const [groupBIds, setGroupBIds] = useState<string[]>(initialGroupBIds ?? []);
+  const [inGroupB, setInGroupB] = useState(initialInGroupB ?? false);
   const [examples, setExamples] = useState<{ sentence: string; translation: string }[]>(
     prefill?.example
       ? [prefill.example]
@@ -259,6 +263,7 @@ export default function SmartAddWordModal({ onSave, onClose, prefill, defaultLan
         term: chipText,
         examples: [{ sentence: sentence.replace(/[\s　]+/g, ""), translation }],
         groupIds,
+        inGroupB: wordLanguage === "chinese" && inGroupB ? true : undefined,
       });
       return;
     }
@@ -268,6 +273,7 @@ export default function SmartAddWordModal({ onSave, onClose, prefill, defaultLan
         term: chipText,
         examples: [{ sentence: sentence.replace(/[\s　]+/g, ""), translation }],
         groupIds,
+        inGroupB: wordLanguage === "chinese" && inGroupB ? true : undefined,
       });
       if (groupIds && groupIds.length > 0) {
         const updatedGroups = await Promise.all(
@@ -322,7 +328,7 @@ export default function SmartAddWordModal({ onSave, onClose, prefill, defaultLan
   }
 
   function getSelectedGroupIdsPayload(): string[] | undefined {
-    const merged = new Set([...selectedGroupIds, ...groupBIds]);
+    const merged = new Set([...selectedGroupIds, ...(wordLanguage === "chinese" ? [] : groupBIds)]);
     return merged.size > 0 ? [...merged] : undefined;
   }
 
@@ -356,6 +362,7 @@ export default function SmartAddWordModal({ onSave, onClose, prefill, defaultLan
       examples: validExamples.length > 0 ? validExamples : undefined,
       level: level || undefined,
       groupIds: getSelectedGroupIdsPayload(),
+      inGroupB: wordLanguage === "chinese" && inGroupB ? true : undefined,
     };
   }
 
@@ -743,12 +750,9 @@ export default function SmartAddWordModal({ onSave, onClose, prefill, defaultLan
             )}
 
             <div>
-              <GroupBSelect
-                kind="word"
-                language={wordLanguage}
-                selectedIds={groupBIds}
-                onChange={setGroupBIds}
-              />
+              {wordLanguage === "chinese"
+                ? <GroupBMembership checked={inGroupB} onChange={setInGroupB} />
+                : <GroupBSelect kind="word" language={wordLanguage} selectedIds={groupBIds} onChange={setGroupBIds} />}
             </div>
 
             <details open={!!initialItem} className="rounded-xl border border-gray-700 bg-gray-900/60">

@@ -69,8 +69,8 @@ for (const width of [320, 390, 768, 1280]) {
     await testInfo.attach("collapsed library", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
     await opener.click({ position: { x: 2, y: 2 } });
     await expect(opener).toHaveAttribute("aria-expanded", "true");
-    for (const category of ["A", "B"]) {
-      const group = page.getByText(`Group ${category} · ${longGroup}`, { exact: true }).filter({ visible: true });
+    for (const label of [`Group A · ${longGroup}`, "Group B"]) {
+      const group = page.getByText(label, { exact: true }).filter({ visible: true });
       await expect(group).toBeVisible();
       expect(await group.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(width);
     }
@@ -107,7 +107,7 @@ for (const [width, maximum] of [[320, 440], [390, 380], [768, 380], [1280, 340]]
     await page.setViewportSize({ width, height: 844 });
     await openLibrary(page, ["Daily vocabulary", "Reading group"]);
     const term = page.getByRole("button", { name: /^了解/ });
-    await expect(page.getByText("Group B · Reading group", { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(page.getByText("Group B", { exact: true }).filter({ visible: true })).toBeVisible();
     expect((await bounds(term)).y).toBeLessThanOrEqual(maximum);
     await noPageOverflow(page);
     if (width === 390) {

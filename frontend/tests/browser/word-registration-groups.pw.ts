@@ -53,12 +53,13 @@ test('word add submits a flat example list and shows the saved meaning for each 
   await page.getByRole('button', { name: '+ Add Word', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'Add Word' });
   await expect(form.getByPlaceholder('Definition', { exact: true })).toBeHidden();
+  await form.getByRole('checkbox', { name: 'In Group B', exact: true }).check();
   await form.getByRole('combobox', { name: 'Term' }).fill('打');
   await form.getByRole('textbox', { name: 'Sentence 1', exact: true }).fill(examples[0].sentence);
   await form.getByRole('button', { name: 'Add Example' }).click();
   await form.getByRole('textbox', { name: 'Sentence 2', exact: true }).fill(examples[1].sentence);
   await form.getByRole('button', { name: 'Add Word', exact: true }).click();
-  await expect.poll(() => submitted).toEqual({ term: '打', groupIds: ['a'],
+  await expect.poll(() => submitted).toEqual({ term: '打', groupIds: ['a'], inGroupB: true,
     examples: examples.map(({ sentence, translation }) => ({ sentence, translation })) });
   await page.reload();
   await page.getByText('打', { exact: true }).filter({ visible: true }).click();

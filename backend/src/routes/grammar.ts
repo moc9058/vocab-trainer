@@ -24,6 +24,8 @@ import {
   deleteGrammarGroup,
   modifyGrammarGroupMembers,
   GroupNotFoundError,
+  ChineseGroupBError,
+  setChineseGroupB,
   getGrammarConfig,
   getGrammarSettings,
   setGrammarSettings,
@@ -627,6 +629,7 @@ const grammarRoutes: FastifyPluginAsync = async (fastify) => {
       const { category } = request.body;
       const trimmed = request.body.name.trim();
       if (!trimmed) return reply.badRequest("Group name must not be blank");
+      if (category === "B" && language === "chinese") return createGrammarGroup(language, trimmed, category);
       // Category B creation is idempotent by (language, name) — mirrors the
       // vocab route; see the comment there for why a duplicate-named B group
       // is destructive. Oldest match wins for determinism.
@@ -641,7 +644,22 @@ const grammarRoutes: FastifyPluginAsync = async (fastify) => {
     }
   );
 
-  /** Group B quiz "3" key: drop a grammar item from every category-B group it belongs to. */
+  fastify.put<{ Params: { language: string; grammarId: string }; Body: { inGroupB: boolean } }>(
+    "/:language/group-b/members/:grammarId",
+    { schema: { body: { type: "object", required: ["inGroupB"], properties: { inGroupB: { type: "boolean" } } } } },
+    async (request, reply) => {
+      if (request.params.language !== "chinese") return reply.notFound();
+      const { inGroupB } = request.body;
+      try {
+        await setChineseGroupB("grammar", request.params.grammarId, inGroupB);
+      } catch (error) {
+        if (error instanceof GroupNotFoundError) return reply.notFound(error.message);
+        throw error;
+      }
+      return { inGroupB };
+    },
+  );
+
   fastify.delete<{ Params: { language: string; grammarId: string } }>(
     "/:language/group-b/members/:grammarId",
     async (request) => {
@@ -680,6 +698,7 @@ const grammarRoutes: FastifyPluginAsync = async (fastify) => {
       if (!group || group.language !== language) {
         return reply.notFound(`Grammar group '${groupId}' not found`);
       }
+      if (language === "chinese" && group.category === "B") return reply.badRequest("Chinese Group B has no groups to rename");
       try {
         return await updateGrammarGroup(groupId, { name: trimmed });
       } catch (err) {
@@ -697,6 +716,7 @@ const grammarRoutes: FastifyPluginAsync = async (fastify) => {
       if (!group || group.language !== language) {
         return reply.notFound(`Grammar group '${groupId}' not found`);
       }
+      if (language === "chinese" && group.category === "B") return reply.badRequest("Chinese Group B has no groups to delete");
       await deleteGrammarGroup(groupId);
       return { deleted: true };
     }
@@ -737,6 +757,7 @@ const grammarRoutes: FastifyPluginAsync = async (fastify) => {
         if (err instanceof GroupNotFoundError) {
           return reply.notFound(`Grammar group '${groupId}' not found`);
         }
+        if (err instanceof ChineseGroupBError) return reply.badRequest(err.message);
         request.log.error({ err, groupId }, "grammar group membership update failed");
         return reply.internalServerError("Failed to update group membership");
       }

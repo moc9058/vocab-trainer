@@ -20,6 +20,7 @@ import { useSearchIndex, invalidateSearchIndex } from "../hooks/useSearchIndex";
 import GrammarFormModal from "./GrammarFormModal";
 import GroupPickerModal from "./GroupPickerModal";
 import GroupBSelect from "./GroupBSelect";
+import GroupBMembership from "./GroupBMembership";
 import RubyText from "./RubyText";
 import type { smartAddWord } from "../api/vocab";
 import type { useGrammarQueue } from "../hooks/useGrammarQueue";
@@ -137,7 +138,7 @@ function GrammarDetail({ item, onEdit, onDelete, onAddToGroup, onRemoveFromGroup
 
       {groupBNames?.length ? (
         <p className="app-meta mt-3 text-amber-200 [overflow-wrap:anywhere]">
-          {t("categoryBLabel")} · {groupBNames.join(", ")}
+          {t("categoryBLabel")}{item.language !== "chinese" && ` · ${groupBNames.join(", ")}`}
         </p>
       ) : null}
       <div className="action-row mt-3">
@@ -186,7 +187,7 @@ function GrammarCard(props: ItemProps) {
               <span className="block text-sm font-medium text-gray-100">
                 {props.groupBNames && (
                   <span className="mr-2 rounded-full bg-amber-900/40 px-2 py-0.5 text-xs font-medium text-amber-300">
-                    B
+                    {item.language === "chinese" ? t("categoryBLabel") : "B"}
                   </span>
                 )}
                 {item.statement}
@@ -244,7 +245,7 @@ function GrammarRow(props: ItemProps) {
           {item.transliteration && <span className="ml-2 text-xs text-gray-500">{item.transliteration}</span>}
           {props.groupBNames && (
             <span className="ml-2 rounded-full bg-amber-900/40 px-2 py-0.5 text-xs font-medium text-amber-300">
-              B
+              {item.language === "chinese" ? t("categoryBLabel") : "B"}
             </span>
           )}
           </button>
@@ -305,6 +306,7 @@ export default function GrammarList({ language, onQueue, onGrammarQueue, onGramm
   const [draftGroupId, setDraftGroupId] = useState<string>("");
   // Category-B grammar groups every draft registration additionally joins.
   const [draftGroupBIds, setDraftGroupBIds] = useState<string[]>([]);
+  const [draftInGroupB, setDraftInGroupB] = useState(false);
   const draftGroupTouchedRef = useRef(false);
 
   const levelOptions = LEVEL_OPTIONS[language];
@@ -340,7 +342,7 @@ export default function GrammarList({ language, onQueue, onGrammarQueue, onGramm
       const removed = new Set(removedFromGroupIds);
       setGroupsB((prev) =>
         prev.map((g) =>
-          removed.has(g.id) ? { ...g, grammarIds: g.grammarIds.filter((id) => id !== grammarId) } : g
+          (language === "chinese" || removed.has(g.id)) ? { ...g, grammarIds: g.grammarIds.filter((id) => id !== grammarId) } : g
         )
       );
     } catch {
@@ -498,7 +500,7 @@ export default function GrammarList({ language, onQueue, onGrammarQueue, onGramm
       {
         draftId: draft.id,
         ...(groupName ? { groupNames: [groupName] } : {}),
-        ...(draftGroupBIds.length > 0 ? { groupIds: draftGroupBIds } : {}),
+        ...(isChinese ? { inGroupB: draftInGroupB } : draftGroupBIds.length > 0 ? { groupIds: draftGroupBIds } : {}),
       },
     );
   }
@@ -655,8 +657,8 @@ export default function GrammarList({ language, onQueue, onGrammarQueue, onGramm
                 onClick={() => jsonFileInputRef.current?.click()}>{uploading ? "…" : t("uploadDraftsJson")}</button>
               <button className="app-button app-button-secondary"
                 onClick={() => { setGroupPickerCategory("A"); setGroupPickerIds([]); }}>{t("manageGroups")}</button>
-              <button className="app-button app-button-secondary"
-                onClick={() => { setGroupPickerCategory("B"); setGroupPickerIds([]); }}>{t("manageGroupB")}</button>
+              {language !== "chinese" && <button className="app-button app-button-secondary"
+                onClick={() => { setGroupPickerCategory("B"); setGroupPickerIds([]); }}>{t("manageGroupB")}</button>}
             </div>
           </details>
         </div>
@@ -706,12 +708,9 @@ export default function GrammarList({ language, onQueue, onGrammarQueue, onGramm
           </div>
           {onGrammarQueue && (
             <div className="px-3 pb-2">
-              <GroupBSelect
-                kind="grammar"
-                language={language}
-                selectedIds={draftGroupBIds}
-                onChange={setDraftGroupBIds}
-              />
+              {language === "chinese"
+                ? <GroupBMembership checked={draftInGroupB} onChange={setDraftInGroupB} disabled={groups.length === 0} />
+                : <GroupBSelect kind="grammar" language={language} selectedIds={draftGroupBIds} onChange={setDraftGroupBIds} />}
             </div>
           )}
           {draftsOpen && (
@@ -958,6 +957,7 @@ export default function GrammarList({ language, onQueue, onGrammarQueue, onGramm
             level: reviewingDraft.level,
             tags: reviewingDraft.tags,
           }}
+          initialInGroupB={language === "chinese" && draftInGroupB}
           initialGroups={
             draftGroupId ? [groups.find((g) => g.id === draftGroupId)?.name ?? ""].filter(Boolean) : undefined
           }

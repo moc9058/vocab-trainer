@@ -260,14 +260,14 @@ export default function GroupPickerModal({
 
     const previous = groups;
     const reordered = arrayMove(visibleGroups, oldIndex, newIndex);
-    // The server requires `groupIds` to list EVERY group of the language exactly once, so
-    // append the hidden category's IDs (in their current relative order) after the visible ones.
+    // Other languages include their hidden category in the reorder payload.
     const hidden = groups.filter((group) => !visibleGroups.some((v) => v.id === group.id));
     const next = [...reordered, ...hidden];
     setGroups(next);
     setReordering(true);
     try {
-      const saved = await reorderGroups(language, next.map((group) => group.id));
+      const order = language === "chinese" ? reordered : next;
+      const saved = await reorderGroups(language, order.map((group) => group.id));
       setGroups(saved);
       onDone(saved);
     } catch {

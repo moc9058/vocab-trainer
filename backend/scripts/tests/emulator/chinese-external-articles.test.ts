@@ -310,7 +310,7 @@ test("saved occurrence registration is model-free and concurrent calls share the
   const before = calls;
   allowModel = false;
   try {
-    const [left, right] = await Promise.all([register({}), register({})]);
+    const [left, right] = await Promise.all([register({ groupBIds: undefined }), register({})]);
     assert.deepEqual([left.statusCode, right.statusCode].sort(), [200, 201], [left.body, right.body].join("\n"));
     const id = left.json().id;
     assert.equal(id, right.json().id);
@@ -322,7 +322,9 @@ test("saved occurrence registration is model-free and concurrent calls share the
     assert.deepEqual(example.translation, translations);
     assert.equal(example.segments.map((segment: any) => segment.text).join(""), text);
     assert.deepEqual(example.segments.filter((segment: any) => segment.text === "还").map((segment: any) => segment.transliteration), ["hái", "huán"]);
-    for (const category of ["a", "b"]) assert.deepEqual((await db.doc(`word_groups/article-${category}`).get()).data()!.wordIds, [id]);
+    assert.equal(raw.inGroupB, true);
+    assert.deepEqual((await db.doc("word_groups/article-a").get()).data()!.wordIds, [id]);
+    assert.deepEqual((await db.doc("word_groups/article-b").get()).data()!.wordIds, []);
     assert.equal((await register({ contentRevision: 1 })).statusCode, 409);
     const other = (await register({ occurrenceId: "s0-w1-2" })).json();
     assert.equal(other.status, "reuse-required");

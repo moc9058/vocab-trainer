@@ -15,6 +15,7 @@ export type ExampleSegmentQueuePayload = {
   term: string;
   examples: { sentence: string; translation: string }[];
   groupIds?: string[];
+  inGroupB?: boolean;
 };
 
 interface Props {
@@ -39,6 +40,7 @@ interface Props {
   /** Extra group IDs (typically the host form's Group B selection) merged into
    *  every chip add on top of the chip's own category-A group choice. */
   extraGroupIds?: string[];
+  inGroupB?: boolean;
   /** Fired whenever the editor has at least one chip mid-`smartAddWord`. Parents
    *  use this to lock Cancel / backdrop-close while an add is in flight so the
    *  user can't drop the modal with a half-created word still in progress. */
@@ -54,6 +56,7 @@ export default function ExampleSentenceEditor({
   succeededTerms,
   onQueue,
   extraGroupIds,
+  inGroupB,
   onChipInFlightChange,
 }: Props) {
   const { t } = useI18n();
@@ -81,7 +84,7 @@ export default function ExampleSentenceEditor({
     getGroups(language)
       .then((gs) => {
         // Chip adds always target a category-A group; Group B membership comes
-        // from the host form's GroupBSelect via `extraGroupIds`.
+        // from the host form.
         //
         // Do NOT sort here. `getGroups` already returns the server's priority
         // order, and `defaultWordGroup` takes [0] of it — a local re-sort by
@@ -181,6 +184,7 @@ export default function ExampleSentenceEditor({
         term: chipText,
         examples: [{ sentence: sentence.replace(/[\s　]+/g, ""), translation }],
         groupIds: groupIds.length > 0 ? groupIds : undefined,
+        inGroupB,
       });
       return;
     }
@@ -190,6 +194,7 @@ export default function ExampleSentenceEditor({
         term: chipText,
         examples: [{ sentence: sentence.replace(/[\s　]+/g, ""), translation }],
         groupIds: groupIds.length > 0 ? groupIds : undefined,
+        inGroupB,
       });
       if (groupIds.length > 0) {
         await Promise.all(

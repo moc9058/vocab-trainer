@@ -23,8 +23,8 @@ mock.module('../../src/firestore.js', { namedExports: {
   },
   commitMixedQuizOperation: async (_key: string, operation: unknown) => { operations.push(operation); return saved(); },
   languageExists: async () => true,
-  getWordGroups: async () => [{ id: 'a', wordIds: ['a', 'shared'], category: 'A' }, { id: 'b', wordIds: b, category: 'B' }],
-  getGrammarGroups: async () => [{ id: 'bg', grammarIds: grammar, category: 'B' }],
+  getWordGroups: async (_language: string, legacy: boolean) => [{ id: 'a', wordIds: ['a', 'shared'], category: 'A' }, { id: legacy ? 'b' : '__groupB', wordIds: b, category: 'B' }],
+  getGrammarGroups: async (_language: string, legacy: boolean) => [{ id: legacy ? 'bg' : '__groupB', grammarIds: grammar, category: 'B' }],
   getWordsByIds: async (ids: string[]) => words.filter(id => ids.includes(id)).map(word),
   getGrammarItemsByIds: async (ids: string[]) => grammar.filter(id => ids.includes(id)).map(id => ({ id, statement: id })),
   getCombinedQuizSession: async () => saved(),
@@ -41,10 +41,11 @@ mock.module('../../src/firestore.js', { namedExports: {
   getWordGroup: async () => null,
   getGrammarGroup: async () => null,
 } });
-const { mixedQuizRoutes } = await import('../../src/routes/combined-quiz.js');
+const { mixedQuizRoutes, importQuizBRoutes } = await import('../../src/routes/combined-quiz.js');
 const app = Fastify();
 await app.register(sensible);
 await app.register(mixedQuizRoutes, { prefix: '/api/mixed-quiz' });
+await app.register(importQuizBRoutes, { prefix: '/api/import-quiz-b' });
 const base = '/api/mixed-quiz';
 const mixWeights = { category: { A: 1, B: 1 }, domain: { A: { word: 1, grammar: 1 }, B: { word: 1, grammar: 1 } }, groups: { word: { a: 1, b: 0 }, grammar: { bg: 0 } } };
 const keys = (s: CombinedQuizSession) => s.questions.map(q => q.kind === 'word' ? q.wordId : q.grammarId);
@@ -66,7 +67,8 @@ test('start, answer, resume, weights and persisted legacy migration', async () =
   assert.equal(s.score.total, 5); assert.equal(s.initialTotal, 5);
   const weighted = await app.inject({ method: 'PUT', url: `${base}/session/language/chinese/weights`, payload: { mixWeights: { ...mixWeights, category: { A: 1, B: 3 } }, wordGroupWeights: { b: 0 }, grammarGroupWeights: { bg: 99 } } });
   assert.equal(weighted.statusCode, 200, weighted.body);
-  assert.equal(weighted.json().mixWeights.groups.word.b, 1);
+  assert.equal(weighted.json().mixWeights.groups.word.__groupB, 1);
+  assert.deepEqual(Object.keys(weighted.json().mixedScope.wordB), ['__groupB']);
   // Only completing the mid-quiz review releases the wrong item into a new sitting.
   const reviewed = await app.inject({ method: 'PUT', url: `${base}/session/language/chinese/reviewed`, payload: { startedAt: stored!.startedAt } });
   assert.equal(reviewed.statusCode, 200, reviewed.body);
@@ -75,6 +77,10 @@ test('start, answer, resume, weights and persisted legacy migration', async () =
   assert.equal(again.statusCode, 200);
   assert.equal(keys(stored!).filter(id => id === 'shared').length, 2);
   // Simulate a session document written by the old release.
+  stored!.wordGroupMembership!.b = stored!.wordGroupMembership!.__groupB;
+  delete stored!.wordGroupMembership!.__groupB;
+  stored!.wordGroupWeights!.b = stored!.wordGroupWeights!.__groupB;
+  delete stored!.wordGroupWeights!.__groupB;
   delete stored!.mixedScope; delete stored!.mixWeights;
   const legacy = await app.inject(`${base}/session/language/chinese`);
   assert.equal(legacy.statusCode, 200, legacy.body);
@@ -104,5 +110,9 @@ test('start, answer, resume, weights and persisted legacy migration', async () =
   assert.equal(ungraded.statusCode, 200, ungraded.body);
   assert.equal((operations.at(-1) as any).correct, undefined);
   assert.equal((operations.at(-1) as any).removeFromGroupB, true);
+  const article = await app.inject({ method: 'POST', url: '/api/import-quiz-b/start',
+    payload: { language: 'chinese', word: { wordIds: ['a', 'later', 'later'] }, grammar: { grammarIds: [] } } });
+  assert.equal(article.statusCode, 201, article.body);
+  assert.deepEqual(keys(article.json()), ['later']);
   await app.close();
 });

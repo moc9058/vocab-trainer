@@ -8,11 +8,13 @@ import {
   createGrammarGroup,
   modifyGrammarGroupMembers,
   getGrammarSettings,
+  setChineseGrammarGroupB,
 } from "../api/grammar";
 import { ALL_KNOWN_LANGUAGES } from "../settings/defaults";
 import { LEVEL_OPTIONS } from "../constants/levels";
 import ExampleSentenceEditor, { type ExampleFormState } from "./ExampleSentenceEditor";
 import GroupBSelect from "./GroupBSelect";
+import GroupBMembership from "./GroupBMembership";
 import PinyinInput from "./PinyinInput";
 import SearchPreviewInput from "./SearchPreviewInput";
 import { useSearchIndex } from "../hooks/useSearchIndex";
@@ -48,10 +50,10 @@ interface Props {
    *  Form resets after enqueue so the user can add another grammar immediately.
    *  `opts.groupNames` carries the selected-groups checkbox state (existing
    *  groups) plus any not-yet-existing draft group names to create. */
-  onGrammarQueue?: (statement: string, language: string, payload: GrammarPayload, opts?: { groupNames?: string[]; groupIds?: string[] }) => void;
+  onGrammarQueue?: (statement: string, language: string, payload: GrammarPayload, opts?: { groupNames?: string[]; groupIds?: string[]; inGroupB?: boolean }) => void;
   /** When provided, edit-mode submits enqueue instead of awaiting directly.
    *  Modal closes after brief "✓ Queued" flash. */
-  onGrammarUpdateQueue?: (statement: string, language: string, grammarId: string, updates: Partial<Grammar>, groupsToAdd: string[], groupsToRemove: string[]) => void;
+  onGrammarUpdateQueue?: (statement: string, language: string, grammarId: string, updates: Partial<Grammar>, groupsToAdd: string[], groupsToRemove: string[], inGroupB?: boolean) => void;
   /** Prefill for CREATE mode (e.g. reviewing an OCR draft). Ignored when `editItem` is set —
    *  the submit still goes through the smart-add create path. */
   initialItem?: Partial<Omit<Grammar, "language">>;
@@ -59,6 +61,7 @@ interface Props {
    *  UI (existing names) and to create on save (names with no existing group
    *  yet) — mirrors `SmartAddWordModal`'s `initialGroups`. */
   initialGroups?: string[];
+  initialInGroupB?: boolean;
   /** Draft review mode: when provided, the primary "Save Draft" button (and
    *  Enter) writes the edits back to the draft via this callback WITHOUT
    *  promoting, and a separate "Register" button runs the normal create path.
@@ -84,7 +87,7 @@ function InsertButton({ onInsert }: { onInsert: () => void }) {
   );
 }
 
-export default function GrammarFormModal({ language, editItem, onSave, onClose, onQueue, onGrammarQueue, onGrammarUpdateQueue, initialItem, initialGroups, onDraftSave, pendingTerms, succeededTerms, refreshSignal }: Props) {
+export default function GrammarFormModal({ language, editItem, onSave, onClose, onQueue, onGrammarQueue, onGrammarUpdateQueue, initialItem, initialGroups, initialInGroupB, onDraftSave, pendingTerms, succeededTerms, refreshSignal }: Props) {
   const { t } = useI18n();
   const isEdit = !!editItem;
   const isChinese = language === "chinese";
@@ -121,11 +124,10 @@ export default function GrammarFormModal({ language, editItem, onSave, onClose, 
 
   const [groups, setGroups] = useState<GrammarGroup[]>([]);
   const [selectedGroupIds, setSelectedGroupIds] = useState<Set<string>>(new Set());
-  // Category-B GRAMMAR groups this item additionally joins (create/smart-add mode only).
   const [groupBIds, setGroupBIds] = useState<string[]>([]);
-  // Category-B WORD groups for the segment-chip workflow below: chips create
-  // vocabulary words, so they need word-group IDs, never the grammar ones above.
-  const [chipGroupBIds, setChipGroupBIds] = useState<string[]>([]);
+  const [inGroupB, setInGroupB] = useState(initialInGroupB ?? false);
+  const [originalInGroupB, setOriginalInGroupB] = useState<boolean>();
+  const [exampleWordsInGroupB, setExampleWordsInGroupB] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [queued, setQueued] = useState(false);
@@ -162,6 +164,9 @@ export default function GrammarFormModal({ language, editItem, onSave, onClose, 
       getGrammarGroups(language)
         .then((all) => {
           const loaded = categoryGroups(all, "A");
+          const membership = categoryGroups(all, "B").some(group => group.grammarIds.includes(editItem.id));
+          setInGroupB(membership);
+          setOriginalInGroupB(membership);
           setGroups(loaded);
           setSelectedGroupIds(
             new Set(loaded.filter((g) => g.grammarIds.includes(editItem.id)).map((g) => g.id))
@@ -319,6 +324,13 @@ export default function GrammarFormModal({ language, editItem, onSave, onClose, 
       const wordsArr = wordsList.map((w) => w.trim()).filter(Boolean);
       const tagsArr = tags.trim() ? tags.split(",").map((s) => s.trim()).filter(Boolean) : [];
 
+      const wantsChineseGroupB = language === "chinese" && inGroupB;
+      const updateGroupB = isEdit && language === "chinese" && originalInGroupB !== undefined && inGroupB !== originalInGroupB
+        ? inGroupB && selectedGroupIds.size > 0 : undefined;
+      if (!isEdit && wantsChineseGroupB && !groups.length && !initialGroups?.some(name => name.trim())) {
+        setError(t("groupBNeedsGroupA"));
+        return;
+      }
       if (!isEdit && onGrammarQueue) {
         const id = `grammar-${language}-${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
         const selectedNames = groups.filter((g) => selectedGroupIds.has(g.id)).map((g) => g.name);
@@ -337,10 +349,11 @@ export default function GrammarFormModal({ language, editItem, onSave, onClose, 
           words: wordsArr.length > 0 ? wordsArr : undefined,
           level: level.trim() || undefined,
           tags: tagsArr.length > 0 ? tagsArr : undefined,
-        }, groupNames.length > 0 || groupBIds.length > 0
+        }, groupNames.length > 0 || groupBIds.length > 0 || wantsChineseGroupB
           ? {
               ...(groupNames.length > 0 ? { groupNames } : {}),
               ...(groupBIds.length > 0 ? { groupIds: groupBIds } : {}),
+              ...(wantsChineseGroupB ? { inGroupB: true } : {}),
             }
           : undefined);
         setSaving(false);
@@ -368,7 +381,7 @@ export default function GrammarFormModal({ language, editItem, onSave, onClose, 
         );
         const toAdd = [...selectedGroupIds].filter((id) => !original.has(id));
         const toRemove = [...original].filter((id) => !selectedGroupIds.has(id));
-        onGrammarUpdateQueue(statement.trim(), language, editItem.id, updates, toAdd, toRemove);
+        onGrammarUpdateQueue(statement.trim(), language, editItem.id, updates, toAdd, toRemove, updateGroupB);
         setSaving(false);
         setQueued(true);
         setTimeout(() => { setQueued(false); onSave(); }, 900);
@@ -395,7 +408,7 @@ export default function GrammarFormModal({ language, editItem, onSave, onClose, 
       // Create mode: join the selected (existing) groups from the checkbox UI,
       // and create+join any draft-only group names that don't exist yet.
       if (!isEdit) {
-        const selectedIds = [...new Set([...selectedGroupIds, ...groupBIds])];
+        const selectedIds = [...new Set([...selectedGroupIds, ...(language === "chinese" ? [] : groupBIds)])];
         if (selectedIds.length > 0) {
           await Promise.all(
             selectedIds.map((gid) => modifyGrammarGroupMembers(language, gid, [saved.id], "add"))
@@ -409,6 +422,13 @@ export default function GrammarFormModal({ language, editItem, onSave, onClose, 
         for (const name of missingNames) {
           const group = await createGrammarGroup(language, name);
           await modifyGrammarGroupMembers(language, group.id, [saved.id], "add");
+        }
+        if (wantsChineseGroupB) {
+          const defaultGroup = latestGrammarGroup(groups);
+          if (!selectedIds.length && !missingNames.length && defaultGroup) {
+            await modifyGrammarGroupMembers(language, defaultGroup.id, [saved.id], "add");
+          }
+          await setChineseGrammarGroupB(saved.id, true);
         }
       }
 
@@ -427,6 +447,7 @@ export default function GrammarFormModal({ language, editItem, onSave, onClose, 
         await Promise.all(
           toRemove.map((gid) => modifyGrammarGroupMembers(language, gid, [saved.id], "remove"))
         );
+        if (updateGroupB !== undefined) await setChineseGrammarGroupB(saved.id, updateGroupB);
       }
 
       onSave();
@@ -526,22 +547,14 @@ export default function GrammarFormModal({ language, editItem, onSave, onClose, 
             </div>
           )}
 
-          {!isEdit && (
-            <GroupBSelect
-              kind="grammar"
-              language={language}
-              selectedIds={groupBIds}
-              onChange={setGroupBIds}
-            />
+          {language === "chinese" ? (
+            <GroupBMembership checked={inGroupB} onChange={setInGroupB}
+              disabled={isEdit && (originalInGroupB === undefined || (!inGroupB && selectedGroupIds.size === 0))} />
+          ) : !isEdit && (
+            <GroupBSelect kind="grammar" language={language} selectedIds={groupBIds} onChange={setGroupBIds} />
           )}
           {language === "chinese" && (
-            <GroupBSelect
-              kind="word"
-              language={language}
-              selectedIds={chipGroupBIds}
-              onChange={setChipGroupBIds}
-              label="Group B (words from chips)"
-            />
+            <GroupBMembership checked={exampleWordsInGroupB} onChange={setExampleWordsInGroupB} forExampleWords />
           )}
 
           {/* Descriptions */}
@@ -679,7 +692,7 @@ export default function GrammarFormModal({ language, editItem, onSave, onClose, 
             examples={examples}
             setExamples={setExamples}
             selectedGroupIds={selectedGroupIds}
-            extraGroupIds={chipGroupBIds}
+            inGroupB={language === "chinese" && exampleWordsInGroupB ? true : undefined}
             onChipInFlightChange={setChipsInFlight}
             onQueue={onQueue}
             pendingTerms={pendingTerms}

@@ -49,6 +49,7 @@ interface RowDestination {
   aGroupId?: string;
   aGroupName?: string;
   bNames: string[];
+  flatGroupB?: boolean;
 }
 
 interface Props {
@@ -105,11 +106,13 @@ export default function ImportSentenceCard({
     aGroupId: destination.wordGroupId,
     aGroupName: destination.wordGroupName,
     bNames: destination.groupBNames,
+    flatGroupB: language === "chinese",
   };
   const grammarDestination: RowDestination = {
     aGroupId: destination.grammarGroupId,
     aGroupName: destination.grammarGroupName,
     bNames: destination.groupBNames,
+    flatGroupB: language === "chinese",
   };
   const [mergeIds, setMergeIds] = useState<string[]>([]);
   const [splitting, setSplitting] = useState<{ id: string; draft: string } | null>(null);
@@ -929,8 +932,9 @@ export function RegisterControls({
   const doneA = destination.aGroupId
     ? groups.aIds.includes(destination.aGroupId)
     : status === "registered" || status === "duplicate" || inLibrary;
-  const doneB =
-    destination.bNames.length > 0 && destination.bNames.every((name) => groups.b.includes(name));
+  const hasBDestination = destination.flatGroupB || destination.bNames.length > 0;
+  const doneB = destination.flatGroupB ? groups.b.length > 0
+    : destination.bNames.length > 0 && destination.bNames.every((name) => groups.b.includes(name));
 
   // Already in a DIFFERENT Group A group: the add is a move, since a word belongs to
   // exactly one lesson. Spelled out in the tooltip so it is never a surprise.
@@ -961,22 +965,21 @@ export function RegisterControls({
         rescuedAsDraft={stateA?.rescuedAsDraft}
         onRegister={() => onRegister("A")}
       />
-      {/* Keep B discoverable; choosing a destination enables it. */}
         <DestinationButton
-          badge="B"
+          badge={destination.flatGroupB ? undefined : "B"}
           tone="b"
-          name={destination.bNames.join(" · ")}
+          name={destination.flatGroupB ? t(doneB ? "categoryBLabel" : "importAddToGroupB") : destination.bNames.join(" · ")}
           fallbackLabel={t("importAdd")}
-          title={blocked ?? (destination.bNames.length ? t("importAddToDestB") : t("importChooseGroupB"))}
+          title={blocked ?? (hasBDestination ? t(destination.flatGroupB ? "importAddToGroupB" : "importAddToDestB") : t("importChooseGroupB"))}
           done={doneB}
           busy={stateB?.status === "queued"}
           failed={stateB?.status === "failed"}
-          disabled={stateB?.status === "queued" || Boolean(blocked) || destination.bNames.length === 0}
+          disabled={stateB?.status === "queued" || Boolean(blocked) || !hasBDestination}
           error={stateB?.error}
           rescuedAsDraft={stateB?.rescuedAsDraft}
           onRegister={() => onRegister("B")}
         />
-      {destination.bNames.length === 0 && <span className="text-xs text-gray-500">{t("importChooseGroupB")}</span>}
+      {!hasBDestination && <span className="text-xs text-gray-500">{t("importChooseGroupB")}</span>}
     </span>
   );
 }
@@ -1000,7 +1003,7 @@ function DestinationButton({
   rescuedAsDraft,
   onRegister,
 }: {
-  badge: string;
+  badge?: string;
   /** Matches the destination rail's dots: Group A indigo, Group B amber. */
   tone: "a" | "b";
   name?: string;
@@ -1024,10 +1027,10 @@ function DestinationButton({
   if (done) {
     return (
       <span
-        title={name ? `${badge}: ${name}` : t("importRegistered")}
+        title={name && badge ? `${badge}: ${name}` : t("importRegistered")}
         className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-1 text-[11px] ${accent}`}
       >
-        ✓ {badge}
+        ✓ {badge ?? name}
       </span>
     );
   }
@@ -1053,7 +1056,7 @@ function DestinationButton({
           onClick={onRegister}
           className="shrink-0 rounded-md border border-gray-600 px-2 py-1 text-[11px] text-gray-300 hover:border-indigo-500 hover:text-indigo-300 sm:py-0.5"
         >
-          {badge} {t("importRetry")}
+          {badge ? `${badge} ` : ""}{t("importRetry")}
         </button>
       </span>
     );
@@ -1070,7 +1073,7 @@ function DestinationButton({
     >
       {name ? (
         <>
-          <span className="shrink-0 rounded bg-black/25 px-1 text-[10px] leading-4">{badge}</span>
+          {badge && <span className="shrink-0 rounded bg-black/25 px-1 text-[10px] leading-4">{badge}</span>}
           {/* Capped and truncated: a long group name is otherwise an unbreakable
               flex item and drags the review screen into horizontal scroll. */}
           <span className="min-w-0 max-w-[6.5rem] truncate">{name}</span>

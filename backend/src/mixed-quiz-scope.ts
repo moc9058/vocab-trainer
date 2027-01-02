@@ -1,4 +1,5 @@
 import { recalculateMixedWeights } from "./mixed-operations.js";
+import { CHINESE_GROUP_B_ID } from "./chinese-group-b.js";
 import type { CombinedQuizSession, CombinedQuizQuestion, WordGroup, GrammarGroup, Word, Grammar } from './types.js';
 
 type Membership = Record<string, string[]>;
@@ -33,6 +34,36 @@ export function initializeMixedScope(session: CombinedQuizSession, words: WordGr
     };
   }
   session.mixWeights.groups ??= { word: { ...session.wordGroupWeights }, grammar: { ...session.grammarGroupWeights } };
+}
+
+/** Retire old B sampling keys without admitting or reordering questions during an answer write. */
+export function flattenChineseMixedBuckets(session: CombinedQuizSession, wordGroups: WordGroup[], grammarGroups: GrammarGroup[]): void {
+  if (session.language !== "chinese" || !session.mixedScope) return;
+  const scope = session.mixedScope;
+  const collapse = (
+    previous: Membership | undefined, legacy: Membership, membership: Membership | undefined,
+  ) => {
+    const current = previous ?? legacy;
+    const keys = new Set([...Object.keys(current), ...Object.keys(legacy)]);
+    const ids = new Set(Object.values(current).flat());
+    const sampled = new Set<string>();
+    for (const key of keys) {
+      for (const id of membership?.[key] ?? []) {
+        sampled.add(id);
+        ids.add(id);
+      }
+      if (membership) delete membership[key];
+    }
+    if (membership) membership[CHINESE_GROUP_B_ID] = [...sampled];
+    return { [CHINESE_GROUP_B_ID]: [...ids] };
+  };
+  scope.wordB = collapse(scope.wordB,
+    Object.fromEntries(wordGroups.filter(group => group.category === "B").map(group => [group.id, group.wordIds])),
+    session.wordGroupMembership);
+  scope.grammarB = collapse(scope.grammarB,
+    Object.fromEntries(grammarGroups.filter(group => group.category === "B").map(group => [group.id, group.grammarIds])),
+    session.grammarGroupMembership);
+  recalculateMixedWeights(session);
 }
 
 /** Reconcile only the pending pool; answered attempts and outstanding retries survive. */

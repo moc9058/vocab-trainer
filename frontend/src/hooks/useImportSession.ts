@@ -8,10 +8,10 @@ import {
   updateImportSession,
 } from "../api/import";
 import { rebaseImportEdits } from "../utils/importEditConflict";
-import { checkTerms, modifyGroupMembers } from "../api/vocab";
-import { getGrammarItemsByIds, modifyGrammarGroupMembers } from "../api/grammar";
+import { checkTerms, getGroups, modifyGroupMembers, setChineseWordGroupB } from "../api/vocab";
+import { getGrammarGroups, getGrammarItemsByIds, modifyGrammarGroupMembers, setChineseGrammarGroupB } from "../api/grammar";
 import { reconcileReadingSession } from "../utils/importReadingAnalysis";
-import { resolveGroupBTargets } from "../utils/groupB";
+import { CHINESE_GROUP_B_ID, resolveGroupBTargets } from "../utils/groupB";
 import {
   claimedGrammarIds,
   deduplicateImportItems,
@@ -45,7 +45,6 @@ export interface ChineseWordRegistration {
   reuseVersion?: string;
   onResult: (result: ChineseArticleRegistrationResult) => void;
   wordGroupId?: string;
-  groupBNames: string[];
 }
 
 type NewSessionInput = Omit<ImportSession, "id" | "language" | "createdAt" | "updatedAt"> & { analyzeInParts?: boolean; analyzeAsJob?: boolean; ingestionId?: string };
@@ -163,7 +162,7 @@ export function useImportSession({
         paragraphs: current.paragraphs,
         wordGroupId: current.wordGroupId,
         grammarGroupId: current.grammarGroupId,
-        groupBNames: current.groupBNames,
+        ...(current.language !== "chinese" ? { groupBNames: current.groupBNames } : {}),
         focusedSentenceIndex: current.focusedSentenceIndex,
         status: current.status,
       });
@@ -432,8 +431,8 @@ export function useImportSession({
   }>({ key: "" });
 
   const groupBIdsFor = useCallback(
-    (kind: "word" | "grammar", chosenNames?: string[]): Promise<string[]> => {
-      const names = chosenNames ?? sessionRef.current?.groupBNames ?? [];
+    (kind: "word" | "grammar"): Promise<string[]> => {
+      const names = sessionRef.current?.groupBNames ?? [];
       if (names.length === 0) return Promise.resolve([]);
       // The key carries the language: this ref survives a language switch
       // (ImportView is not remounted per language), and a same-named B set in
@@ -642,43 +641,32 @@ export function useImportSession({
           rescuedAsDraft: false,
         });
 
-      /**
-       * The groups THIS press writes.
-       *
-       * "A" writes the Group A destination alone. "B" writes the Group B set — plus
-       * the Group A destination when the entity does not exist yet, because a Group B
-       * group is the not-yet-memorized SUBSET of Group A rather than an independent
-       * set: an item created into B alone would be missing from the browse lists and
-       * from every Group A quiz. An item already in the library is left where it is,
-       * so pressing B never moves a word out of the lesson group it belongs to.
-       *
-       * Resolving the B side only for a B press also matters: `groupBIdsFor` CREATES
-       * the missing half of a Group B study set, and an A press has no business
-       * materializing one.
-       */
       const aGroupId = article ? article.wordGroupId : item.kind === "word" ? current.wordGroupId : current.grammarGroupId;
+      const flatB = language === "chinese" && target === "B";
       const alreadyInLibrary = Boolean(
         article ? undefined : item.kind === "word" ? item.existingWordId : item.existingGrammarId
       );
-      // Claim before group-name resolution awaits: A and B must not both create.
+      // Claim early so the two destinations cannot both create the item.
       if (!alreadyInLibrary) claimCreateChain();
       let groupBIds: string[] = [];
-      if (target === "B") {
+      if (target === "B" && !flatB) {
         try {
-          groupBIds = await groupBIdsFor(item.kind, article?.groupBNames);
+          groupBIds = await groupBIdsFor(item.kind);
         } catch (err) {
           fail(err);
           return;
         }
       }
-      const groupIds = (!article ? item.registrations?.[target]?.groupIds : undefined) ?? [
+      // Previously saved Chinese B destinations are folded into the flat
+      // membership. The actual A home of a reused item takes precedence.
+      const groupIds = (!article && !flatB ? item.registrations?.[target]?.groupIds : undefined) ?? [
         ...new Set([
           ...(aGroupId && (target === "A" || !alreadyInLibrary) ? [aGroupId] : []),
           ...groupBIds,
         ]),
       ];
-
-      patchRegistration(id, target, { status: "queued", groupIds });
+      const recordedGroupIds = flatB ? [...groupIds, CHINESE_GROUP_B_ID] : groupIds;
+      patchRegistration(id, target, { status: "queued", groupIds: recordedGroupIds });
 
       if (item.kind === "word") {
         /** Group membership for a word already in the DB. Firestore's group add is
@@ -691,8 +679,15 @@ export function useImportSession({
           // Already in the DB: never re-created, only given group membership.
           const wordId = item.existingWordId;
           try {
-            await addToGroups(wordId);
-            settle({ ok: true, entityId: wordId, groupIds });
+            if (flatB) {
+              const groups = (await getGroups(language)).filter(group => group.category !== "B");
+              if (!groups.some(group => group.wordIds.includes(wordId))) {
+                const home = aGroupId ?? groups[0]?.id;
+                if (home) await modifyGroupMembers(language, home, [wordId], "add");
+              }
+              await setChineseWordGroupB(wordId, true);
+            } else await addToGroups(wordId);
+            settle({ ok: true, entityId: wordId, groupIds: recordedGroupIds });
           } catch (err) {
             fail(err);
           }
@@ -713,7 +708,6 @@ export function useImportSession({
               articleSelection: { sessionId: current.id, contentRevision: saved.contentRevision ?? 0,
                 sentenceIndex: article.sentence.index, occurrenceId: article.word.id, destination: target, reuseVersion: article.reuseVersion },
               groupIds: aGroupId ? [aGroupId] : [],
-              groupBIds,
             }, {
               onSettled: result => {
                 if (result.article) article.onResult(result.article);
@@ -757,11 +751,12 @@ export function useImportSession({
               } } : {}),
               ...(sentence ? { examples: [{ sentence, translation: "" }] } : {}),
               ...(groupIds.length > 0 ? { groupIds } : {}),
+              ...(flatB ? { inGroupB: true } : {}),
             },
             {
               reuseExisting: true,
               onSettled: (result) => {
-                if (result.ok) settle({ ok: true, entityId: result.wordId, groupIds });
+                if (result.ok) settle({ ok: true, entityId: result.wordId, groupIds: recordedGroupIds });
                 else settle({ ...result, duplicate: false, entityId: result.wordId });
               },
             }
@@ -782,10 +777,17 @@ export function useImportSession({
       if (item.existingGrammarId) {
         const grammarId = item.existingGrammarId;
         try {
-          await Promise.all(
-            groupIds.map((gid) => modifyGrammarGroupMembers(language, gid, [grammarId], "add"))
-          );
-          settle({ ok: true, entityId: grammarId, groupIds });
+          if (flatB) {
+            const groups = (await getGrammarGroups(language)).filter(group => group.category !== "B");
+            if (!groups.some(group => group.grammarIds.includes(grammarId))) {
+              const home = aGroupId ?? groups.at(-1)?.id;
+              if (home) await modifyGrammarGroupMembers(language, home, [grammarId], "add");
+            }
+            await setChineseGrammarGroupB(grammarId, true);
+          } else {
+            await Promise.all(groupIds.map((gid) => modifyGrammarGroupMembers(language, gid, [grammarId], "add")));
+          }
+          settle({ ok: true, entityId: grammarId, groupIds: recordedGroupIds });
         } catch (err) {
           fail(err);
         }
@@ -806,6 +808,7 @@ export function useImportSession({
           },
           {
             ...(groupIds.length > 0 ? { groupIds } : {}),
+            ...(flatB ? { inGroupB: true } : {}),
             // Grammar smart-add never returns 409 (no duplicate check server-side), so
             // there is no duplicate branch to recover here. On failure,
             // `grammarId` is set when only the group attach failed — carried so
@@ -813,7 +816,7 @@ export function useImportSession({
             onSettled: (result) =>
               settle(
                 result.ok
-                  ? { ok: true, entityId: result.grammarId, groupIds }
+                  ? { ok: true, entityId: result.grammarId, groupIds: recordedGroupIds }
                   : { ...result, entityId: result.grammarId }
               ),
           }

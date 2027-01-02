@@ -121,20 +121,25 @@ async function setup(page: Page, scenario: Scenario) {
     if (path === '/api/vocab/chinese/check-terms') { await route.fulfill({ json: { existing: stored ? { 总统: 'word-1' } : {} } }); return; }
     if (path === '/api/vocab/chinese/smart-add') {
       creates++; stored = true;
-      if (scenario === 'lost-response') { await route.abort('connectionreset'); return; }
+      if (scenario === 'lost-response' || scenario === 'followup') { await route.abort('connectionreset'); return; }
       if (scenario === 'conflict') { await route.fulfill({ status: 409, json: { error: 'already exists' } }); return; }
+      if (route.request().postDataJSON().inGroupB) attached.add('b');
       await route.fulfill({ json: { id: 'word-1', term: '总统' } }); return;
     }
     if (path === '/api/vocab/chinese/groups') {
       await new Promise(resolve => setTimeout(resolve, 50));
-      await route.fulfill({ json: [{ id: 'a', name: 'Main', category: 'A', wordIds: [] }, { id: 'b', name: 'Article', category: 'B', wordIds: [] }, { id: 'b2', name: 'Second article', category: 'B', wordIds: [] }] }); return;
+      await route.fulfill({ json: [{ id: 'a', name: 'Main', category: 'A', wordIds: attached.has('a') ? ['word-1'] : [] }, { id: '__groupB', name: 'Group B', category: 'B', wordIds: attached.has('b') ? ['word-1'] : [] }] }); return;
     }
     if (path === '/api/grammar/chinese/groups') { await route.fulfill({ json: [] }); return; }
-    const match = path.match(/\/groups\/(a|b|b2)\/words$/);
-    if (match) {
-      if (match[1] === 'b' && groupFailure) { groupFailure = false; await route.fulfill({ status: 503, json: { error: 'temporary attach failure' } }); return; }
+    if (path.endsWith('/group-b/members/word-1')) {
+      if (groupFailure) { groupFailure = false; await route.fulfill({ status: 503, json: { error: 'temporary attach failure' } }); return; }
+      expect(route.request().postDataJSON()).toEqual({ inGroupB: true });
+      attached.add('b');
+      await route.fulfill({ json: { inGroupB: true } }); return;
+    }
+    if (path.endsWith('/groups/a/words')) {
       expect(route.request().postDataJSON().wordIds).toEqual(['word-1']);
-      attached.add(match[1]); await route.fulfill({ json: { id: match[1], wordIds: ['word-1'] } }); return;
+      attached.add('a'); await route.fulfill({ json: { id: 'a', wordIds: ['word-1'] } }); return;
     }
     await route.fulfill({ status: 500, json: { error: `Unexpected API ${path}` } });
   });
@@ -159,10 +164,11 @@ for (const scenario of ['followup', 'lost-response', 'conflict', 'both'] as cons
     await expect(page.getByTestId('items')).not.toContainText('already exists');
     await expect(page.getByTestId('results')).not.toContainText('already exists');
     expect(state.creates()).toBe(1);
-    // Registered status must not freeze the old destination for future presses.
+    // Changing a saved legacy name still targets the same membership.
     await page.getByRole('button', { name: 'Change B destination' }).click();
     await page.getByRole('button', { name: 'Add or Retry B', exact: true }).click();
-    await expect.poll(() => state.attached.has('b2')).toBe(true);
+    await expect(page.getByTestId('items')).toContainText('registered');
+    expect([...state.attached].sort()).toEqual(['a', 'b']);
     expect(state.creates()).toBe(1);
   });
 }
@@ -328,7 +334,7 @@ async function durableSetup(page: Page, scenario: 'reconnect' | 'lost' | 'pause'
     if (path === '/api/import/chinese/sessions') {
       if (method === 'POST') {
         const body = route.request().postDataJSON(); expect(body.analyzeAsJob).toBe(true);
-        stored = { ...body, id: 'parts', language: 'chinese', createdAt: '', updatedAt: '', paragraphs: [], items: [], analysisProgress: { version: 1, chunks: ['你好。', '第二段。'], nextChunk: 0 } };
+        stored = { groupBNames: [], ...body, id: 'parts', language: 'chinese', createdAt: '', updatedAt: '', paragraphs: [], items: [], analysisProgress: { version: 1, chunks: ['你好。', '第二段。'], nextChunk: 0 } };
         await route.fulfill({ status: 201, json: stored }); return;
       }
       await route.fulfill({ json: { sessions: stored ? [{ ...stored, totalCount: stored.items.length, registeredCount: 0 }] : [], pool: { wordIds: [], grammarIds: [] } } }); return;
@@ -583,8 +589,8 @@ test('full text registers words and fixed grammar through their own A/B controls
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith('/items/batch')) { await route.fulfill({ json: { items: [{ id: 'grammar-1', statement: '该+v+了' }] } }); return; }
     if (path.endsWith('/check-terms')) { await route.fulfill({ json: { existing: { 公司: 'word-1' } } }); return; }
-    if (path === '/api/grammar/chinese/groups') { await route.fulfill({ json: [{ id: 'gb', name: 'Article', category: 'B', grammarIds: [] }] }); return; }
-    if (path.match(/\/groups\/(a|g|gb)\/(words|grammar)$/) || (route.request().method() === 'PUT' && path.includes('/groups/'))) {
+    if (path === '/api/grammar/chinese/groups') { await route.fulfill({ json: [{ id: 'g', name: 'Grammar', grammarIds: ['grammar-1'] }] }); return; }
+    if (path.endsWith('/group-b/members/grammar-1') || path.match(/\/groups\/(a|g)\/(words|grammar)$/) || (route.request().method() === 'PUT' && path.includes('/groups/'))) {
       writes.push(path); await route.fulfill({ json: {} }); return;
     }
     if (path.includes('/smart-add')) throw new Error('Existing items must not be recreated');
@@ -602,8 +608,8 @@ test('full text registers words and fixed grammar through their own A/B controls
   await expect(dialog.getByText('Meaning here:', { exact: false })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'A Add', exact: true }).click();
   await expect.poll(() => writes.some(path => path.includes('/grammar/') && path.includes('/groups/g/'))).toBe(true);
-  await dialog.getByRole('button', { name: 'B Article', exact: true }).click();
-  await expect.poll(() => writes.some(path => path.includes('/grammar/') && path.includes('/groups/gb/'))).toBe(true);
+  await dialog.getByRole('button', { name: 'Add to Group B', exact: true }).click();
+  await expect.poll(() => writes.some(path => path.includes('/grammar/') && path.endsWith('/group-b/members/grammar-1'))).toBe(true);
 });
 
 test('sentence-mode split and merge appear in full text immediately and after a reload', async ({ page }) => {

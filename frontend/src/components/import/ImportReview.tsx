@@ -58,7 +58,7 @@ export default function ImportReview(props: Props) {
   return props.session.language === "chinese" ? <ChineseReview key={props.session.id} {...props} /> : <StandardImportReview {...props} />;
 }
 
-function ChineseReview({ session, allWordGroups, allGrammarGroups, sourceView, openSentence, onExit, saveStatus, saveError, onRetrySave,
+function ChineseReview({ session, allWordGroups, sourceView, openSentence, onExit, saveStatus, saveError, onRetrySave,
   renderPdfAction, onCompareSaved, onResolveSaved, onPrepareRevision, onAcceptRevision, onRegister,
   analysisError, onContinueAnalysis }: Props) {
   const { t, language: uiLanguage } = useI18n();
@@ -83,7 +83,7 @@ function ChineseReview({ session, allWordGroups, allGrammarGroups, sourceView, o
       onClick={onContinueAnalysis}>{t("importContinueAnalysis")}</button>}
     {sourceView}
     <ChineseArticleReader session={session} groups={allWordGroups}
-      groupBNamesFromGrammar={allGrammarGroups.filter(group => group.category === "B").map(group => group.name)} language={choice ?? chineseArticleLanguage(uiLanguage)} onLanguage={setChoice}
+      language={choice ?? chineseArticleLanguage(uiLanguage)} onLanguage={setChoice}
       prepare={onPrepareRevision} accept={onAcceptRevision} register={onRegister}
       openSentence={pdfSentence && (!openSentence || pdfSentence.sequence >= openSentence.sequence) ? pdfSentence : openSentence} />
   </div>;
@@ -387,7 +387,7 @@ export function StandardImportReview({
           onAssistWord={setConversion} onConvertGrammar={item => setConversion(item)} revisionLocked={mutationLocked}
           renderRegistration={item => <RegisterControls blocked={mutationLocked ? t("importRevisionGenerating") : undefined} item={item}
             destination={{ aGroupId: item.kind === "word" ? destination.wordGroupId : destination.grammarGroupId,
-              aGroupName: item.kind === "word" ? destination.wordGroupName : destination.grammarGroupName, bNames: destination.groupBNames }}
+              aGroupName: item.kind === "word" ? destination.wordGroupName : destination.grammarGroupName, bNames: destination.groupBNames, flatGroupB: session.language === "chinese" }}
             groups={(item.kind === "word" ? wordGroupsByTerm.get(item.term) : grammarGroupsById.get(item.existingGrammarId ?? "")) ?? { a: [], b: [], aIds: [] }}
             inLibrary={item.kind === "word" ? inLibrary.has(item.term) : !!item.existingGrammarId}
             onRegister={target => { if (!session.items.some(row => row.id === item.id)) onSetItems(items => [...items, item], true); onRegister(item.id, target); }} />}

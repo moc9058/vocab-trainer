@@ -2,6 +2,8 @@ import { getGroups, createGroup } from "../api/vocab";
 import { getGrammarGroups, createGrammarGroup } from "../api/grammar";
 import { categoryGroups } from "../types";
 
+export const CHINESE_GROUP_B_ID = "__groupB";
+
 /**
  * A Group B group holds words AND grammar together — unlike Group A, where a word
  * group and a grammar group are unrelated sets that merely happen to share a name.

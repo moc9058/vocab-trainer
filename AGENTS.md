@@ -75,19 +75,21 @@ Read the relevant reference before changing its feature:
 - Group A is the main library, including Group B items. Group B adds contextual
   membership tied to material the user has read or watched; it is not a separate
   copy of an item and is not a synonym for the mastery/progress bucket.
-- A missing group `category` means A. Group documents own membership arrays.
-  A word belongs to at most one A word group; grammar may belong to several A
-  groups. B membership can overlap. Preserve add-before-remove ordering when
-  moving items between A groups, so orphan cleanup does not strip their B membership.
+- A missing group `category` means A. A group documents own membership arrays.
+  A word belongs to at most one A word group and grammar may belong to several.
+  In Chinese, B is a single item-level `inGroupB` membership. An explicit value
+  overrides the legacy union of category-B group documents. Keep the compatibility
+  projection and aliases for older clients. Preserve add-before-remove ordering
+  when moving items between A groups so orphan cleanup leaves B membership intact.
 - The standalone Group B quiz is removed. Do not restore its button, API registration
   or `groupB` variant. The Group B **article** quiz (`importB`) remains supported.
 - Mixed quizzes keep a fixed selected A pool in `mixedScope.wordA` / `grammarA` and
-  reconcile all live B groups server-side on start, in-progress resume and weight
-  updates. B takes priority for overlapping IDs. Never trust client subgroup filters
-  or subgroup weights to define B's scope.
-- B subgroup weights are uniformly 1. Category A:B, per-category word:grammar and
-  A subgroup weights remain configurable. Zero-weight buckets exclude newly admitted
-  questions; existing pending questions follow the tail-preservation behavior.
+  reconcile live B membership server-side on start, in-progress resume and weight
+  updates. B takes priority for overlapping IDs. In Chinese, each B domain is one
+  uniform pool. The legacy group-aware behavior applies to other languages.
+- Category A:B, per-category word:grammar and A subgroup weights remain configurable.
+  Zero-weight buckets exclude newly admitted questions. Existing pending questions
+  follow the tail-preservation behavior.
 - Preserve answered attempts, scores, review boundaries and pending retries during
   reconciliation. Remove pending deleted/out-of-scope items; keep a B removal as A
   only when it belongs to the selected A snapshot, except an explicit mixed-quiz

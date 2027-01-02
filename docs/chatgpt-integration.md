@@ -310,7 +310,9 @@ the same receipt. A changed effective payload or language with that UUID yields
 - Read an item before editing or deleting it. Send its exact version token.
   Concurrent changes cause VERSION_CONFLICT. Read again and rebuild the patch.
 - Definition/description language patches preserve other languages. Array
-  replacement is explicit. Removing Group B membership keeps the library item.
+  replacement is explicit. In Chinese, use `targets.inGroupB` for registration and
+  `change_item_groups` with `inGroupB` for an existing word or grammar item.
+  Read the effective membership from `inGroupB` on the item response.
 - Owned and referenced examples are distinguished. Dropping an owned example does
   not remove another item's reference. Conflicting translations of an existing
   sentence are stored as separate example variants, preserving other consumers.

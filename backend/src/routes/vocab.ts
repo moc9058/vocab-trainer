@@ -53,6 +53,8 @@ import {
   modifyWordGroupMembers,
   normalizeWordGroupMembership,
   GroupNotFoundError,
+  ChineseGroupBError,
+  setChineseGroupB,
   DuplicateTermError,
 } from "../firestore.js";
 import type { Word, WordDraft, Example, ExampleSentence, HanjaReading, SearchIn } from "../types.js";
@@ -221,6 +223,7 @@ const vocabRoutes: FastifyPluginAsync = async (fastify) => {
       notes?: string;
       groupIds?: string[];
       groupBIds?: string[];
+      inGroupB?: boolean;
     };
   }>(
     "/:language/smart-add",
@@ -269,6 +272,7 @@ const vocabRoutes: FastifyPluginAsync = async (fastify) => {
             notes: { type: "string" },
             groupIds: { type: "array", maxItems: 100, items: { type: "string", minLength: 1 } },
             groupBIds: { type: "array", maxItems: 100, items: { type: "string", minLength: 1 } },
+            inGroupB: { type: "boolean" },
           },
         },
       },
@@ -1040,6 +1044,7 @@ const vocabRoutes: FastifyPluginAsync = async (fastify) => {
       if (!(await languageExists(language))) return reply.notFound(`Language '${language}' not found`);
       const trimmed = name.trim();
       if (!trimmed) return reply.badRequest("Group name must not be blank");
+      if (category === "B" && language === "chinese") return createWordGroup(language, trimmed, category);
       // Category B creation is idempotent by (language, name): B sets are
       // name-joined across word_groups and grammar_groups, so a duplicate-named
       // B group is actively destructive — loadGroupBGroups' name-keyed merge
@@ -1060,7 +1065,22 @@ const vocabRoutes: FastifyPluginAsync = async (fastify) => {
     }
   );
 
-  /** Group B quiz "3" key: drop a word from every category-B group it belongs to. */
+  fastify.put<{ Params: { language: string; wordId: string }; Body: { inGroupB: boolean } }>(
+    "/:language/group-b/members/:wordId",
+    { schema: { body: { type: "object", required: ["inGroupB"], properties: { inGroupB: { type: "boolean" } } } } },
+    async (request, reply) => {
+      if (request.params.language !== "chinese") return reply.notFound();
+      const { inGroupB } = request.body;
+      try {
+        await setChineseGroupB("word", request.params.wordId, inGroupB);
+      } catch (error) {
+        if (error instanceof GroupNotFoundError) return reply.notFound(error.message);
+        throw error;
+      }
+      return { inGroupB };
+    },
+  );
+
   fastify.delete<{ Params: { language: string; wordId: string } }>(
     "/:language/group-b/members/:wordId",
     async (request, reply) => {
@@ -1176,6 +1196,7 @@ const vocabRoutes: FastifyPluginAsync = async (fastify) => {
       if (!group || group.language !== language) {
         return reply.notFound(`Group '${groupId}' not found`);
       }
+      if (language === "chinese" && group.category === "B") return reply.badRequest("Chinese Group B has no groups to rename");
       try {
         return await updateWordGroup(groupId, { name: trimmed });
       } catch (err) {
@@ -1193,6 +1214,7 @@ const vocabRoutes: FastifyPluginAsync = async (fastify) => {
       if (!group || group.language !== language) {
         return reply.notFound(`Group '${groupId}' not found`);
       }
+      if (language === "chinese" && group.category === "B") return reply.badRequest("Chinese Group B has no groups to delete");
       await deleteWordGroup(groupId);
       reply.code(204);
     }
@@ -1233,6 +1255,7 @@ const vocabRoutes: FastifyPluginAsync = async (fastify) => {
         if (err instanceof GroupNotFoundError) {
           return reply.notFound(`Group '${groupId}' not found`);
         }
+        if (err instanceof ChineseGroupBError) return reply.badRequest(err.message);
         request.log.error({ err, groupId }, "group membership update failed");
         return reply.internalServerError("Failed to update group membership");
       }

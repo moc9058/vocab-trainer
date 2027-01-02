@@ -29,6 +29,10 @@ export function createImportSession(
   session: NewImportSession,
   signal?: AbortSignal
 ): Promise<ImportSession> {
+  if (language === "chinese") {
+    const { groupBNames: _legacyDestinations, ...article } = session;
+    return postJson(`/api/import/chinese/sessions`, article, signal);
+  }
   return postJson(`/api/import/${encodeURIComponent(language)}/sessions`, session, signal);
 }
 

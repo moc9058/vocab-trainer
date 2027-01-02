@@ -61,6 +61,7 @@ test('OAuth PKCE and full word/grammar CRUD preserve membership, translations an
     assert.equal(replay.status,'succeeded');
     let word = await service.execute('get_word',{itemId:id},principal) as any;
     assert.equal(word.data.definitions[0].text.ko,'사용자 뜻'); assert.equal(word.groups.length,2);
+    assert.equal(word.inGroupB,true);
     assert.deepEqual(word.data.definitions[0].exampleIds, [word.examples[0].id]);
     await mutation('update_word',{itemId:id,expectedVersion:'stale',patch:{notes:'must fail'}},'failed');
     await mutation('update_word',{itemId:id,expectedVersion:word.version,patch:{definitionTextUpdates:[{index:0,language:'ko',text:'변경된 뜻'}]}});
@@ -82,9 +83,10 @@ test('OAuth PKCE and full word/grammar CRUD preserve membership, translations an
     await assert.rejects(service.execute('create_group',{operationId:randomUUID(),kind:'word',category:'A',name:'Forbidden'},principal),{code:'FORBIDDEN'});
     await db.doc(`integration_connections/${principal.connectionId}`).update({scopes:oauthScopes});
 
-    await mutation('change_item_groups',{kind:'word',itemId:id,expectedVersion:word.version,removeBIds:[b]});
+    await mutation('change_item_groups',{kind:'word',itemId:id,expectedVersion:word.version,inGroupB:false});
     word = await service.execute('get_word',{itemId:id},principal) as any;
     assert.equal(word.groups.length,1);
+    assert.equal(word.inGroupB,false);
     await mutation('delete_word',{itemId:id,expectedVersion:word.version});
     assert.equal((await db.doc(`word_index/${wordIndexDocId('chinese','后悔')}`).get()).exists,false);
     assert.equal((await db.doc(`word_groups/${a}`).get()).data()!.wordIds.length,0);
@@ -112,27 +114,29 @@ test('OAuth PKCE and full word/grammar CRUD preserve membership, translations an
     const receipt = (await db.collection('integration_operations').where('operationId','==',acceptedId).get()).docs[0];
     await runIntegrationOperation(db,oauth,receipt.id,logger);
     assert.equal((await receipt.ref.get()).data()!.status,'succeeded');
-    const {addedToGroupBAt,...preserved} = (await common.get()).data()!;
+    const {addedToGroupBAt,inGroupB,...preserved} = (await common.get()).data()!;
+    assert.equal(inGroupB,true);
     assert.ok(addedToGroupBAt);
     assert.deepEqual(preserved,content);
     assert.deepEqual((await index.get()).data(),{id:'common',term:'在',language:'chinese',extra:'preserve'});
     assert.ok((await db.doc(`word_groups/${a}`).get()).data()!.wordIds.includes('common'));
-    assert.ok((await db.doc(`word_groups/${b}`).get()).data()!.wordIds.includes('common'));
+    assert.equal((await db.doc(`word_groups/${b}`).get()).exists,false);
     await mutation('change_item_groups',{kind:'word',itemId:'common',expectedVersion:versionOf(await common.get()),removeBIds:[b]});
-    assert.ok(!(await db.doc(`word_groups/${b}`).get()).data()!.wordIds.includes('common'));
-    assert.deepEqual((await common.get()).data(),{...content,addedToGroupBAt});
+    assert.deepEqual((await common.get()).data(),{...content,addedToGroupBAt,inGroupB:false});
     const destination = (await mutation('create_group',{kind:'word',category:'A',name:'Destination'})).result!.itemId;
     const secondB = (await mutation('create_group',{kind:'word',category:'B',name:'Second article'})).result!.itemId;
-    await db.doc(`word_groups/${b}`).update({wordIds:['common']});
+    assert.equal(secondB,b);
+    await db.doc('word_groups/legacy-b').set({ id:'legacy-b',language:'chinese',category:'B',createdAt:'2026-12-01',name:'Article',wordIds:['common'] });
     const beforeMove = (await common.get()).data()!;
     const moved = await mutation('create_word',{word:{term:' 在 ',notes:'must not overwrite',definitions:[{text:{ko:'must not overwrite'}}]},
-      targets:{groupAIds:[destination],groupBIds:[secondB]}});
+      targets:{groupAIds:[destination],inGroupB:true}});
     assert.equal(moved.result!.itemId,'common'); assert.equal(moved.result!.reusedExisting,true);
     assert.deepEqual(moved.result!.groupAIds,[destination]);
     assert.ok(!(await db.doc(`word_groups/${a}`).get()).data()!.wordIds.includes('common'));
-    for (const group of [destination,b,secondB]) assert.ok((await db.doc(`word_groups/${group}`).get()).data()!.wordIds.includes('common'));
-    const {addedToGroupAAt:_a,addedToGroupBAt:_b,...afterMove} = (await common.get()).data()!;
-    const {addedToGroupAAt:_oldA,addedToGroupBAt:_oldB,...beforeContent} = beforeMove;
+    assert.ok((await db.doc(`word_groups/${destination}`).get()).data()!.wordIds.includes('common'));
+    assert.equal((await common.get()).data()?.inGroupB,true);
+    const {addedToGroupAAt:_a,addedToGroupBAt:_b,inGroupB:_inB,...afterMove} = (await common.get()).data()!;
+    const {addedToGroupAAt:_oldA,addedToGroupBAt:_oldB,inGroupB:_oldInB,...beforeContent} = beforeMove;
     assert.deepEqual(afterMove,beforeContent);
     assert.equal((await db.collection('words').where('term','==','在').get()).size,1);
     assert.equal((await db.doc(`words/${moved.allocatedItemId}`).get()).exists,false);
@@ -144,10 +148,10 @@ test('OAuth PKCE and full word/grammar CRUD preserve membership, translations an
     const beforeInvalid = (await common.get()).data();
     await mutation('create_word',{word:{term:'在'},targets:{groupAIds:['missing']}},'failed');
     assert.deepEqual((await common.get()).data(),beforeInvalid);
-    // Missing indexes still find the existing term; omitted A selects newest A.
+    // Missing indexes still find the existing term; a legacy B-only add keeps the A home.
     await index.delete();
     const defaultMove = await mutation('create_word',{word:{term:'在'},targets:{groupBIds:[b]}});
-    assert.equal(defaultMove.result!.itemId,'common'); assert.deepEqual(defaultMove.result!.groupAIds,[destination]);
+    assert.equal(defaultMove.result!.itemId,'common'); assert.deepEqual(defaultMove.result!.groupAIds,[a]);
     assert.equal((await index.get()).data()!.id,'common');
     // Duplicate registrations prepared before either commit serialize to one word.
     const { commitMutation } = await import('../../../src/integrations/domain.js');

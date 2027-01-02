@@ -22,21 +22,19 @@ interface Props {
   language: ChineseGlossLanguage;
   onLanguage: (language: ChineseGlossLanguage) => void;
   groups: WordGroup[];
-  groupBNamesFromGrammar: string[];
   openSentence?: { index: number; sequence: number };
   prepare: () => Promise<ImportSession | null>;
   accept: (session: ImportSession) => void;
   register: (id: string, target: "A" | "B", article: ChineseWordRegistration) => void;
 }
 
-export default function ChineseArticleReader({ session, language, onLanguage, groups, groupBNamesFromGrammar, openSentence, prepare, accept, register }: Props) {
+export default function ChineseArticleReader({ session, language, onLanguage, groups, openSentence, prepare, accept, register }: Props) {
   const { t } = useI18n();
   const [selected, setSelected] = useState<{ index: number; id: string; gap?: ChineseArticleWord }>();
   const [addOpen, setAddOpen] = useState(false);
   const [registration, setRegistration] = useState<{ id: string; target: "A" | "B"; result: ChineseArticleRegistrationResult }>();
   const [editOpen, setEditOpen] = useState(false);
   const [wordGroupId, setWordGroupId] = useState<string>();
-  const [groupBNames, setGroupBNames] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -61,7 +59,8 @@ export default function ChineseArticleReader({ session, language, onLanguage, gr
   const registering = session.items.some(item => Object.values(item.registrations ?? {}).some(state => state.status === "queued"));
   const busy = submitting || !!revisionId || !!session.activeRevisionId;
   const aGroups = groups.filter(group => (group.category ?? "A") === "A");
-  const bNames = [...new Set([...groups.filter(group => group.category === "B").map(group => group.name), ...groupBNamesFromGrammar, ...session.groupBNames])];
+  const inGroupB = !!row?.existingWordId && groups.some(group =>
+    group.category === "B" && group.wordIds.includes(row.existingWordId!));
 
   const outcome = registration?.id === word?.id ? registration?.result : undefined;
 
@@ -79,7 +78,6 @@ export default function ChineseArticleReader({ session, language, onLanguage, gr
     setAddOpen(false);
     setEditOpen(false);
     setWordGroupId(session.wordGroupId ?? defaultWordGroup(aGroups)?.id);
-    setGroupBNames(session.groupBNames);
   }
 
   useEffect(() => {
@@ -191,7 +189,7 @@ export default function ChineseArticleReader({ session, language, onLanguage, gr
     if (!word || !chosen || busy || registering) return;
     setRegistration(undefined);
     register(row?.id ?? word.id, target, { sentence: chosen.sentence, word,
-      wordGroupId, groupBNames, reuseVersion, onResult: result => setRegistration({ id: word.id, target, result }) });
+      wordGroupId, reuseVersion, onResult: result => setRegistration({ id: word.id, target, result }) });
   }
 
   let sourceCursor = 0;
@@ -296,13 +294,8 @@ export default function ChineseArticleReader({ session, language, onLanguage, gr
             </select>
           </label>
           <button type="button" disabled={busy || registering} className="app-button" onClick={() => add("A")}>{t("importAddToDestA")}</button>
-          {bNames.length > 0 && <fieldset className="space-y-1">
-            <legend>{t("importAddToDestB")}</legend>
-            {bNames.map(name => <label className="block" key={name}><input type="checkbox" checked={groupBNames.includes(name)}
-              onChange={event => setGroupBNames(names => event.target.checked ? [...names, name] : names.filter(value => value !== name))} /> {name}</label>)}
-            <button type="button" disabled={busy || registering || !groupBNames.length}
-              className="app-button" onClick={() => add("B")}>{t("importAddToDestB")}</button>
-          </fieldset>}
+          <button type="button" disabled={busy || registering || inGroupB}
+            className="app-button" onClick={() => add("B")}>{t(inGroupB ? "inGroupB" : "importAddToGroupB")}</button>
           {error && <p role="alert">{error}</p>}
           {row?.status === "queued" && <p role="status">{t("importSaving")}</p>}
           {row?.status === "registered" && <p role="status">{t(outcome?.status === "reused" ? "chineseReusedWord" : "importRegistered")}</p>}
@@ -310,8 +303,7 @@ export default function ChineseArticleReader({ session, language, onLanguage, gr
             <p>{t("chineseExistingWord")} {outcome.reading}</p>
             <ul className="pl-4 list-disc">{outcome.definitions.map(({ text, pinyins }, index) =>
               <li key={index}>{pinyins?.join(", ")} {text[language] ?? text.en ?? text.ko ?? text.ja}</li>)}</ul>
-            <button type="button" className="app-button" disabled={busy || registering || !registration ||
-              (registration.target === "B" && !groupBNames.length)} onClick={() => add(registration!.target, outcome.version)}>{t("chineseReuseWord")}</button>
+            <button type="button" className="app-button" disabled={busy || registering || !registration} onClick={() => add(registration!.target, outcome.version)}>{t("chineseReuseWord")}</button>
           </div>}
           {outcome?.status === "incomplete" && <div role="alert" className="space-y-2">
             <p>{t("chineseIncompleteWord")}</p>

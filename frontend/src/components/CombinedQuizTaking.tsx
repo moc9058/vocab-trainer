@@ -1320,7 +1320,7 @@ export default function CombinedQuizTaking({ session, onComplete, onBrowse, onSt
                               }`}
                             />
                           </label>
-                          {cat === "B" ? <p className="mt-1 text-xs text-gray-500">{t("liveGroupBScope")}</p> : groupIds.length > 0 && (
+                          {cat === "B" ? <p className="mt-1 text-xs text-gray-500">{t(currentSession.language === "chinese" ? "liveChineseGroupBScope" : "liveGroupBScope")}</p> : groupIds.length > 0 && (
                             <details open={wideViewport} className="mt-1">
                               <summary
                                 className={`cursor-pointer select-none text-xs font-semibold ${DOMAIN_TONE[k].text}`}

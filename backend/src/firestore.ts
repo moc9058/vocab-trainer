@@ -2,12 +2,16 @@ import { ChineseArticleSelectionError, citationReading, prepareChineseArticleWor
 import { readEnglishContent } from "./services/english-vocabulary-content.js";
 import type { EnglishContent } from "./services/english-vocabulary-contract.js";
 import { resolveWordRegistrationGroups, type WordRegistrationGroups } from "./word-registration-groups.js";
+import {
+  CHINESE_GROUP_B_ID, chineseGroupB, chineseGroupBCollections, chineseGroupBMemberIds,
+  chineseGroupBPatch, hasChineseGroupB, readChineseGroupBIds,
+} from "./chinese-group-b.js";
 import { assignDefinitionExamples, normalizeWordDefinitions, normalizeWordRecord, normalizeWordSession, retainDefinitionExamples } from "./word-format.js";
 import { ingestionKey } from './import-ingestions.js';
 import { ImportCheckpointError } from './import-parts.js';
 import { normalizeQuizSitting } from "./quiz-sitting.js";
 import { applyMixedOperation, type MixedOperation } from "./mixed-operations.js";
-import { initializeMixedScope } from "./mixed-quiz-scope.js";
+import { flattenChineseMixedBuckets, initializeMixedScope } from "./mixed-quiz-scope.js";
 import { Firestore, FieldValue, FieldPath } from "@google-cloud/firestore";
 import { createHash } from "crypto";
 import { isLookupableTerm, wordIndexDocId } from "./word-index-id.js";
@@ -84,10 +88,54 @@ interface WordRaw extends Word {
   /** Internal storage metadata; stripped from ordinary Word API responses. */
   addedToGroupAAt?: string;
   addedToGroupBAt?: string;
+  inGroupB?: boolean;
 }
 
 /** A group doc id that resolved to no document — routes map this to 404. */
 export class GroupNotFoundError extends Error {}
+export class ChineseGroupBError extends Error {
+  readonly statusCode = 400;
+}
+
+/** Recheck A homes and item existence in the membership transaction. */
+async function changeChineseGroupB(
+  kind: "word" | "grammar", itemIds: string[], inGroupB: boolean,
+  { orphanCleanup = false, legacyAdd = false, requireItem = false } = {},
+): Promise<boolean> {
+  const collections = chineseGroupBCollections(kind);
+  const ids = [...new Set(itemIds)];
+  let changed = false;
+  for (let start = 0; start < ids.length; start += 400) {
+    const refs = ids.slice(start, start + 400).map(id => db.collection(collections.items).doc(id));
+    changed = await db.runTransaction(async tx => {
+      const [groups, items] = await Promise.all([
+        tx.get(db.collection(collections.groups).where("language", "==", "chinese")),
+        tx.getAll(...refs),
+      ]);
+      const a = chineseGroupBMemberIds(groups.docs, collections.members, "A");
+      const b = chineseGroupBMemberIds(groups.docs, collections.members, "B");
+      const live = items.filter(doc => doc.data()?.language === "chinese");
+      if ((inGroupB || requireItem) && live.length !== items.length) throw new GroupNotFoundError("Chinese item not found");
+      if (inGroupB && !legacyAdd && live.some(doc => !a.has(doc.id))) {
+        throw new ChineseGroupBError("Choose a Group A home before adding the item to Group B");
+      }
+      let updated = false;
+      for (const item of live) {
+        if (orphanCleanup && a.has(item.id)) continue;
+        const wasInB = hasChineseGroupB(item.data()!.inGroupB, b.has(item.id));
+        if (wasInB === inGroupB) continue;
+        tx.update(item.ref, chineseGroupBPatch(kind, wasInB, inGroupB));
+        updated = true;
+      }
+      return updated;
+    }) || changed;
+  }
+  return changed;
+}
+
+export async function setChineseGroupB(kind: "word" | "grammar", id: string, inGroupB: boolean) {
+  return changeChineseGroupB(kind, [id], inGroupB, { requireItem: true });
+}
 
 /** A term rename would steal a LIVE word_index entry — routes map this to 409. */
 export class DuplicateTermError extends Error {}
@@ -421,7 +469,7 @@ export async function getWordsForQuizHydration(
   const rawWords = await getRawWordsByIds(wordIds, language === "english" ? language : undefined);
   const [hydrated, groups] = await Promise.all([
     hydrateWords(rawWords),
-    getWordGroups(language),
+    getWordGroups(language, true),
   ]);
   const rawById = new Map(rawWords.map((word) => [word.id, word]));
   const activeA = new Set(groups.filter((group) => group.category !== "B").flatMap((group) => group.wordIds));
@@ -431,7 +479,7 @@ export async function getWordsForQuizHydration(
     const raw = rawById.get(word.id);
     const groupAddedAt = liveWordGroupAddedAt(raw, {
       A: activeA.has(word.id),
-      B: activeB.has(word.id),
+      B: language === "chinese" ? hasChineseGroupB(raw?.inGroupB, activeB.has(word.id)) : activeB.has(word.id),
     });
     const englishContent = raw?.englishContentSource && readEnglishContent(raw.englishContentSource,
       new Map((word.examples ?? []).flatMap(example => example.id ? [[example.id, example.sentence] as const] : [])));
@@ -489,7 +537,8 @@ export async function addWord(
       const addedAt = new Date().toISOString();
       tx.set(words.doc(word.id), {
         ...data, addedToGroupAAt: addedAt,
-        ...(selected.b.length ? { addedToGroupBAt: addedAt } : {}),
+        ...(selected.inGroupB ? chineseGroupBPatch("word", false, true)
+          : selected.b.length ? { addedToGroupBAt: addedAt } : {}),
       });
       tx.set(indexRef, indexData);
       for (const group of [selected.a, ...selected.b]) {
@@ -725,6 +774,7 @@ function docToWord(doc: FirebaseFirestore.DocumentSnapshot): WordRaw {
     ...(d.hanjaReadings ? { hanjaReadings: d.hanjaReadings } : {}),
     ...(typeof d.addedToGroupAAt === "string" ? { addedToGroupAAt: d.addedToGroupAAt } : {}),
     ...(typeof d.addedToGroupBAt === "string" ? { addedToGroupBAt: d.addedToGroupBAt } : {}),
+    ...(typeof d.inGroupB === "boolean" ? { inGroupB: d.inGroupB } : {}),
     // New format fields
     ...(isNewFormat ? { exampleIds: d.exampleIds, appearsInIds: d.appearsInIds ?? [] } : {}),
   };
@@ -1358,13 +1408,13 @@ async function hydrateWords(rawWords: WordRaw[]): Promise<Word[]> {
 
   if (allIds.size === 0) {
     // All words are either old-format (already have examples) or have no examples
-    return rawWords.map(({ exampleIds, appearsInIds, addedToGroupAAt, addedToGroupBAt, plainDefinition, englishContentSource, ...word }) => word);
+    return rawWords.map(({ exampleIds, appearsInIds, addedToGroupAAt, addedToGroupBAt, inGroupB, plainDefinition, englishContentSource, ...word }) => word);
   }
 
   const exSentences = await getExampleSentencesByIds([...allIds]);
   const exMap = new Map(exSentences.map((es) => [es.id, es]));
 
-  return rawWords.map(({ exampleIds, appearsInIds, addedToGroupAAt, addedToGroupBAt, plainDefinition, englishContentSource, ...word }) => {
+  return rawWords.map(({ exampleIds, appearsInIds, addedToGroupAAt, addedToGroupBAt, inGroupB, plainDefinition, englishContentSource, ...word }) => {
     if (!exampleIds) return word; // Old format — examples already populated
 
     const ownExamples: Example[] = [];
@@ -2008,14 +2058,23 @@ function docToGrammarGroup(doc: FirebaseFirestore.DocumentSnapshot): GrammarGrou
   };
 }
 
-export async function getGrammarGroups(language: string): Promise<GrammarGroup[]> {
+export async function getGrammarGroups(language: string, legacy = false): Promise<GrammarGroup[]> {
   const snap = await grammarGroups.where("language", "==", language).get();
-  return snap.docs.map(docToGrammarGroup).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const groups = snap.docs.map(docToGrammarGroup).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  if (language !== "chinese" || legacy) return groups;
+  const grammarIds = await readChineseGroupBIds(db, "grammar", chineseGroupBMemberIds(snap.docs, "grammarIds", "B"));
+  return [...groups.filter(group => group.category !== "B"), { ...chineseGroupB, grammarIds }];
 }
 
 export async function getGrammarGroup(groupId: string): Promise<GrammarGroup | null> {
+  if (groupId === CHINESE_GROUP_B_ID) {
+    return (await getGrammarGroups("chinese")).find(group => group.id === groupId)!;
+  }
   const doc = await grammarGroups.doc(groupId).get();
-  return doc.exists ? docToGrammarGroup(doc) : null;
+  if (!doc.exists) return null;
+  const group = docToGrammarGroup(doc);
+  if (group.language !== "chinese" || group.category !== "B") return group;
+  return { ...(await getGrammarGroup(CHINESE_GROUP_B_ID))!, id: groupId };
 }
 
 export async function createGrammarGroup(
@@ -2023,6 +2082,7 @@ export async function createGrammarGroup(
   name: string,
   category?: GroupCategory
 ): Promise<GrammarGroup> {
+  if (language === "chinese" && category === "B") return (await getGrammarGroup(CHINESE_GROUP_B_ID))!;
   const id = `${language}_${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
   const group: GrammarGroup = {
     id,
@@ -2037,6 +2097,7 @@ export async function createGrammarGroup(
 }
 
 export async function updateGrammarGroup(groupId: string, patch: { name?: string }): Promise<GrammarGroup> {
+  await guardChineseGroupBGroupChange(grammarGroups, groupId);
   await grammarGroups.doc(groupId).update(patch);
   const updated = await grammarGroups.doc(groupId).get();
   return docToGrammarGroup(updated);
@@ -2044,6 +2105,7 @@ export async function updateGrammarGroup(groupId: string, patch: { name?: string
 
 export async function deleteGrammarGroup(groupId: string): Promise<void> {
   const doc = await grammarGroups.doc(groupId).get();
+  guardChineseGroupBGroupDocument(groupId, doc);
   await grammarGroups.doc(groupId).delete();
   if (!doc.exists) return;
   const data = doc.data()!;
@@ -2064,6 +2126,11 @@ export async function modifyGrammarGroupMembers(
   grammarIds: string[],
   action: "add" | "remove"
 ): Promise<GrammarGroup> {
+  if (await isStoredChineseGroupBAlias(grammarGroups, groupId)) {
+    // Older create queues attach a B destination before resolving their A group name.
+    await changeChineseGroupB("grammar", grammarIds, action === "add", { legacyAdd: true });
+    return (await getGrammarGroup(CHINESE_GROUP_B_ID))!;
+  }
   const group = await db.runTransaction(async (tx) => {
     const ref = grammarGroups.doc(groupId);
     const doc = await tx.get(ref);
@@ -2108,6 +2175,9 @@ export async function removeGrammarFromCategoryBGroups(
   language: string,
   grammarId: string
 ): Promise<string[]> {
+  if (language === "chinese") {
+    return await changeChineseGroupB("grammar", [grammarId], false) ? [CHINESE_GROUP_B_ID] : [];
+  }
   const groups = await getGrammarGroups(language);
   const affected = groups.filter((g) => g.category === "B" && g.grammarIds.includes(grammarId));
   if (affected.length === 0) return [];
@@ -2136,6 +2206,9 @@ export async function removeOrphanedGrammarFromCategoryBGroups(
   language: string,
   grammarIds: string[]
 ): Promise<string[]> {
+  if (language === "chinese") {
+    return await changeChineseGroupB("grammar", grammarIds, false, { orphanCleanup: true }) ? [CHINESE_GROUP_B_ID] : [];
+  }
   const groups = await getGrammarGroups(language);
   const stillInA = new Set<string>();
   for (const g of groups) {
@@ -2969,14 +3042,39 @@ function compareWordGroups(a: WordGroup, b: WordGroup): number {
   return b.createdAt.localeCompare(a.createdAt); // newest first
 }
 
-export async function getWordGroups(language: string): Promise<WordGroup[]> {
+export async function getWordGroups(language: string, legacy = false): Promise<WordGroup[]> {
   const snap = await wordGroups.where("language", "==", language).get();
-  return snap.docs.map(docToWordGroup).sort(compareWordGroups);
+  const groups = snap.docs.map(docToWordGroup).sort(compareWordGroups);
+  if (language !== "chinese" || legacy) return groups;
+  const wordIds = await readChineseGroupBIds(db, "word", chineseGroupBMemberIds(snap.docs, "wordIds", "B"));
+  return [...groups.filter(group => group.category !== "B"), { ...chineseGroupB, wordIds }];
 }
 
 export async function getWordGroup(groupId: string): Promise<WordGroup | null> {
+  if (groupId === CHINESE_GROUP_B_ID) {
+    return (await getWordGroups("chinese")).find(group => group.id === groupId)!;
+  }
   const doc = await wordGroups.doc(groupId).get();
-  return doc.exists ? docToWordGroup(doc) : null;
+  if (!doc.exists) return null;
+  const group = docToWordGroup(doc);
+  if (group.language !== "chinese" || group.category !== "B") return group;
+  return { ...(await getWordGroup(CHINESE_GROUP_B_ID))!, id: groupId };
+}
+
+function guardChineseGroupBGroupDocument(groupId: string, group: FirebaseFirestore.DocumentSnapshot) {
+  if (groupId === CHINESE_GROUP_B_ID || (group.data()?.language === "chinese" && group.data()?.category === "B")) {
+    throw new ChineseGroupBError("Chinese Group B has no groups to rename or delete");
+  }
+}
+
+async function guardChineseGroupBGroupChange(groups: FirebaseFirestore.CollectionReference, id: string) {
+  guardChineseGroupBGroupDocument(id, await groups.doc(id).get());
+}
+
+async function isStoredChineseGroupBAlias(groups: FirebaseFirestore.CollectionReference, id: string) {
+  if (id === CHINESE_GROUP_B_ID) return true;
+  const group = (await groups.doc(id).get()).data();
+  return group?.language === "chinese" && group.category === "B";
 }
 
 export async function createWordGroup(
@@ -2984,7 +3082,8 @@ export async function createWordGroup(
   name: string,
   category?: GroupCategory
 ): Promise<WordGroup> {
-  const existingGroups = await getWordGroups(language);
+  if (language === "chinese" && category === "B") return (await getWordGroup(CHINESE_GROUP_B_ID))!;
+  const existingGroups = (await getWordGroups(language, true)).filter(group => language !== "chinese" || group.category !== "B");
   const id = `${language}_${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
   const group: WordGroup = {
     id,
@@ -3026,13 +3125,19 @@ export async function createWordGroup(
 }
 
 export async function updateWordGroup(groupId: string, patch: { name?: string }): Promise<WordGroup> {
+  await guardChineseGroupBGroupChange(wordGroups, groupId);
   await wordGroups.doc(groupId).update(patch);
   const updated = await wordGroups.doc(groupId).get();
   return docToWordGroup(updated);
 }
 
 export async function reorderWordGroups(language: string, groupIds: string[]): Promise<WordGroup[]> {
-  const groups = await getWordGroups(language);
+  const stored = await getWordGroups(language, true);
+  const groups = language === "chinese" ? stored.filter(group => group.category !== "B") : stored;
+  if (language === "chinese") {
+    const aliases = new Set([CHINESE_GROUP_B_ID, ...stored.filter(group => group.category === "B").map(group => group.id)]);
+    groupIds = groupIds.filter(id => !aliases.has(id));
+  }
   const existingIds = new Set(groups.map((group) => group.id));
   if (
     groupIds.length !== groups.length
@@ -3047,11 +3152,14 @@ export async function reorderWordGroups(language: string, groupIds: string[]): P
   await batch.commit();
 
   const byId = new Map(groups.map((group) => [group.id, group]));
-  return groupIds.map((id, order) => ({ ...byId.get(id)!, order }));
+  const ordered = groupIds.map((id, order) => ({ ...byId.get(id)!, order }));
+  if (language !== "chinese") return ordered;
+  return [...ordered, (await getWordGroup(CHINESE_GROUP_B_ID))!];
 }
 
 export async function deleteWordGroup(groupId: string): Promise<void> {
   const doc = await wordGroups.doc(groupId).get();
+  guardChineseGroupBGroupDocument(groupId, doc);
   await wordGroups.doc(groupId).delete();
   if (!doc.exists) return;
   const data = doc.data()!;
@@ -3074,6 +3182,10 @@ export async function modifyWordGroupMembers(
   wordIds: string[],
   action: "add" | "remove"
 ): Promise<WordGroup> {
+  if (await isStoredChineseGroupBAlias(wordGroups, groupId)) {
+    await changeChineseGroupB("word", wordIds, action === "add");
+    return (await getWordGroup(CHINESE_GROUP_B_ID))!;
+  }
   // One group write plus at most 400 word timestamp writes stays below Firestore's
   // 500-write transaction limit. De-duplication also prevents a repeated id within
   // one request from being mistaken for two additions.
@@ -3207,6 +3319,9 @@ export async function removeWordFromCategoryBGroups(
   language: string,
   wordId: string
 ): Promise<string[]> {
+  if (language === "chinese") {
+    return await changeChineseGroupB("word", [wordId], false) ? [CHINESE_GROUP_B_ID] : [];
+  }
   const groups = await getWordGroups(language);
   const affected = groups.filter((g) => g.category === "B" && g.wordIds.includes(wordId));
   if (affected.length === 0) return [];
@@ -3242,6 +3357,9 @@ export async function removeOrphanedWordsFromCategoryBGroups(
   language: string,
   wordIds: string[]
 ): Promise<string[]> {
+  if (language === "chinese") {
+    return await changeChineseGroupB("word", wordIds, false, { orphanCleanup: true }) ? [CHINESE_GROUP_B_ID] : [];
+  }
   const groups = await getWordGroups(language);
   const stillInA = new Set<string>();
   for (const g of groups) {
@@ -3509,7 +3627,9 @@ export async function registerChineseArticleWord(input: ChineseArticleRegistrati
     const existingDoc = entry?.term === term ? await tx.get(words.doc(entry.id)) : undefined;
     const existing = existingDoc && wordEntryIsLive(entry!, existingDoc) && existingDoc.data()?.language === language
       ? existingDoc.data()! : undefined;
-    const { a, b } = resolveWordRegistrationGroups(language, groups, input);
+    const { a, inGroupB } = resolveWordRegistrationGroups(language, groups, {
+      ...input, inGroupB: input.destination === "B",
+    });
     const now = new Date().toISOString();
     if (existing && existingDoc) {
       const id = existingDoc.id;
@@ -3527,18 +3647,17 @@ export async function registerChineseArticleWord(input: ChineseArticleRegistrati
       }
       const homes = groups.filter(group => group.category !== "B" && group.wordIds.includes(id));
       const home = (input.destination === "B" || !input.groupIds?.length) && homes.length ? homes[0] : a;
-      for (const group of [home, ...b]) {
-        if (!group.wordIds.includes(id)) tx.update(wordGroups.doc(group.id), { wordIds: FieldValue.arrayUnion(id) });
-      }
+      if (!home.wordIds.includes(id)) tx.update(wordGroups.doc(home.id), { wordIds: FieldValue.arrayUnion(id) });
       for (const old of homes) {
         if (old.id !== home.id) tx.update(wordGroups.doc(old.id), { wordIds: FieldValue.arrayRemove(id) });
       }
+      const wasInB = hasChineseGroupB(existing.inGroupB, groups.some(group => group.category === "B" && group.wordIds.includes(id)));
       const stamps = {
         ...(!homes.length ? { addedToGroupAAt: now } : {}),
-        ...(b.length && !groups.some(group => group.category === "B" && group.wordIds.includes(id)) ? { addedToGroupBAt: now } : {}),
+        ...(inGroupB && !wasInB ? chineseGroupBPatch("word", false, true) : {}),
       };
       if (Object.keys(stamps).length) tx.update(existingDoc.ref, stamps);
-      return { status: "reused" as const, id, term, groupIds: [home.id, ...b.map(group => group.id)] };
+      return { status: "reused" as const, id, term, groupIds: [home.id, ...(inGroupB ? [CHINESE_GROUP_B_ID] : [])] };
     }
 
     if (input.reuseVersion) throw new ChineseArticleSelectionError("The existing entry was removed. Reload the article and choose the word again.");
@@ -3590,11 +3709,11 @@ export async function registerChineseArticleWord(input: ChineseArticleRegistrati
       language, term, ...(transliteration ? { transliteration } : {}), topics: [...topics],
       definitions: assignDefinitionExamples(definitions, [0], [exampleId]),
       exampleIds: [exampleId], appearsInIds: [exampleId], addedToGroupAAt: now,
-      ...(b.length ? { addedToGroupBAt: now } : {}),
+      ...(inGroupB ? chineseGroupBPatch("word", false, true) : {}),
     });
     tx.set(index, { language, term, id, level: "", transliteration: transliteration ?? "" });
-    for (const group of [a, ...b]) tx.update(wordGroups.doc(group.id), { wordIds: FieldValue.arrayUnion(id) });
-    return { status: "created" as const, id, term, groupIds: [a.id, ...b.map(group => group.id)] };
+    tx.update(wordGroups.doc(a.id), { wordIds: FieldValue.arrayUnion(id) });
+    return { status: "created" as const, id, term, groupIds: [a.id, ...(inGroupB ? [CHINESE_GROUP_B_ID] : [])] };
   });
   if (result.status === "created") {
     await updateLanguageMeta(language);
@@ -3685,7 +3804,13 @@ export async function commitMixedQuizOperation(
     const gg = ggDocs.docs.map(docToGrammarGroup).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     initializeMixedScope(session, wg, gg);
     const scope = session.mixedScope!;
-    if (needsGroups) {
+    const chinese = session.language === "chinese";
+    if (chinese && (!scope.wordB || !scope.grammarB ||
+      Object.keys(scope.wordB).some(id => id !== CHINESE_GROUP_B_ID) ||
+      Object.keys(scope.grammarB).some(id => id !== CHINESE_GROUP_B_ID))) {
+      flattenChineseMixedBuckets(session, wg, gg);
+    }
+    if (needsGroups && !chinese) {
       scope.wordB = Object.fromEntries(wg.filter(g => g.category === "B").map(g => [g.id, g.wordIds]));
       scope.grammarB = Object.fromEntries(gg.filter(g => g.category === "B").map(g => [g.id, g.grammarIds]));
     }
@@ -3694,10 +3819,20 @@ export async function commitMixedQuizOperation(
       : gg.find(g => g.category !== "B" && g.grammarIds.includes(input.refId))?.id;
     const progressRef = (input.kind === "word" ? progress : grammarProgress).doc(`${session.language}_${input.refId}`);
     const progressDoc = input.correct !== undefined ? await tx.get(progressRef) : null;
+    const memberDoc = chinese && input.removeFromGroupB
+      ? await tx.get((input.kind === "word" ? words : grammarItems).doc(input.refId)) : null;
     const next = applyMixedOperation(session, input, home ?? "__ungroupedA");
     // All reads precede writes, including the progress read above.
     if (input.removeFromGroupB) {
-      if (input.kind === "word") {
+      if (chinese) {
+        const data = memberDoc?.data();
+        const legacy = input.kind === "word"
+          ? wg.some(group => group.category === "B" && group.wordIds.includes(input.refId))
+          : gg.some(group => group.category === "B" && group.grammarIds.includes(input.refId));
+        if (memberDoc && data?.language === "chinese" && hasChineseGroupB(data.inGroupB, legacy)) {
+          tx.update(memberDoc.ref, chineseGroupBPatch(input.kind, true, false));
+        }
+      } else if (input.kind === "word") {
         for (const g of wg.filter(g => g.category === "B" && g.wordIds.includes(input.refId)))
           tx.update(wordGroups.doc(g.id), { wordIds: FieldValue.arrayRemove(input.refId) });
       } else {
