@@ -233,7 +233,10 @@ export default function GroupPickerModal({
     setActionError(null);
     try {
       await api.remove(language, groupId);
-      const next = groups.filter((g) => g.id !== groupId);
+      const remaining = groups.filter((g) => g.id !== groupId);
+      const next = language === "chinese"
+        ? await api.list(language).catch(() => remaining)
+        : remaining;
       setGroups(next);
       setConfirmedDelete(null);
       onDone(next);

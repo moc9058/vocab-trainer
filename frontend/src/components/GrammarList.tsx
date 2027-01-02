@@ -536,6 +536,13 @@ export default function GrammarList({ language, onQueue, onGrammarQueue, onGramm
     if (!selectedGroupId) return;
     const updated = await modifyGrammarGroupMembers(language, selectedGroupId, [grammarId], "remove");
     setGroups((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
+    if (language === "chinese") {
+      const latest = await getGrammarGroups(language).catch(() => null);
+      if (latest) {
+        setGroups(categoryGroups(latest, "A"));
+        setGroupsB(categoryGroups(latest, "B"));
+      }
+    }
     fetchItems();
   }
 
